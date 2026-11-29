@@ -1,3 +1,13 @@
+## [1.3.0](https://github.com/androettop/open-air75he/compare/v1.2.0...v1.3.0) (2026-11-29)
+
+### Features
+
+* **web:** press the 3D showcase keys by typing, clicking or tapping ([518b906](https://github.com/androettop/open-air75he/commit/518b906c2d9ba6d4b017670401d81acaa338fa3e))
+
+### Bug Fixes
+
+* **web:** check the key sound response before decoding it ([efb3008](https://github.com/androettop/open-air75he/commit/efb30082b02e6ca6ff72ef905bb44c3fe57f0ce2))
+
 ## [1.2.0](https://github.com/androettop/open-air75he/compare/v1.1.1...v1.2.0) (2026-11-29)
 
 ### Features
