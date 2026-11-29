@@ -39,17 +39,26 @@ const SHOWCASE_MAX_H = `calc((min(100vw, 1920px) - 4rem) / ${SHOWCASE_ASPECT})`
 // three.js only loads for the showcase, after the page itself.
 const Showcase3D = lazy(() => import('../components/keyboard3d/Showcase3D'))
 
+/** Touch-first device (phone, tablet): the keys are tapped rather than typed. */
+const TOUCH = typeof window !== 'undefined' && window.matchMedia('(hover: none) and (pointer: coarse)').matches
+
 /** The keyboard in 3D (simulated lighting), or the 2D drawing without WebGL. */
 function Showcase() {
+  const { t } = useTranslation()
   const [webgl, setWebgl] = useState(true)
   const onUnsupported = useCallback(() => setWebgl(false), [])
   if (!webgl) return <KeyboardView ariaLabel="Air75 HE" />
-  // The box is there while three.js loads, so nothing moves.
+  // The box is there while three.js loads, so nothing moves. The hint never adds height to the
+  // box: on wide screens it sits in the free margin under the board, on phones (a thinner
+  // margin, room below) just under the box.
   return (
-    <Box w="full" style={{ aspectRatio: String(SHOWCASE_ASPECT) }}>
+    <Box position="relative" w="full" style={{ aspectRatio: String(SHOWCASE_ASPECT) }}>
       <Suspense fallback={null}>
         <Showcase3D onUnsupported={onUnsupported} />
       </Suspense>
+      <Text position="absolute" insetX="0" top={{ base: '100%', md: 'auto' }} bottom={{ base: 'auto', md: '0' }} mt={{ base: '2', md: '0' }} textAlign="center" color="ink.faint" pointerEvents="none" style={{ fontSize: SIZE.hint }}>
+        {TOUCH ? t('connect.tryTapping') : t('connect.tryTyping')}
+      </Text>
     </Box>
   )
 }

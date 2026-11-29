@@ -40,6 +40,8 @@ export const CAP_WALL = 1.1 * MM
 export const STEM_Z = -0.06
 /** Switch: housing on the plate, its LED window at the south edge (z offset from the key centre). */
 export const SWITCH_H = 0.09
+/** Key travel to bottom-out (magnetic low-profile switch). */
+export const KEY_TRAVEL = 3.5 * MM
 export const LED_Z = 0.29
 
 /** Margin of the key well (and of the under-key light) around the key area. */

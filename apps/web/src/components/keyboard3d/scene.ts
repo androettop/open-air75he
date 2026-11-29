@@ -9,13 +9,16 @@ import {
   InstancedMesh,
   LinearFilter,
   LinearMipmapLinearFilter,
+  Matrix4,
   Mesh,
   MeshBasicMaterial,
   NearestFilter,
   NeutralToneMapping,
   PerspectiveCamera,
+  Plane,
   PlaneGeometry,
   PMREMGenerator,
+  Raycaster,
   RGBAFormat,
   Scene,
   SRGBColorSpace,
@@ -34,7 +37,7 @@ import { drawLegends, LEGEND_H, LEGEND_W } from './legends'
 import { fillLight, LIGHT_H, LIGHT_W, TO_LINEAR } from './light'
 import { barMaterial, frameMaterial, haloMaterial, keycapMaterial, ledWindowMaterial, plateMaterial, stemMaterial, switchMaterial, type Shared } from './materials'
 import { frameGeometry, homingBarGeometry, keycapGeometry, ledWindowGeometry, plateAoTexture, shadowTexture, stabilizerGeometry, stemGeometry, switchGeometry } from './meshes'
-import { BAR, CAP_BOTTOM, CAP_H, CAP_KINDS, FRAME_H, FRAME_TOP, FRAME_W, KEYS_BY_KIND, LED_TEX, LEFT_BAR_LED, OX, OZ, PLATE_Y, RIGHT_BAR_LED, WELL_MARGIN } from './model'
+import { BAR, CAP_BOTTOM, CAP_H, CAP_KINDS, FRAME_H, FRAME_TOP, FRAME_W, KEY_TRAVEL, KEYS_BY_KIND, LED_TEX, LEFT_BAR_LED, OX, OZ, PLATE_Y, RIGHT_BAR_LED, WELL_MARGIN } from './model'
 
 const DEG = Math.PI / 180
 /** Camera elevation over the desk and field of view. */
@@ -45,6 +48,9 @@ const TILT_PITCH = 6 * DEG
 const TILT_ROLL = 6.5 * DEG
 const TILT_YAW = 4.5 * DEG
 const TILT_RATE = 7
+/** Key stroke speed (1/s): down when pressed, back up when released. */
+const PRESS_RATE = 55
+const RELEASE_RATE = 32
 const MAX_DPR = 1.5
 /** How bright LEDs are as emitters (tone mapped). */
 const LED_GAIN = 2.2
@@ -56,6 +62,8 @@ interface KeyInstances {
   mesh: InstancedMesh
   keys: readonly number[]
   base: number
+  /** Moves down with its key when pressed (caps, homing bars, switch stems). */
+  moves: boolean
 }
 
 /**
@@ -78,6 +86,9 @@ export class KeyboardScene {
   private readonly disposables: { dispose: () => void }[] = []
   private readonly tilt = new Vector2()
   private readonly tiltTarget = new Vector2()
+  /** Per key: how far down it is (0 rest … 1 bottomed out) and whether it is held. */
+  private readonly depth = new Float32Array(KEY_LAYOUT.length)
+  private readonly held = new Uint8Array(KEY_LAYOUT.length)
   private frame = 0
   private last = 0
   private active = true
@@ -182,18 +193,18 @@ export class KeyboardScene {
       keys.forEach((p, i) => a.set([p.x + p.w / 2, p.row + 0.5, p.w, p.index], i * 4))
       return new InstancedBufferAttribute(a, 4)
     }
-    const instanced = (geometry: BufferGeometry, material: Material, keys: readonly (typeof KEY_LAYOUT)[number][], base: number) => {
+    const instanced = (geometry: BufferGeometry, material: Material, keys: readonly (typeof KEY_LAYOUT)[number][], base: number, moves = false) => {
       const geo = this.track(geometry.clone())
       geo.setAttribute('aKey', keyAttr(keys))
       const mesh = new InstancedMesh(geo, this.track(material), keys.length)
       mesh.frustumCulled = false
       this.board.add(mesh)
-      this.instanced.push({ mesh, keys: keys.map((p) => p.index), base })
+      this.instanced.push({ mesh, keys: keys.map((p) => p.index), base, moves })
       return mesh
     }
     // Switches (fixed part and moving stem) only under the clear caps: hidden under the solid ones.
     instanced(this.track(switchGeometry()), switchMaterial(shared, 0.75), KEYS_BY_KIND.clear, PLATE_Y)
-    instanced(this.track(stemGeometry()), stemMaterial(), KEYS_BY_KIND.clear, 0)
+    instanced(this.track(stemGeometry()), stemMaterial(), KEYS_BY_KIND.clear, 0, true)
     // LED windows: after the clear caps, so they shine through at full strength.
     instanced(this.track(ledWindowGeometry()), ledWindowMaterial(shared), KEYS_BY_KIND.clear, PLATE_Y).renderOrder = 3
     // Stabilizers on each side of the Backspace switch.
@@ -203,11 +214,11 @@ export class KeyboardScene {
     const capGeo = this.track(keycapGeometry())
     const hollowGeo = this.track(keycapGeometry(true))
     for (const kind of CAP_KINDS) {
-      const mesh = instanced(kind === 'clear' ? hollowGeo : capGeo, keycapMaterial(kind, shared), KEYS_BY_KIND[kind], CAP_BOTTOM)
+      const mesh = instanced(kind === 'clear' ? hollowGeo : capGeo, keycapMaterial(kind, shared), KEYS_BY_KIND[kind], CAP_BOTTOM, true)
       if (kind === 'clear') mesh.renderOrder = 2
     }
     // Raised homing bars on F and J, in the same plastic as their caps.
-    instanced(this.track(homingBarGeometry()), keycapMaterial('alpha', shared), KEY_LAYOUT.filter((p) => p.name === 'F' || p.name === 'J'), CAP_BOTTOM)
+    instanced(this.track(homingBarGeometry()), keycapMaterial('alpha', shared), KEY_LAYOUT.filter((p) => p.name === 'F' || p.name === 'J'), CAP_BOTTOM, true)
     this.placeKeys()
     // Light bars: a slit in the frame with the diffuser, and their glow on the frame.
     const barGeo = this.track(new CapsuleGeometry(BAR.radius, BAR.length - 2 * BAR.radius, 4, 8))
@@ -261,9 +272,10 @@ export class KeyboardScene {
     this.invalidate()
   }
 
-  /** Puts every instance at its key (rest position: this showcase has no key travel). */
-  private placeKeys() {
-    for (const { mesh, keys, base } of this.instanced) {
+  /** Puts every instance at its key; caps and stems go down with their key's depth. */
+  private placeKeys(movingOnly = false) {
+    for (const { mesh, keys, base, moves } of this.instanced) {
+      if (movingOnly && !moves) continue
       const m = mesh.instanceMatrix.array
       keys.forEach((index, i) => {
         const p = KEY_LAYOUT[index]
@@ -274,7 +286,7 @@ export class KeyboardScene {
         m[o + 10] = 1
         m[o + 15] = 1
         m[o + 12] = OX + p.x + p.w / 2
-        m[o + 13] = base
+        m[o + 13] = base - (moves ? this.depth[index] * KEY_TRAVEL : 0)
         m[o + 14] = OZ + p.row + 0.5
       })
       mesh.instanceMatrix.needsUpdate = true
@@ -288,6 +300,59 @@ export class KeyboardScene {
     drawLegends(ctx, visuals)
     this.shared.uLegend.value.needsUpdate = true
     this.invalidate()
+  }
+
+  /** Presses or releases a key (layout index): it travels down, or springs back up. */
+  setPressed(index: number, pressed: boolean) {
+    if (index < 0 || index >= KEY_LAYOUT.length || this.held[index] === Number(pressed)) return
+    this.held[index] = Number(pressed)
+    this.invalidate()
+  }
+
+  /**
+   * The key under a point of the page (client coordinates), or -1: the ray from the camera is
+   * taken into the board's frame (it may be tilted) and meets the plane of the key tops.
+   */
+  keyAt(clientX: number, clientY: number): number {
+    const r = this.canvas.getBoundingClientRect()
+    if (r.width === 0 || r.height === 0) return -1
+    const ndc = new Vector2(((clientX - r.left) / r.width) * 2 - 1, -((clientY - r.top) / r.height) * 2 + 1)
+    const ray = new Raycaster()
+    ray.setFromCamera(ndc, this.camera)
+    this.board.updateMatrixWorld()
+    ray.ray.applyMatrix4(new Matrix4().copy(this.board.matrixWorld).invert())
+    const hit = ray.ray.intersectPlane(new Plane(new Vector3(0, 1, 0), -(CAP_BOTTOM + CAP_H)), new Vector3())
+    if (!hit) return -1
+    const x = hit.x - OX
+    const row = Math.floor(hit.z - OZ)
+    return KEY_LAYOUT.find((p) => p.row === row && x >= p.x && x < p.x + p.w)?.index ?? -1
+  }
+
+  /** Releases every held key (the page lost focus: no keyup will come). */
+  releaseAll() {
+    this.held.fill(0)
+    this.invalidate()
+  }
+
+  /** Moves the keys towards their targets; true while any is still travelling. */
+  private stepKeys(dt: number): boolean {
+    let moving = false
+    let changed = false
+    for (let i = 0; i < this.depth.length; i++) {
+      const target = this.held[i]
+      const d = this.depth[i]
+      if (d === target) continue
+      changed = true
+      // Fast stroke down, a slightly slower spring back up.
+      const next = d + (target - d) * (1 - Math.exp(-dt * (target ? PRESS_RATE : RELEASE_RATE)))
+      if (Math.abs(next - target) < 0.01) this.depth[i] = target
+      else {
+        this.depth[i] = next
+        moving = true
+      }
+    }
+    if (changed) this.placeKeys(true)
+    return moving
   }
 
   /** Pointer position over the canvas in -1..1 (null: rest). */
@@ -367,8 +432,9 @@ export class KeyboardScene {
     this.last = now
     const k = 1 - Math.exp(-dt * TILT_RATE)
     this.tilt.lerp(this.tiltTarget, k)
-    const settled = this.tilt.distanceTo(this.tiltTarget) < 0.002
-    if (settled) this.tilt.copy(this.tiltTarget)
+    const tilted = this.tilt.distanceTo(this.tiltTarget) < 0.002
+    if (tilted) this.tilt.copy(this.tiltTarget)
+    const settled = !this.stepKeys(dt) && tilted
     this.board.rotation.set(this.tilt.y * TILT_PITCH, this.tilt.x * TILT_YAW, -this.tilt.x * TILT_ROLL)
     this.renderer.render(this.scene, this.camera)
     if (settled) this.last = 0

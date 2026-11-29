@@ -80,6 +80,8 @@ export const de: Messages = {
     button: 'Tastatur verbinden',
     connecting: 'Verbinden…',
     hint: 'Wähle im Browserdialog „Air75 HE“.',
+    tryTyping: 'Tippe einfach los oder klicke auf die Tasten.',
+    tryTapping: 'Tippe auf die Tasten, um sie zu hören.',
     flashedHint: 'Verbinde sie erneut, um sie weiter zu konfigurieren.',
     unsupported: 'Erfordert Chrome, Edge oder Brave für Desktop (WebHID).',
   },

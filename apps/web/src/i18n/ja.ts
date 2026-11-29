@@ -81,6 +81,8 @@ export const ja: Messages = {
     button: 'キーボードを接続',
     connecting: '接続中…',
     hint: 'ブラウザのダイアログで「Air75 HE」を選択してください。',
+    tryTyping: '入力してみてください。キーをクリックしても鳴ります。',
+    tryTapping: 'キーをタップして音を聞いてみてください。',
     flashedHint: '設定を続けるには、もう一度接続してください。',
     unsupported: 'デスクトップ版の Chrome、Edge、Brave（WebHID）が必要です。',
   },

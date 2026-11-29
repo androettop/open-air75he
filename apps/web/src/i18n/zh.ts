@@ -81,6 +81,8 @@ export const zh: Messages = {
     button: '连接键盘',
     connecting: '正在连接…',
     hint: '在浏览器弹出的窗口中选择“Air75 HE”。',
+    tryTyping: '试着打字，或点击按键。',
+    tryTapping: '轻触按键，听听它们的声音。',
     flashedHint: '请重新连接键盘以继续配置。',
     unsupported: '需要桌面版 Chrome、Edge 或 Brave（WebHID）。',
   },

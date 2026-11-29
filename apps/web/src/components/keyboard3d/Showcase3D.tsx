@@ -3,6 +3,7 @@ import { Box } from '@chakra-ui/react'
 import '@fontsource-variable/nunito'
 import { KEY_LAYOUT, KEYBOARD_WIDTH_U } from '@open-air75he/protocol'
 import type { RGB } from '../keyboard/KeyboardView'
+import { KeySounds } from './keySound'
 import { LEGEND_FONT } from './legends'
 import { BAR_LEDS, LEFT_BAR_LED, RIGHT_BAR_LED } from './model'
 import { KeyboardScene } from './scene'
@@ -23,6 +24,24 @@ const LED_X: readonly number[] = Array.from({ length: LEDS }, (_, i) => {
   if (i >= RIGHT_BAR_LED && i < RIGHT_BAR_LED + BAR_LEDS) return KEYBOARD_WIDTH_U + 0.6
   return 0
 })
+
+/** Layout key for each `KeyboardEvent.code` (the Fn key never reaches the browser). */
+const CODE_KEY: Record<string, string> = {
+  Escape: 'Esc', PrintScreen: 'PrintScreen', Insert: 'Insert', Delete: 'Delete', Backquote: '`', Minus: '-', Equal: '=',
+  Backspace: 'Backspace', PageUp: 'PageUp', Tab: 'Tab', BracketLeft: '[', BracketRight: ']', Backslash: '\\', PageDown: 'PageDown',
+  CapsLock: 'CapsLock', Semicolon: ';', Quote: "'", Enter: 'Enter', NumpadEnter: 'Enter', Home: 'Home', ShiftLeft: 'Left Shift',
+  Comma: ',', Period: '.', Slash: '/', ShiftRight: 'Right Shift', ArrowUp: 'Up Arrow', End: 'End', ControlLeft: 'Left Ctrl',
+  MetaLeft: 'Left Win', AltLeft: 'Left Alt', Space: 'Space', AltRight: 'Right Alt', ControlRight: 'Right Ctrl',
+  ArrowLeft: 'Left Arrow', ArrowDown: 'Down Arrow', ArrowRight: 'Right Arrow',
+}
+for (let i = 1; i <= 12; i++) CODE_KEY[`F${i}`] = `F${i}`
+for (let i = 0; i <= 9; i++) CODE_KEY[`Digit${i}`] = `${i}`
+for (const c of 'ABCDEFGHIJKLMNOPQRSTUVWXYZ') CODE_KEY[`Key${c}`] = c
+const KEY_INDEX = new Map(KEY_LAYOUT.map((p) => [p.name, p.index]))
+const keyOf = (code: string) => {
+  const name = CODE_KEY[code]
+  return name === undefined ? undefined : KEY_LAYOUT[KEY_INDEX.get(name) ?? -1]
+}
 
 /** One frame of the violet wave at time `t` (seconds), or a still, evenly lit frame for `null`. */
 function waveFrame(t: number | null): RGB[] {
@@ -114,10 +133,68 @@ export default function Showcase3D({ onUnsupported }: { onUnsupported: () => voi
       e.preventDefault()
       onUnsupported()
     }
+    // Typing on the page, clicking or tapping a key presses it on the model, with its sound (the
+    // page keeps its normal keyboard behaviour: nothing is blocked). A key can be held by several
+    // sources at once (the keyboard, each pointer): it goes down with the first, up with the last.
+    const sounds = new KeySounds()
+    const holds = new Map<number, number>()
+    const hold = (index: number, on: boolean) => {
+      const before = holds.get(index) ?? 0
+      const after = Math.max(0, before + (on ? 1 : -1))
+      if (after > 0) holds.set(index, after)
+      else holds.delete(index)
+      if (before > 0 === after > 0) return
+      const key = KEY_LAYOUT[index]
+      scene.setPressed(index, on)
+      sounds.play(on ? 'press' : 'release', key.name === 'Space' ? 'space' : key.w >= 2 ? 'wide' : 'normal')
+    }
+    const typed = new Map<string, number>()
+    const keydown = (e: KeyboardEvent) => {
+      const key = keyOf(e.code)
+      if (!key || typed.has(e.code)) return
+      typed.set(e.code, key.index)
+      hold(key.index, true)
+    }
+    const keyup = (e: KeyboardEvent) => {
+      const index = typed.get(e.code)
+      if (index === undefined) return
+      typed.delete(e.code)
+      hold(index, false)
+    }
+    const pointers = new Map<number, number>()
+    const pointerDown = (e: PointerEvent) => {
+      if (e.pointerType === 'mouse' && e.button !== 0) return
+      const index = scene.keyAt(e.clientX, e.clientY)
+      if (index < 0) return
+      pointers.set(e.pointerId, index)
+      hold(index, true)
+    }
+    const pointerUp = (e: PointerEvent) => {
+      const index = pointers.get(e.pointerId)
+      if (index === undefined) return
+      pointers.delete(e.pointerId)
+      hold(index, false)
+    }
+    const hover = (e: PointerEvent) => {
+      if (e.pointerType === 'mouse') el.style.cursor = scene.keyAt(e.clientX, e.clientY) >= 0 ? 'pointer' : ''
+    }
+    const releaseAll = () => {
+      typed.clear()
+      pointers.clear()
+      holds.clear()
+      scene.releaseAll()
+    }
     const root = document.documentElement
     document.addEventListener('visibilitychange', onVisibility)
     reduce.addEventListener('change', start)
     window.addEventListener('pointermove', move, { passive: true })
+    window.addEventListener('keydown', keydown)
+    window.addEventListener('keyup', keyup)
+    window.addEventListener('blur', releaseAll)
+    el.addEventListener('pointerdown', pointerDown)
+    el.addEventListener('pointermove', hover)
+    window.addEventListener('pointerup', pointerUp)
+    window.addEventListener('pointercancel', pointerUp)
     root.addEventListener('pointerleave', rest)
     el.addEventListener('pointerdown', touch)
     el.addEventListener('pointermove', touch)
@@ -131,6 +208,14 @@ export default function Showcase3D({ onUnsupported }: { onUnsupported: () => voi
       document.removeEventListener('visibilitychange', onVisibility)
       reduce.removeEventListener('change', start)
       window.removeEventListener('pointermove', move)
+      window.removeEventListener('keydown', keydown)
+      window.removeEventListener('keyup', keyup)
+      window.removeEventListener('blur', releaseAll)
+      el.removeEventListener('pointerdown', pointerDown)
+      el.removeEventListener('pointermove', hover)
+      window.removeEventListener('pointerup', pointerUp)
+      window.removeEventListener('pointercancel', pointerUp)
+      sounds.dispose()
       root.removeEventListener('pointerleave', rest)
       el.removeEventListener('pointerdown', touch)
       el.removeEventListener('pointermove', touch)

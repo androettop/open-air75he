@@ -80,6 +80,8 @@ export const en: Messages = {
     button: 'Connect keyboard',
     connecting: 'Connecting…',
     hint: 'In the browser dialog, choose “Air75 HE”.',
+    tryTyping: 'Try typing, or click the keys.',
+    tryTapping: 'Tap the keys to hear them.',
     flashedHint: 'Connect it again to keep configuring it.',
     unsupported: 'Requires desktop Chrome, Edge or Brave (WebHID).',
   },

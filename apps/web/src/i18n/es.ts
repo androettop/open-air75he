@@ -79,6 +79,8 @@ export const es = {
     button: 'Conectar teclado',
     connecting: 'Conectando…',
     hint: 'En la ventana del navegador, elige “Air75 HE”.',
+    tryTyping: 'Prueba a escribir o haz clic en las teclas.',
+    tryTapping: 'Toca las teclas para escucharlas.',
     flashedHint: 'Conectalo de nuevo para seguir configurándolo.',
     unsupported: 'Hace falta Chrome, Edge o Brave de escritorio (WebHID).',
   },

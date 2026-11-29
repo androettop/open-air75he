@@ -80,6 +80,8 @@ export const fr: Messages = {
     button: 'Connecter le clavier',
     connecting: 'Connexion…',
     hint: 'Dans la fenêtre du navigateur, choisissez « Air75 HE ».',
+    tryTyping: 'Essayez de taper, ou cliquez sur les touches.',
+    tryTapping: 'Touchez les touches pour les entendre.',
     flashedHint: 'Reconnectez-le pour continuer à le configurer.',
     unsupported: 'Nécessite Chrome, Edge ou Brave sur ordinateur (WebHID).',
   },
