@@ -85,7 +85,7 @@ jobs:
     runs-on: ubuntu-latest
     environment:
       name: production
-      url: https://75he.loops.ar
+      url: https://75he.androetto.dev
     steps:
       - uses: actions/checkout@v5
         with:
