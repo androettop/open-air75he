@@ -249,9 +249,9 @@ export function shadowTexture(): CanvasTexture {
         const qx = px - bx + r
         const qy = py - by + r
         const d = Math.hypot(Math.max(qx, 0), Math.max(qy, 0)) + Math.min(Math.max(qx, qy), 0) - r
-        const t = Math.min(1, Math.max(0, (d + 0.12) / 0.22))
+        const t = Math.min(1, Math.max(0, (d + 0.07) / 0.14))
         const a = 1 - t * t * (3 - 2 * t)
-        img.data[(j * W + i) * 4 + 3] = Math.round(a * 230)
+        img.data[(j * W + i) * 4 + 3] = Math.round(a * 255)
       }
     }
     ctx.putImageData(img, 0, 0)
@@ -274,7 +274,7 @@ export function plateAoTexture(): CanvasTexture {
   if (ctx) {
     ctx.fillStyle = '#fff'
     ctx.fillRect(0, 0, c.width, c.height)
-    ctx.filter = 'blur(5px)'
+    ctx.filter = 'blur(3.5px)'
     ctx.strokeStyle = 'rgba(0,0,0,0.95)'
     ctx.lineWidth = 6
     ctx.strokeRect(0, 0, c.width, c.height)

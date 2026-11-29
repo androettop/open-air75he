@@ -171,7 +171,7 @@ export class KeyboardScene {
     // Contact shadow.
     const shadow = new Mesh(
       this.track(new PlaneGeometry(FRAME_W * 1.25, FRAME_H * 1.35)),
-      this.track(new MeshBasicMaterial({ map: this.track(shadowTexture()), transparent: true, opacity: 0.8, depthWrite: false })),
+      this.track(new MeshBasicMaterial({ map: this.track(shadowTexture()), transparent: true, opacity: 1, depthWrite: false })),
     )
     shadow.rotateX(-Math.PI / 2)
     shadow.position.set(0, -0.01, 0.15)
@@ -194,7 +194,7 @@ export class KeyboardScene {
     // Switches (fixed part and moving stem) under every key: seen in the gaps and through clear caps.
     const switchGeo = this.track(switchGeometry())
     instanced(switchGeo, switchMaterial(shared, 0.75), KEYS_BY_KIND.clear, PLATE_Y)
-    instanced(switchGeo, switchMaterial(shared, 0.25), KEY_LAYOUT.filter((p) => capKind(p) !== 'clear'), PLATE_Y)
+    instanced(switchGeo, switchMaterial(shared, 0.06), KEY_LAYOUT.filter((p) => capKind(p) !== 'clear'), PLATE_Y)
     instanced(this.track(stemGeometry()), stemMaterial(), KEY_LAYOUT, 0)
     // Keycaps: one instanced mesh per colour.
     // Solid caps, and a hollow shell (with its stem collar) for the translucent ones.

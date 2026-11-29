@@ -99,7 +99,7 @@ float rim = accent.a * mix(1.0 - smoothstep(0.012, 0.05, edge), 1.0, 1.0 - vTop)
 #ifndef CLEAR_CAP
 // PBT: fine grain, and the skirt darkens towards the plate (ambient occlusion between caps).
 diffuseColor.rgb *= 0.965 + 0.07 * kbHash(floor(vLayout * 240.0));
-diffuseColor.rgb *= mix(mix(0.42, 1.0, smoothstep(0.0, 0.8, capH)), 1.0, vTop);
+diffuseColor.rgb *= mix(mix(0.1, 1.0, smoothstep(0.0, 0.55, capH)), 1.0, vTop);
 #endif
 diffuseColor.rgb = mix(diffuseColor.rgb, accent.rgb, accent.a * 0.3);
 diffuseColor.rgb = mix(diffuseColor.rgb, legend.rgb, legend.a);
