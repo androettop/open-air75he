@@ -173,11 +173,9 @@ function drawPrint(ctx: CanvasRenderingContext2D, print: Print, f: Face, body: s
 const WASD: Record<string, number> = { W: -Math.PI / 2, A: Math.PI, S: Math.PI / 2, D: 0 }
 const WASD_COLOR = '#f5a524'
 
-/** Small extras of the stock print: homing bars on F/J and the orange arrows on WASD. */
+/** Small extra of the stock print: the orange arrows on WASD (the F/J homing bars are raised, see meshes.ts). */
 function drawExtras(ctx: CanvasRenderingContext2D, pos: KeyPosition, f: Face) {
   const u = LEGEND_PX
-  const cx = (f.left + f.right) / 2
-  if (pos.name === 'F' || pos.name === 'J') ctx.fillRect(cx - 0.07 * u, f.bottom - 0.01 * u, 0.14 * u, 0.022 * u)
   const dir = WASD[pos.name]
   if (dir === undefined) return
   // Dashed corner brackets (grey) around a small outlined orange triangle, bottom-right.

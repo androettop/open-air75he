@@ -33,7 +33,7 @@ import type { KeyVisual, RGB } from '../keyboard/KeyboardView'
 import { drawLegends, LEGEND_H, LEGEND_W } from './legends'
 import { fillLight, LIGHT_H, LIGHT_W, TO_LINEAR } from './light'
 import { barMaterial, frameMaterial, haloMaterial, keycapMaterial, ledWindowMaterial, plateMaterial, stemMaterial, switchMaterial, type Shared } from './materials'
-import { frameGeometry, keycapGeometry, ledWindowGeometry, plateAoTexture, shadowTexture, stabilizerGeometry, stemGeometry, switchGeometry } from './meshes'
+import { frameGeometry, homingBarGeometry, keycapGeometry, ledWindowGeometry, plateAoTexture, shadowTexture, stabilizerGeometry, stemGeometry, switchGeometry } from './meshes'
 import { BAR, CAP_BOTTOM, CAP_H, CAP_KINDS, FRAME_H, FRAME_TOP, FRAME_W, KEYS_BY_KIND, LED_TEX, LEFT_BAR_LED, OX, OZ, PLATE_Y, RIGHT_BAR_LED, WELL_MARGIN } from './model'
 
 const DEG = Math.PI / 180
@@ -206,6 +206,8 @@ export class KeyboardScene {
       const mesh = instanced(kind === 'clear' ? hollowGeo : capGeo, keycapMaterial(kind, shared), KEYS_BY_KIND[kind], CAP_BOTTOM)
       if (kind === 'clear') mesh.renderOrder = 2
     }
+    // Raised homing bars on F and J, in the same plastic as their caps.
+    instanced(this.track(homingBarGeometry()), keycapMaterial('alpha', shared), KEY_LAYOUT.filter((p) => p.name === 'F' || p.name === 'J'), CAP_BOTTOM)
     this.placeKeys()
     // Light bars: a slit in the frame with the diffuser, and their glow on the frame.
     const barGeo = this.track(new CapsuleGeometry(BAR.radius, BAR.length - 2 * BAR.radius, 4, 8))

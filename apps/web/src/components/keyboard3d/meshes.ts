@@ -1,4 +1,4 @@
-import { BoxGeometry, BufferAttribute, BufferGeometry, CanvasTexture, CylinderGeometry, ExtrudeGeometry, Shape, SRGBColorSpace } from 'three'
+import { BoxGeometry, BufferAttribute, BufferGeometry, CanvasTexture, CapsuleGeometry, CylinderGeometry, ExtrudeGeometry, Shape, SRGBColorSpace } from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { KEY_LAYOUT, KEYBOARD_ROWS, KEYBOARD_WIDTH_U } from '@open-air75he/protocol'
 import { CAP_BOTTOM, CAP_FOOT_R, CAP_GAP, CAP_H, CAP_LIP, CAP_TOP, CAP_WALL, STEM_Z, FRAME_H, FRAME_TOP, FRAME_W, LED_Z, MM, OX, OZ, PLATE_Y, SWITCH_H, WELL_MARGIN } from './model'
@@ -158,6 +158,21 @@ function roundedRect(shape: Shape, x0: number, y0: number, x1: number, y1: numbe
   shape.lineTo(x0, y0 + r)
   shape.quadraticCurveTo(x0, y0, x0 + r, y0)
   return shape
+}
+
+/**
+ * The raised homing bar of F and J (keycap coordinates: skirt base at y = 0): a small flattened
+ * capsule on the top face, near its front edge. `aTop` = 0 so the keycap shader shades it like
+ * the cap's own plastic (no print).
+ */
+export function homingBarGeometry(): BufferGeometry {
+  const r = 0.018
+  const g = new CapsuleGeometry(r, 0.12, 4, 12)
+  g.rotateZ(Math.PI / 2)
+  g.scale(1, 0.55, 1)
+  g.translate(0, CAP_H, CAP_TOP.front - 0.07)
+  g.setAttribute('aTop', new BufferAttribute(new Float32Array(g.getAttribute('position').count), 1))
+  return g
 }
 
 /** Key well (local coordinates), where the plate sits. */
