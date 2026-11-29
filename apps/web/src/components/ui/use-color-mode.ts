@@ -2,7 +2,7 @@
 
 import { useTheme } from "next-themes"
 
-export type ColorMode = "light" | "dark"
+type ColorMode = "light" | "dark"
 
 export interface UseColorModeReturn {
   colorMode: ColorMode
@@ -21,10 +21,5 @@ export function useColorMode(): UseColorModeReturn {
     setColorMode: setTheme,
     toggleColorMode,
   }
-}
-
-export function useColorModeValue<T>(light: T, dark: T) {
-  const { colorMode } = useColorMode()
-  return colorMode === "dark" ? dark : light
 }
 

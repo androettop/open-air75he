@@ -1,8 +1,8 @@
-<img src="docs/images/logo.svg" alt="open-air75he" width="72" height="72">
-
 # open-air75he
 
 Open-source firmware and web configurator for the **NuPhy Air75 HE** Hall-effect keyboard.
+
+![Home](docs/images/home.png)
 
 ![Configurator](docs/images/lighting.png)
 
@@ -17,7 +17,7 @@ Open-source firmware and web configurator for the **NuPhy Air75 HE** Hall-effect
 
 ## Getting started
 
-1. Open **[75he.loops.ar](https://75he.loops.ar)** in Chrome or Edge (WebHID).
+1. Open **[75he.androetto.dev](https://75he.androetto.dev)** in Chrome or Edge (WebHID).
 2. Connect the keyboard, go to **Firmware** and install.
 3. You can go back to NuPhy's firmware at any time from the same page.
 
@@ -28,6 +28,10 @@ Open-source firmware and web configurator for the **NuPhy Air75 HE** Hall-effect
 ## Documentation
 
 Hardware, protocols, building and recovery: **[docs/TECHNICAL.md](docs/TECHNICAL.md)**.
+
+## Support
+
+If you find it useful, you can support the project on [Ko-fi](https://ko-fi.com/androettop).
 
 ## License
 

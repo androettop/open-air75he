@@ -15,6 +15,7 @@ export const ja: Messages = {
     mm: '{{value}} mm',
     cancel: 'キャンセル',
     save: '保存',
+    close: '閉じる',
   },
   routes: {
     keymap: { label: 'キーとレイヤー', title: 'キーとレイヤー', description: '8 つのレイヤーで各キーに好きな機能を割り当てます。' },
@@ -70,6 +71,7 @@ export const ja: Messages = {
     renameHint: '12 文字まで。',
     renameError: 'モード名を変更できませんでした',
   },
+  links: { github: 'GitHub のソースコード', kofi: 'Ko-fi で支援する' },
   history: { undo: '元に戻す', redo: 'やり直す', error: '変更を適用できませんでした' },
   connect: {
     badge: 'WebHID · インストール不要',
@@ -79,12 +81,8 @@ export const ja: Messages = {
     button: 'キーボードを接続',
     connecting: '接続中…',
     hint: 'ブラウザのダイアログで「Air75 HE」を選択してください。',
+    flashedHint: '設定を続けるには、もう一度接続してください。',
     unsupported: 'デスクトップ版の Chrome、Edge、Brave（WebHID）が必要です。',
-    features: {
-      layers: { title: '3 モード、8 レイヤー', text: '切り替えスイッチでモードを選択。各モードに 8 つのレイヤーがあり、自由に有効化できます（MO、TG、TO、DF、タップ/長押し）。' },
-      actuation: { title: 'キーごとのアクチュエーション', text: '0.1〜3.4 mm、Rapid Trigger と Snap Tap に対応。' },
-      lighting: { title: '11 種類のエフェクト', text: 'キーボード本体で描画。OpenRGB からも操作できます。' },
-    },
   },
   notice: {
     readError: 'キーボードを読み取れませんでした',

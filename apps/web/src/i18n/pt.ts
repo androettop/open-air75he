@@ -14,6 +14,7 @@ export const pt: Messages = {
     mm: '{{value}} mm',
     cancel: 'Cancelar',
     save: 'Salvar',
+    close: 'Fechar',
   },
   routes: {
     keymap: { label: 'Teclas e camadas', title: 'Teclas e camadas', description: 'Atribua qualquer função a cada tecla em 8 camadas.' },
@@ -69,6 +70,7 @@ export const pt: Messages = {
     renameHint: 'Até 12 caracteres.',
     renameError: 'Não foi possível renomear o modo',
   },
+  links: { github: 'Código no GitHub', kofi: 'Apoiar no Ko-fi' },
   history: { undo: 'Desfazer', redo: 'Refazer', error: 'Não foi possível aplicar a alteração' },
   connect: {
     badge: 'WebHID · sem instalar nada',
@@ -78,12 +80,8 @@ export const pt: Messages = {
     button: 'Conectar teclado',
     connecting: 'Conectando…',
     hint: 'Na janela do navegador, escolha “Air75 HE”.',
+    flashedHint: 'Conecte-o de novo para continuar configurando.',
     unsupported: 'Requer Chrome, Edge ou Brave para desktop (WebHID).',
-    features: {
-      layers: { title: '3 modos, 8 camadas', text: 'A chave seletora escolhe o modo; cada um tem 8 camadas que você ativa como quiser (MO, TG, TO, DF, toque/segurar).' },
-      actuation: { title: 'Acionamento por tecla', text: 'De 0,1 a 3,4 mm, com Rapid Trigger e Snap Tap.' },
-      lighting: { title: '11 efeitos', text: 'Gerados no próprio teclado; também controláveis pelo OpenRGB.' },
-    },
   },
   notice: {
     readError: 'Não foi possível ler o teclado',

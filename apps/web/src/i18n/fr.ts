@@ -14,6 +14,7 @@ export const fr: Messages = {
     mm: '{{value}} mm',
     cancel: 'Annuler',
     save: 'Enregistrer',
+    close: 'Fermer',
   },
   routes: {
     keymap: { label: 'Touches et couches', title: 'Touches et couches', description: 'Attribuez n’importe quelle fonction à chaque touche sur 8 couches.' },
@@ -69,6 +70,7 @@ export const fr: Messages = {
     renameHint: '12 caractères maximum.',
     renameError: 'Impossible de renommer le mode',
   },
+  links: { github: 'Code source sur GitHub', kofi: 'Soutenir sur Ko-fi' },
   history: { undo: 'Annuler', redo: 'Rétablir', error: 'Impossible d’appliquer la modification' },
   connect: {
     badge: 'WebHID · rien à installer',
@@ -78,12 +80,8 @@ export const fr: Messages = {
     button: 'Connecter le clavier',
     connecting: 'Connexion…',
     hint: 'Dans la fenêtre du navigateur, choisissez « Air75 HE ».',
+    flashedHint: 'Reconnectez-le pour continuer à le configurer.',
     unsupported: 'Nécessite Chrome, Edge ou Brave sur ordinateur (WebHID).',
-    features: {
-      layers: { title: '3 modes, 8 couches', text: 'Le sélecteur choisit le mode ; chacun a 8 couches que vous activez comme vous voulez (MO, TG, TO, DF, appui/maintien).' },
-      actuation: { title: 'Activation par touche', text: 'De 0,1 à 3,4 mm, avec Rapid Trigger et Snap Tap.' },
-      lighting: { title: '11 effets', text: 'Calculés dans le clavier ; également pilotables depuis OpenRGB.' },
-    },
   },
   notice: {
     readError: 'Impossible de lire le clavier',

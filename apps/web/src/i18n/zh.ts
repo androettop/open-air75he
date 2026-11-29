@@ -15,6 +15,7 @@ export const zh: Messages = {
     mm: '{{value}} mm',
     cancel: '取消',
     save: '保存',
+    close: '关闭',
   },
   routes: {
     keymap: { label: '按键与层', title: '按键与层', description: '在 8 个层中为每个按键分配任意功能。' },
@@ -70,6 +71,7 @@ export const zh: Messages = {
     renameHint: '最多 12 个字符。',
     renameError: '无法重命名模式',
   },
+  links: { github: 'GitHub 上的源代码', kofi: '在 Ko-fi 上支持' },
   history: { undo: '撤销', redo: '重做', error: '无法应用更改' },
   connect: {
     badge: 'WebHID · 无需安装',
@@ -79,12 +81,8 @@ export const zh: Messages = {
     button: '连接键盘',
     connecting: '正在连接…',
     hint: '在浏览器弹出的窗口中选择“Air75 HE”。',
+    flashedHint: '请重新连接键盘以继续配置。',
     unsupported: '需要桌面版 Chrome、Edge 或 Brave（WebHID）。',
-    features: {
-      layers: { title: '3 个模式，8 个层', text: '拨动开关选择模式；每个模式有 8 个层，可随意启用（MO、TG、TO、DF、单击/按住）。' },
-      actuation: { title: '逐键触发键程', text: '0.1 至 3.4 mm，支持 Rapid Trigger 和 Snap Tap。' },
-      lighting: { title: '11 种灯效', text: '由键盘自身渲染；也可通过 OpenRGB 控制。' },
-    },
   },
   notice: {
     readError: '无法读取键盘',

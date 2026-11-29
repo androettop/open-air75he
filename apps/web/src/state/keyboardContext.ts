@@ -4,7 +4,7 @@ import type { History } from './history'
 import type { Patch } from './patch'
 import type { Air75Device, ColorMode, DeviceInfo, DeviceKind, KeySettings, Lighting, ModeState, SocdPair } from '@open-air75he/protocol'
 
-export type ConnectionStatus = 'idle' | 'connecting' | 'ready' | 'error'
+type ConnectionStatus = 'idle' | 'connecting' | 'ready' | 'error'
 
 export interface KeyboardState {
   status: ConnectionStatus
@@ -47,7 +47,7 @@ export interface ChangeOptions {
   group?: string
 }
 
-export interface KeyboardActions {
+interface KeyboardActions {
   connect: () => Promise<void>
   disconnect: () => Promise<void>
   reload: () => Promise<void>

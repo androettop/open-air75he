@@ -1,5 +1,5 @@
 import i18n from '../i18n'
-import { KC_TRNS, KEY_LAYOUT, parseLayerCode, unitsToMm, type Locale } from '@open-air75he/protocol'
+import { KC_TRNS, KEY_LAYOUT, unitsToMm, type Locale } from '@open-air75he/protocol'
 
 const byName = new Map(KEY_LAYOUT.map((k) => [k.name, k.index]))
 const indices = (names: readonly string[]) => names.map((n) => byName.get(n)).filter((i): i is number => i !== undefined)
@@ -46,9 +46,6 @@ export function resolveKey(keymaps: readonly (readonly number[])[], mask: number
   }
   return { code: 0, layer: 0 }
 }
-
-/** Target layer of a layer keycode (MO/TG/TO/DF/LT), or null. */
-export const targetLayer = (code: number) => parseLayerCode(code)?.layer ?? null
 
 /** HSV 0..255 → RGB, matching the firmware. */
 export function hsvToRgb(h: number, s: number, v: number): [number, number, number] {

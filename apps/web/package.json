@@ -13,24 +13,26 @@
     "doctor": "react-doctor . --verbose --fail-on warning"
   },
   "dependencies": {
-    "@open-air75he/protocol": "*",
     "@chakra-ui/react": "^3.38.0",
     "@emotion/react": "^11.14.0",
     "@fontsource-variable/inter": "^5.3.0",
     "@fontsource-variable/jetbrains-mono": "^5.3.0",
-    "@fontsource-variable/space-grotesk": "^5.3.0",
+    "@fontsource-variable/nunito": "^5.3.0",
+    "@open-air75he/protocol": "*",
     "i18next": "^27.2.10",
     "i18next-browser-languagedetector": "^8.3.1",
     "next-themes": "^0.4.6",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "react-i18next": "^18.0.3",
-    "react-icons": "^5.7.0"
+    "react-icons": "^5.7.0",
+    "three": "^0.186.1"
   },
   "devDependencies": {
     "@types/node": "^26.6.6",
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",
+    "@types/three": "^0.186.0",
     "@types/w3c-web-hid": "^1.0.7",
     "@vitejs/plugin-react": "^6.3.0",
     "oxlint": "^1.94.0",

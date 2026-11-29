@@ -1,7 +1,7 @@
 import type { Air75Device, ColorMode, KeySettings, Lighting, SocdPair } from '@open-air75he/protocol'
 import type { KeyboardState, ModeOptions } from './keyboardContext'
 
-export type RGB3 = readonly [number, number, number]
+type RGB3 = readonly [number, number, number]
 
 /**
  * A change to the active mode, as the new values of the fields it touches. Every edit is expressed

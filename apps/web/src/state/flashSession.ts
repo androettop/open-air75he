@@ -14,7 +14,7 @@ export interface ChosenImage {
 }
 
 /** `authorize`: the browser needs permission (a user click) for the keyboard in update mode. */
-export type FlashPhase = 'idle' | 'entering' | 'authorize' | 'flashing' | 'done' | 'error'
+type FlashPhase = 'idle' | 'entering' | 'authorize' | 'flashing' | 'done' | 'error'
 
 export interface FlashState {
   phase: FlashPhase

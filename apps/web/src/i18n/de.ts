@@ -14,6 +14,7 @@ export const de: Messages = {
     mm: '{{value}} mm',
     cancel: 'Abbrechen',
     save: 'Speichern',
+    close: 'Schließen',
   },
   routes: {
     keymap: { label: 'Tasten & Ebenen', title: 'Tasten & Ebenen', description: 'Weise jeder Taste auf 8 Ebenen eine beliebige Funktion zu.' },
@@ -69,6 +70,7 @@ export const de: Messages = {
     renameHint: 'Bis zu 12 Zeichen.',
     renameError: 'Modus konnte nicht umbenannt werden',
   },
+  links: { github: 'Quellcode auf GitHub', kofi: 'Auf Ko-fi unterstützen' },
   history: { undo: 'Rückgängig', redo: 'Wiederholen', error: 'Änderung konnte nicht angewendet werden' },
   connect: {
     badge: 'WebHID · keine Installation nötig',
@@ -78,12 +80,8 @@ export const de: Messages = {
     button: 'Tastatur verbinden',
     connecting: 'Verbinden…',
     hint: 'Wähle im Browserdialog „Air75 HE“.',
+    flashedHint: 'Verbinde sie erneut, um sie weiter zu konfigurieren.',
     unsupported: 'Erfordert Chrome, Edge oder Brave für Desktop (WebHID).',
-    features: {
-      layers: { title: '3 Modi, 8 Ebenen', text: 'Der Schalter wählt den Modus; jeder hat 8 Ebenen, die du beliebig aktivierst (MO, TG, TO, DF, Tippen/Halten).' },
-      actuation: { title: 'Auslösung pro Taste', text: 'Von 0,1 bis 3,4 mm, mit Rapid Trigger und Snap Tap.' },
-      lighting: { title: '11 Effekte', text: 'Werden auf der Tastatur berechnet; auch über OpenRGB steuerbar.' },
-    },
   },
   notice: {
     readError: 'Tastatur konnte nicht gelesen werden',

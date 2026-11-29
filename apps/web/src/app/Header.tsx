@@ -5,6 +5,7 @@ import { Logo } from '../components/common/Logo'
 import { ColorModeButton } from '../components/ui/color-mode'
 import { useKeyboardSelect } from '../state/keyboardContext'
 import { HistoryButtons, LanguageMenu, ModeMenu, SaveStatus } from './HeaderActions'
+import { ProjectLinkButtons } from './ProjectLinks'
 
 /** App name and mark. */
 export function Brand() {
@@ -63,6 +64,7 @@ export function Header() {
         <HistoryButtons />
         <Separator orientation="vertical" h="5" borderColor="line.subtle" />
         <ModeMenu />
+        <ProjectLinkButtons />
         <LanguageMenu />
         <ColorModeButton color="ink.muted" />
       </HStack>

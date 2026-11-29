@@ -13,6 +13,7 @@ export const es = {
     mm: '{{value}} mm',
     cancel: 'Cancelar',
     save: 'Guardar',
+    close: 'Cerrar',
   },
   routes: {
     keymap: { label: 'Teclas y capas', title: 'Teclas y capas', description: 'Asigná cualquier función a cada tecla en 8 capas.' },
@@ -68,6 +69,7 @@ export const es = {
     renameHint: 'Hasta 12 caracteres.',
     renameError: 'No se pudo renombrar el modo',
   },
+  links: { github: 'Código en GitHub', kofi: 'Apoyar en Ko-fi' },
   history: { undo: 'Deshacer', redo: 'Rehacer', error: 'No se pudo aplicar el cambio' },
   connect: {
     badge: 'WebHID · sin instalar nada',
@@ -77,12 +79,8 @@ export const es = {
     button: 'Conectar teclado',
     connecting: 'Conectando…',
     hint: 'En la ventana del navegador, elegí “Air75 HE”.',
+    flashedHint: 'Conectalo de nuevo para seguir configurándolo.',
     unsupported: 'Hace falta Chrome, Edge o Brave de escritorio (WebHID).',
-    features: {
-      layers: { title: '3 modos, 8 capas', text: 'El switch elige el modo; cada uno con 8 capas que activás como quieras (MO, TG, TO, DF, toque/mantener).' },
-      actuation: { title: 'Actuación por tecla', text: 'De 0,1 a 3,4 mm, con Rapid Trigger y Snap Tap.' },
-      lighting: { title: '11 efectos', text: 'Calculados en el teclado; también controlables desde OpenRGB.' },
-    },
   },
   notice: {
     readError: 'No se pudo leer el teclado',

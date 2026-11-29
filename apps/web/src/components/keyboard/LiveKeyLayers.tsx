@@ -5,7 +5,7 @@ import { keyRect } from './geometry'
 import { useCanvasPaint, type Subscribe } from './canvas'
 
 /** What a key shows live (depth, pressed state), drawn on canvas each frame. */
-export interface LiveKeyLook {
+interface LiveKeyLook {
   /** Soft fill from the bottom, 0..1. */
   fill?: number
   fillColor?: string

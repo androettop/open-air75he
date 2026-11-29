@@ -14,6 +14,7 @@ export const en: Messages = {
     mm: '{{value}} mm',
     cancel: 'Cancel',
     save: 'Save',
+    close: 'Close',
   },
   routes: {
     keymap: { label: 'Keys & layers', title: 'Keys & layers', description: 'Assign any function to every key across 8 layers.' },
@@ -69,6 +70,7 @@ export const en: Messages = {
     renameHint: 'Up to 12 characters.',
     renameError: 'Could not rename the mode',
   },
+  links: { github: 'Source code on GitHub', kofi: 'Support on Ko-fi' },
   history: { undo: 'Undo', redo: 'Redo', error: 'Could not apply the change' },
   connect: {
     badge: 'WebHID · nothing to install',
@@ -78,12 +80,8 @@ export const en: Messages = {
     button: 'Connect keyboard',
     connecting: 'Connecting…',
     hint: 'In the browser dialog, choose “Air75 HE”.',
+    flashedHint: 'Connect it again to keep configuring it.',
     unsupported: 'Requires desktop Chrome, Edge or Brave (WebHID).',
-    features: {
-      layers: { title: '3 modes, 8 layers', text: 'The switch picks the mode; each one has 8 layers you activate however you like (MO, TG, TO, DF, tap/hold).' },
-      actuation: { title: 'Per-key actuation', text: 'From 0.1 to 3.4 mm, with Rapid Trigger and Snap Tap.' },
-      lighting: { title: '11 effects', text: 'Rendered on the keyboard; also controllable from OpenRGB.' },
-    },
   },
   notice: {
     readError: 'Could not read the keyboard',

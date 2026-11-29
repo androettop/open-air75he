@@ -1,7 +1,7 @@
 import i18n from 'i18next'
 import LanguageDetector from 'i18next-browser-languagedetector'
 import { initReactI18next, useTranslation } from 'react-i18next'
-import { LOCALES, type Locale, type Localized } from '@open-air75he/protocol'
+import { LOCALES, type Locale } from '@open-air75he/protocol'
 import { de } from './de'
 import { en } from './en'
 import { es } from './es'
@@ -49,12 +49,6 @@ export function useLocale(): Locale {
   const { i18n: instance } = useTranslation()
   const prefix = (instance.resolvedLanguage ?? FALLBACK).slice(0, 2).toLowerCase()
   return isLocale(prefix) ? prefix : FALLBACK
-}
-
-/** Picks the active language from a protocol-package text. */
-export function useLocalized(): (text: Localized) => string {
-  const locale = useLocale()
-  return (text) => text[locale]
 }
 
 export default i18n

@@ -1,7 +1,7 @@
 import { mergePatch, samePatch, type Patch } from './patch'
 
 /** Consecutive changes in the same group closer than this become one undo step. */
-export const COALESCE_MS = 600
+const COALESCE_MS = 600
 const LIMIT = 200
 
 export interface HistoryEntry {

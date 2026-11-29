@@ -5,7 +5,7 @@ import { ConnectScreen } from './app/ConnectScreen'
 import { ROUTES, useRoute, type RouteId } from './app/routes'
 import { Header } from './app/Header'
 import { SectionTabs } from './app/SectionTabs'
-import { QuantumBackdrop } from './app/QuantumBackdrop'
+import { InterferenceBackdrop } from './app/InterferenceBackdrop'
 import { StageHost } from './app/stage'
 import CalibrationPage from './pages/CalibrationPage'
 import FirmwarePage from './pages/FirmwarePage'
@@ -85,7 +85,7 @@ export function App() {
       <Header />
       {/* Stage: takes the remaining height; one keyboard, always visible, centered and scaled to fit. */}
       <Box as="section" position="relative" flex="1" minH="0" containerType="size" overflow="hidden" display="grid" placeItems="center">
-        <QuantumBackdrop />
+        <InterferenceBackdrop />
         <Box position="relative" style={{ width: STAGE_WIDTH }}>
           <StageHost />
         </Box>

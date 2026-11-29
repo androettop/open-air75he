@@ -1,7 +1,7 @@
 "use client"
 
-import type { IconButtonProps, SpanProps } from "@chakra-ui/react"
-import { ClientOnly, IconButton, Skeleton, Span } from "@chakra-ui/react"
+import type { IconButtonProps } from "@chakra-ui/react"
+import { ClientOnly, IconButton, Skeleton } from "@chakra-ui/react"
 import { ThemeProvider } from "next-themes"
 import type { ThemeProviderProps } from "next-themes"
 import * as React from "react"
@@ -17,7 +17,7 @@ export function ColorModeProvider(props: ColorModeProviderProps) {
   )
 }
 
-export function ColorModeIcon() {
+function ColorModeIcon() {
   const { colorMode } = useColorMode()
   return colorMode === "dark" ? <LuMoon /> : <LuSun />
 }
@@ -46,39 +46,3 @@ export const ColorModeButton = React.forwardRef<
     </ClientOnly>
   )
 })
-
-export const LightMode = React.forwardRef<HTMLSpanElement, SpanProps>(
-  function LightMode(props, ref) {
-    return (
-      <Span
-        color="fg"
-        display="contents"
-        colorPalette="gray"
-        colorScheme="light"
-        ref={ref}
-        {...props}
-        className={["chakra-theme light", props.className]
-          .filter(Boolean)
-          .join(" ")}
-      />
-    )
-  },
-)
-
-export const DarkMode = React.forwardRef<HTMLSpanElement, SpanProps>(
-  function DarkMode(props, ref) {
-    return (
-      <Span
-        color="fg"
-        display="contents"
-        colorPalette="gray"
-        colorScheme="dark"
-        ref={ref}
-        {...props}
-        className={["chakra-theme dark", props.className]
-          .filter(Boolean)
-          .join(" ")}
-      />
-    )
-  },
-)
