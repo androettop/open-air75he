@@ -1,3 +1,10 @@
+## [1.2.0](https://github.com/androettop/open-air75he/compare/v1.1.1...v1.2.0) (2026-11-29)
+
+### Features
+
+* **web:** more realistic keys and switches in the 3D showcase ([9cea86e](https://github.com/androettop/open-air75he/commit/9cea86e030c29bf44cff704e3a9447fa4d532fe1))
+* **web:** touch tilt and wider tilt range in the 3D showcase ([e130581](https://github.com/androettop/open-air75he/commit/e130581e92aaccd38fb0598d67303d322eb94e20))
+
 ## [1.1.1](https://github.com/androettop/open-air75he/compare/v1.1.0...v1.1.1) (2026-11-29)
 
 ### Bug Fixes
