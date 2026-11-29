@@ -1,3 +1,9 @@
+## [1.1.0](https://github.com/androettop/open-air75he/compare/v1.0.0...v1.1.0) (2026-11-29)
+
+### Features
+
+* **web:** 3D keyboard showcase on the home page ([065863f](https://github.com/androettop/open-air75he/commit/065863f2194113599d9be99e01bf9e2bc249c246))
+
 ## 1.0.0 (2026-11-29)
 
 ### Features
