@@ -48,6 +48,7 @@ const KEYCAP_VERTEX_HEAD = /* glsl */ `
 attribute vec4 aKey; // layout centre x, row centre, width (u), key index
 attribute float aTop;
 varying float vInner;
+varying float vSocket;
 varying vec3 vCap;
 varying vec3 vKb;
 varying vec2 vLayout;
@@ -58,13 +59,14 @@ varying float vWidth;
 
 const KEYCAP_VERTEX = /* glsl */ `
 #include <begin_vertex>
-// Wider keys: each half moves sideways (not the stem collar, aTop = 2).
+// Wider keys: each half moves sideways (not the stem socket, aTop = 2).
 transformed.x += sign(transformed.x) * (aKey.z - 1.0) * 0.5 * step(aTop, 1.5);
 vCap = transformed;
 vKb = (instanceMatrix * vec4(transformed, 1.0)).xyz;
 vLayout = vec2(aKey.x + transformed.x, aKey.y + transformed.z);
 vTop = aTop > 1.5 ? 0.0 : max(aTop, 0.0);
 vInner = step(aTop, -0.5);
+vSocket = step(1.5, aTop);
 vIndex = aKey.w;
 vWidth = aKey.z;
 `
@@ -77,6 +79,7 @@ uniform sampler2D uLegend;
 uniform vec4 uLightRect;
 uniform float uLedGain;
 varying float vInner;
+varying float vSocket;
 varying vec3 vCap;
 varying vec3 vKb;
 varying vec2 vLayout;
@@ -120,7 +123,9 @@ float lip = (1.0 - vTop) * (1.0 - smoothstep(0.0, 0.25, capH));
 diffuseColor.rgb *= mix(1.0, 0.5, max(lip, fres * 0.7));
 // The inside of the shell stays faint: the outer surface alone draws the cap's outline.
 float outer = 1.0 - vInner;
-diffuseColor.a = clamp(diffuseColor.a * mix(1.0, 0.45, vInner) + (fres * 0.3 + lip * 0.3) * outer + body * 0.1 * outer + vTop * 0.18 + legend.a, 0.0, 1.0);
+// The solid stem socket: thick plastic, a slightly deeper violet.
+diffuseColor.rgb *= mix(1.0, 0.85, vSocket);
+diffuseColor.a = clamp(diffuseColor.a * mix(1.0, 0.45, vInner) + (fres * 0.3 + lip * 0.3) * outer + body * 0.1 * outer + vTop * 0.18 + legend.a + vSocket * 0.03, 0.0, 1.0);
 totalEmissiveRadiance += led * uLedGain * (0.06 + 0.3 * body * mix(1.0, 0.5, capH) + 0.25 * legend.a) + under * 0.15;
 #else
 // Opaque cap: light from below catches the bottom of the skirt.
@@ -213,7 +218,7 @@ export function switchMaterial(shared: Shared, shade = 1): MeshStandardMaterial 
 }
 
 export function stemMaterial(): MeshStandardMaterial {
-  return new MeshStandardMaterial({ color: new Color('#8fe0c9'), roughness: 0.5, metalness: 0 })
+  return new MeshStandardMaterial({ vertexColors: true, roughness: 0.5, metalness: 0, emissive: new Color('#ffffff'), emissiveIntensity: 0.12 })
 }
 
 /**
@@ -278,6 +283,28 @@ export function barMaterial(start: number, shared: Shared): MeshStandardMaterial
       )
   }
   m.customProgramCacheKey = () => `bar-${start}`
+  return m
+}
+
+/**
+ * A switch's LED window: like the light bars, the LED colour shown as it is (not tone mapped, no
+ * reflections), near black when the LED is off. Reads its key's LED from the instance data. Drawn
+ * after the clear caps (transparent, after them in render order) so the cap does not dim it.
+ */
+export function ledWindowMaterial(shared: Shared): MeshStandardMaterial {
+  const m = new MeshStandardMaterial({ color: new Color('#0c0c0e'), roughness: 1, metalness: 0, envMapIntensity: 0, toneMapped: false, transparent: true, depthWrite: false })
+  m.onBeforeCompile = (shader) => {
+    Object.assign(shader.uniforms, shared)
+    shader.vertexShader = 'attribute vec4 aKey;\nvarying float vIndex;\n' + shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvIndex = aKey.w;')
+    shader.fragmentShader =
+      'uniform sampler2D uLed;\nvarying float vIndex;\n' +
+      shader.fragmentShader.replace(
+        '#include <emissivemap_fragment>',
+        `#include <emissivemap_fragment>
+        totalEmissiveRadiance += texelFetch(uLed, ivec2(int(vIndex + 0.5), 0), 0).rgb * 2.5;`,
+      )
+  }
+  m.customProgramCacheKey = () => 'led-window'
   return m
 }
 

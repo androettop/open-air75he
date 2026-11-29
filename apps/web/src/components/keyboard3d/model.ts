@@ -16,9 +16,13 @@ export const OX = RENDER.plate.left * FRAME_W - FRAME_W / 2
 export const OZ = RENDER.plate.top * FRAME_H - FRAME_H / 2
 
 export const FRAME_TOP = 0.48
-export const PLATE_Y = 0.15
-/** Keycap skirt bottom at rest, keycap height and the gap between neighbouring caps. */
-export const CAP_BOTTOM = 0.36
+/**
+ * Keycap skirt bottom at rest (a hair, ~0.2 mm, below the frame's top face), keycap height and the
+ * gap between neighbouring caps.
+ */
+export const CAP_BOTTOM = FRAME_TOP - 0.01
+/** Plate (switches sit on it): a fixed drop below the caps, so the stem keeps its length. */
+export const PLATE_Y = CAP_BOTTOM - 0.21
 /**
  * NuPhy low-profile cap, measured from the real ones: 18.05 mm footprint (~1 mm gaps) with a
  * 1.3 mm corner radius and a 0.9 mm vertical lip, flat walls tapering to a flat ~14.75 mm top

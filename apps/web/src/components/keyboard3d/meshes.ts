@@ -3,6 +3,12 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { KEY_LAYOUT, KEYBOARD_ROWS, KEYBOARD_WIDTH_U } from '@open-air75he/protocol'
 import { CAP_BOTTOM, CAP_FOOT_R, CAP_GAP, CAP_H, CAP_LIP, CAP_TOP, CAP_WALL, STEM_Z, FRAME_H, FRAME_TOP, FRAME_W, LED_Z, MM, OX, OZ, PLATE_Y, SWITCH_H, WELL_MARGIN } from './model'
 
+/** The keycap's round stem socket (radius, height below the top) and the switch's cross (arm length, thickness). */
+const STEM_BOSS_R = 2.9 * MM
+const STEM_BOSS_H = 3 * MM
+const STEM_CROSS = 4.1 * MM
+const STEM_CROSS_T = 1.1 * MM
+
 /** Points of a rounded rectangle (x0..x1, z0..z1, corner radius r); angles run from +x towards +z. */
 function rect(x0: number, x1: number, z0: number, z1: number, r: number, seg: number): [number, number][] {
   const out: [number, number][] = []
@@ -47,8 +53,9 @@ const lerpSection = (a: Section, b: Section, t: number, y: number): Section => (
  * marks the top face, which has its own vertices (flat normals, crisp edge).
  *
  * `hollow` (translucent caps): a real shell — the inner surface is the outer one offset by the
- * wall thickness, open at the bottom — with the stem collar hanging from the underside of the
- * top. Collar vertices have `aTop` = 2: the shader doesn't stretch them (one stem per key).
+ * wall thickness, open at the bottom — with the round stem socket hanging from the underside of
+ * the top. Socket vertices have `aTop` = 2: the shader doesn't stretch them (one stem per key) and
+ * draws them denser.
  */
 export function keycapGeometry(hollow = false): BufferGeometry {
   const seg = 6
@@ -112,19 +119,25 @@ export function keycapGeometry(hollow = false): BufferGeometry {
     const ceiling = loft(innerWalls, true)
     fan(ceiling, 0, CAP_H - t, (top.z0 + top.z1) / 2, -1, true)
     loft([innerFoot, foot])
-    // Stem collar: an open tube under the top, around the switch stem.
-    const collarH = 3 * MM
-    const tube = new CylinderGeometry(2.9 * MM, 2.9 * MM, collarH, 18, 1, true)
-    tube.translate(0, CAP_H - t - collarH / 2, STEM_Z)
-    const base = positions.length / 3
-    const p = tube.getAttribute('position')
-    for (let i = 0; i < p.count; i++) {
-      positions.push(p.getX(i), p.getY(i), p.getZ(i))
-      tops.push(2)
+    // Stem socket (part of the cap, so the same clear plastic, denser): a solid round boss under the
+    // top; the switch's cross goes up into it. Its triangles go first in the index: the cap is drawn
+    // without depth writes, in index order, so the top face (and its print) is blended over it.
+    const socket: number[] = []
+    const addStemPart = (g: BufferGeometry) => {
+      const base = positions.length / 3
+      const p = g.getAttribute('position')
+      for (let i = 0; i < p.count; i++) {
+        positions.push(p.getX(i), p.getY(i), p.getZ(i))
+        tops.push(2)
+      }
+      const gi = g.getIndex()
+      if (gi) for (let i = 0; i < gi.count; i++) socket.push(base + gi.getX(i))
+      g.dispose()
     }
-    const ti = tube.getIndex()
-    if (ti) for (let i = 0; i < ti.count; i++) index.push(base + ti.getX(i))
-    tube.dispose()
+    const boss = new CylinderGeometry(STEM_BOSS_R, STEM_BOSS_R, STEM_BOSS_H, 24)
+    boss.translate(0, CAP_H - t - STEM_BOSS_H / 2, STEM_Z)
+    addStemPart(boss)
+    index.unshift(...socket)
   }
   const g = new BufferGeometry()
   g.setAttribute('position', new BufferAttribute(new Float32Array(positions), 3))
@@ -207,22 +220,70 @@ export function switchGeometry(): BufferGeometry {
   top.translate(0, SWITCH_H + 0.0175, STEM_Z)
   const collar = new CylinderGeometry(0.15, 0.16, 0.07, 18, 1, true)
   collar.translate(0, SWITCH_H + 0.035, STEM_Z)
-  // Small clear LED window at the south edge (only bright when its LED is on).
-  const led = new BoxGeometry(0.1, 0.008, 0.04)
-  led.translate(0, SWITCH_H + 0.004, LED_Z)
-  return mergeGeometries([part(base, shade), part(body, white), part(top, mint), part(collar, mint), part(led, srgb(0x6a6d72), 1)])
+  return mergeGeometries([part(base, shade), part(body, white), part(top, mint), part(collar, mint)])
 }
 
-/** The moving cross stem (origin: key centre), reaching up into the keycap. */
-export function stemGeometry(): BufferGeometry {
-  const h = CAP_BOTTOM + 0.05 - (PLATE_Y + SWITCH_H)
-  const a = new BoxGeometry(0.2, h, 0.06)
-  const b = new BoxGeometry(0.06, h, 0.2)
-  const disc = new CylinderGeometry(0.15, 0.15, 0.012, 16)
-  disc.translate(0, -h / 2 + 0.03, 0)
-  const g = mergeGeometries([a, b, disc])
-  g.translate(0, PLATE_Y + SWITCH_H + h / 2, STEM_Z)
+/** The switch's clear LED window at its south edge (origin: key centre on the plate), lit by its LED. */
+export function ledWindowGeometry(): BufferGeometry {
+  const g = new BoxGeometry(0.22, 0.012, 0.07)
+  g.translate(0, SWITCH_H + 0.006, LED_Z)
   return g
+}
+
+/** Stem spacing of a 2 u plate-mounted stabilizer (23.8 mm between stems). */
+export const STAB_SPACING = 23.8 * MM
+
+/**
+ * The pair of stabilizers of a 2 u key (origin: key centre on the plate): an open, dark grey
+ * housing on each side of the switch with a lilac cross stem rising into the keycap.
+ */
+export function stabilizerGeometry(): BufferGeometry {
+  const housing = srgb(0x5e5853)
+  const lilac = srgb(0x8f7ad6)
+  const w = 0.26
+  const d = 0.52
+  const t = 0.04
+  const hh = SWITCH_H * 0.95
+  const stemH = CAP_BOTTOM + 0.05 - PLATE_Y
+  const parts: BufferGeometry[] = []
+  for (const side of [-1, 1]) {
+    const x = (side * STAB_SPACING) / 2
+    const box = (bw: number, bh: number, bd: number, px: number, py: number, pz: number, color: [number, number, number]) => {
+      const b = new BoxGeometry(bw, bh, bd)
+      b.translate(x + px, py, pz)
+      parts.push(part(b, color))
+    }
+    // Open frame: two side rails, front and back bars, a low floor.
+    box(t, hh, d, -(w - t) / 2, hh / 2, 0, housing)
+    box(t, hh, d, (w - t) / 2, hh / 2, 0, housing)
+    box(w, hh, t, 0, hh / 2, -(d - t) / 2, housing)
+    box(w, hh, t, 0, hh / 2, (d - t) / 2, housing)
+    box(w - 2 * t, 0.012, d - 2 * t, 0, 0.006, 0, housing)
+    // Lilac slider and its cross stem up into the cap.
+    box(0.15, hh * 0.8, 0.18, 0, hh * 0.4, STEM_Z, lilac)
+    box(0.13, stemH, 0.04, 0, stemH / 2, STEM_Z, lilac)
+    box(0.04, stemH, 0.13, 0, stemH / 2, STEM_Z, lilac)
+  }
+  return mergeGeometries(parts)
+}
+
+/**
+ * The switch's moving stem (absolute coordinates): a round teal post with a light cross (+) on top
+ * that goes up into the keycap's socket.
+ */
+export function stemGeometry(): BufferGeometry {
+  const y0 = PLATE_Y + SWITCH_H
+  const capInside = CAP_BOTTOM + CAP_H - CAP_WALL
+  const y1 = capInside - STEM_BOSS_H - 0.015
+  const y2 = capInside - 0.012
+  const post = new CylinderGeometry(0.13, 0.13, y1 - y0, 24)
+  post.translate(0, (y0 + y1) / 2, STEM_Z)
+  const arm = (w: number, d: number) => {
+    const g = new BoxGeometry(w, y2 - y1, d)
+    g.translate(0, (y1 + y2) / 2, STEM_Z)
+    return part(g, srgb(0xffffff))
+  }
+  return mergeGeometries([part(post, srgb(0x5fb3ad)), arm(STEM_CROSS, STEM_CROSS_T), arm(STEM_CROSS_T, STEM_CROSS)])
 }
 
 /**

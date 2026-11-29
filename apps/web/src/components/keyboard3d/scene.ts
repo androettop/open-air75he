@@ -32,9 +32,9 @@ import { KEY_LAYOUT, KEYBOARD_ROWS, KEYBOARD_WIDTH_U } from '@open-air75he/proto
 import type { KeyVisual, RGB } from '../keyboard/KeyboardView'
 import { drawLegends, LEGEND_H, LEGEND_W } from './legends'
 import { fillLight, LIGHT_H, LIGHT_W, TO_LINEAR } from './light'
-import { barMaterial, frameMaterial, haloMaterial, keycapMaterial, plateMaterial, stemMaterial, switchMaterial, type Shared } from './materials'
-import { frameGeometry, keycapGeometry, plateAoTexture, shadowTexture, stemGeometry, switchGeometry } from './meshes'
-import { BAR, CAP_BOTTOM, CAP_H, CAP_KINDS, FRAME_H, FRAME_TOP, FRAME_W, capKind, KEYS_BY_KIND, LED_TEX, LEFT_BAR_LED, OX, OZ, PLATE_Y, RIGHT_BAR_LED, WELL_MARGIN } from './model'
+import { barMaterial, frameMaterial, haloMaterial, keycapMaterial, ledWindowMaterial, plateMaterial, stemMaterial, switchMaterial, type Shared } from './materials'
+import { frameGeometry, keycapGeometry, ledWindowGeometry, plateAoTexture, shadowTexture, stabilizerGeometry, stemGeometry, switchGeometry } from './meshes'
+import { BAR, CAP_BOTTOM, CAP_H, CAP_KINDS, FRAME_H, FRAME_TOP, FRAME_W, KEYS_BY_KIND, LED_TEX, LEFT_BAR_LED, OX, OZ, PLATE_Y, RIGHT_BAR_LED, WELL_MARGIN } from './model'
 
 const DEG = Math.PI / 180
 /** Camera elevation over the desk and field of view. */
@@ -191,11 +191,13 @@ export class KeyboardScene {
       this.instanced.push({ mesh, keys: keys.map((p) => p.index), base })
       return mesh
     }
-    // Switches (fixed part and moving stem) under every key: seen in the gaps and through clear caps.
-    const switchGeo = this.track(switchGeometry())
-    instanced(switchGeo, switchMaterial(shared, 0.75), KEYS_BY_KIND.clear, PLATE_Y)
-    instanced(switchGeo, switchMaterial(shared, 0.06), KEY_LAYOUT.filter((p) => capKind(p) !== 'clear'), PLATE_Y)
-    instanced(this.track(stemGeometry()), stemMaterial(), KEY_LAYOUT, 0)
+    // Switches (fixed part and moving stem) only under the clear caps: hidden under the solid ones.
+    instanced(this.track(switchGeometry()), switchMaterial(shared, 0.75), KEYS_BY_KIND.clear, PLATE_Y)
+    instanced(this.track(stemGeometry()), stemMaterial(), KEYS_BY_KIND.clear, 0)
+    // LED windows: after the clear caps, so they shine through at full strength.
+    instanced(this.track(ledWindowGeometry()), ledWindowMaterial(shared), KEYS_BY_KIND.clear, PLATE_Y).renderOrder = 3
+    // Stabilizers on each side of the Backspace switch.
+    instanced(this.track(stabilizerGeometry()), switchMaterial(shared, 0.75), KEY_LAYOUT.filter((p) => p.name === 'Backspace'), PLATE_Y)
     // Keycaps: one instanced mesh per colour.
     // Solid caps, and a hollow shell (with its stem collar) for the translucent ones.
     const capGeo = this.track(keycapGeometry())
