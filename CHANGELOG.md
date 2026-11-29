@@ -1,3 +1,9 @@
+## [1.1.1](https://github.com/androettop/open-air75he/compare/v1.1.0...v1.1.1) (2026-11-29)
+
+### Bug Fixes
+
+* **web:** use neutral Spanish in the configurator ([e84b37f](https://github.com/androettop/open-air75he/commit/e84b37fe52511ea0179381c9a794afb172ad32ed))
+
 ## [1.1.0](https://github.com/androettop/open-air75he/compare/v1.0.0...v1.1.0) (2026-11-29)
 
 ### Features
