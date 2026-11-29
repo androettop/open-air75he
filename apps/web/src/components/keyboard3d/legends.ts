@@ -29,8 +29,6 @@ type Print =
   /** Icon top-left (optional), label bottom-left (modifiers). */
   | { kind: 'mod'; icon?: IconName; label: string }
   | { kind: 'arrow'; icon: IconName }
-  /** Centred label (right Shift). */
-  | { kind: 'center'; label: string }
   /** Printed art (translucent caps), see capArt.ts. */
   | { kind: 'art'; art: CapArtName }
 
@@ -65,7 +63,7 @@ const PRINTS: Record<string, Print> = {
   Tab: { kind: 'mod', icon: 'tab', label: 'Tab' },
   CapsLock: { kind: 'mod', icon: 'caps', label: 'Caps Lock' },
   'Left Shift': { kind: 'mod', icon: 'shift', label: 'Shift' },
-  'Right Shift': { kind: 'center', label: 'SHIFT' },
+  'Right Shift': { kind: 'mod', icon: 'shift', label: 'Shift' },
   Enter: { kind: 'mod', icon: 'enter', label: 'Enter' },
   'Left Ctrl': { kind: 'mod', icon: 'ctrl', label: 'CTRL' },
   'Right Ctrl': { kind: 'mod', icon: 'ctrl', label: 'CTRL' },
@@ -155,12 +153,6 @@ function drawPrint(ctx: CanvasRenderingContext2D, print: Print, f: Face, body: s
     case 'arrow':
       drawIcon(ctx, print.icon, f.left + width / 2 - 0.13 * u, (f.top + f.bottom) / 2 - 0.13 * u, 0.26 * u)
       break
-    case 'center':
-      ctx.textAlign = 'center'
-      ctx.textBaseline = 'middle'
-      ctx.font = `800 ${0.16 * u}px ${body}`
-      ctx.fillText(print.label, f.left + width / 2, (f.top + f.bottom) / 2)
-      break
     case 'art': {
       // Laid out inside the top face (margins included in `f`), centred; thin strokes.
       ctx.lineWidth = 0.016 * u
@@ -188,14 +180,14 @@ function drawExtras(ctx: CanvasRenderingContext2D, pos: KeyPosition, f: Face) {
   if (pos.name === 'F' || pos.name === 'J') ctx.fillRect(cx - 0.07 * u, f.bottom - 0.01 * u, 0.14 * u, 0.022 * u)
   const dir = WASD[pos.name]
   if (dir === undefined) return
-  // Dashed corner brackets (light grey) around a small solid orange triangle, bottom-right.
+  // Dashed corner brackets (grey) around a small outlined orange triangle, bottom-right.
   const s = 0.16 * u
   const x = f.right - s * 1.2
   const y = f.bottom - s * 0.8
   const h = s / 2
   const arm = s * 0.28
   ctx.save()
-  ctx.strokeStyle = 'rgb(215 215 222 / 0.85)'
+  ctx.strokeStyle = 'rgb(150 152 160 / 0.9)'
   ctx.lineWidth = 0.013 * u
   ctx.beginPath()
   for (const [sx, sy] of [
@@ -209,7 +201,8 @@ function drawExtras(ctx: CanvasRenderingContext2D, pos: KeyPosition, f: Face) {
     ctx.lineTo(x + sx * (h - arm), y + sy * h)
   }
   ctx.stroke()
-  ctx.fillStyle = WASD_COLOR
+  ctx.strokeStyle = WASD_COLOR
+  ctx.lineJoin = 'round'
   ctx.translate(x, y)
   ctx.rotate(dir)
   ctx.beginPath()
@@ -217,7 +210,7 @@ function drawExtras(ctx: CanvasRenderingContext2D, pos: KeyPosition, f: Face) {
   ctx.lineTo(-s * 0.16, -s * 0.24)
   ctx.lineTo(-s * 0.16, s * 0.24)
   ctx.closePath()
-  ctx.fill()
+  ctx.stroke()
   ctx.restore()
 }
 

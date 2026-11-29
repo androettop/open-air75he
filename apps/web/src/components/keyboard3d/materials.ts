@@ -158,7 +158,7 @@ material.clearcoat *= 1.0 - legend.a;
 #endif
 `
 
-const CAP_COLORS: Record<CapKind, string> = { alpha: '#5f626c', dark: '#24252a', accent: '#5f67d0', clear: '#433fd0' }
+const CAP_COLORS: Record<CapKind, string> = { alpha: '#4d5058', dark: '#24252a', accent: '#5f67d0', clear: '#433fd0' }
 
 export function keycapMaterial(kind: CapKind, shared: Shared): MeshStandardMaterial {
   const clear = kind === 'clear'
