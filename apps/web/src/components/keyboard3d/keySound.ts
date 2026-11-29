@@ -42,7 +42,10 @@ export class KeySounds {
     this.loading = true
     const decode = (url: string) =>
       fetch(url)
-        .then((r) => r.arrayBuffer())
+        .then((r) => {
+          if (!r.ok) throw new Error(`${url}: HTTP ${r.status}`)
+          return r.arrayBuffer()
+        })
         .then((data) => ctx.decodeAudioData(data))
     decode(keysOpus)
       .catch(() => decode(keysWav))
