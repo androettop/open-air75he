@@ -1,0 +1,5 @@
+[workspace]
+resolver = "2"
+members = ["tools/flasher"]
+# The firmware targets thumbv7em-none-eabihf and stays out of the host workspace.
+exclude = ["firmware"]

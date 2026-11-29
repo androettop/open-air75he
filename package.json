@@ -1,0 +1,31 @@
+{
+  "name": "open-air75he",
+  "private": true,
+  "description": "Custom firmware, tools and web configurator for the NuPhy Air75 HE",
+  "license": "GPL-3.0-or-later",
+  "engines": {
+    "node": ">=22"
+  },
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "scripts": {
+    "dev": "npm run dev -w @open-air75he/web",
+    "build": "npm run build -w @open-air75he/protocol && npm run build -w @open-air75he/web",
+    "lint": "npm run lint --workspaces --if-present",
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "doctor": "npm run doctor -w @open-air75he/web"
+  },
+  "devDependencies": {
+    "@semantic-release/changelog": "^7.0.0",
+    "@semantic-release/exec": "^7.1.0",
+    "@semantic-release/git": "^11.0.1",
+    "conventional-changelog-conventionalcommits": "^9.3.1",
+    "semantic-release": "^25.0.9"
+  },
+  "allowScripts": {
+    "esbuild@0.28.2": true,
+    "workerd@1.20261127.1": true
+  }
+}

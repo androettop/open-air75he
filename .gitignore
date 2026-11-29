@@ -1,0 +1,10 @@
+/target
+firmware/target
+__pycache__/
+node_modules/
+dist/
+.wrangler/
+*.tsbuildinfo
+apps/web/public/firmware/
+release-assets/
+ci-firmware/

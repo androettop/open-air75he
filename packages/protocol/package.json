@@ -1,0 +1,27 @@
+{
+  "name": "@open-air75he/protocol",
+  "version": "1.0.1",
+  "private": true,
+  "description": "USB protocols for the Air75 HE (configuration, OpenRGB, NuPhy IAP) over WebHID",
+  "license": "GPL-3.0-or-later",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "devDependencies": {
+    "@types/w3c-web-hid": "^1.0.7",
+    "typescript": "~7.0.2"
+  }
+}

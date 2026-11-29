@@ -1,0 +1,8 @@
+[package]
+name = "open-air75he-flash"
+version = "0.1.0"
+edition = "2021"
+description = "Flasher for the NuPhy Air75 HE through its IAP bootloader (19f5:6f10)"
+license = "GPL-3.0-or-later"
+
+[dependencies]

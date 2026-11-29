@@ -1,0 +1,323 @@
+//! Configuration protocol v2 (commands 0x40..0x55 on interface 1, 64-byte reports).
+//! See docs/CONFIG_PROTOCOL.md. Every response starts with the command byte.
+
+use crate::config::{Config, LAYERS, MODES, NAME_LEN, SOCD_PAIRS};
+use crate::keyboard::Keyboard;
+use crate::leds::{ColorCal, NUM_LEDS};
+use crate::light::{KeyLight, LightState, SideLight};
+use crate::matrix::{KeySettings, Matrix, N};
+
+pub const PROTOCOL_VERSION: u8 = 2;
+
+pub const GET_INFO: u8 = 0x40;
+pub const GET_KEYMAP: u8 = 0x41;
+pub const SET_KEYMAP: u8 = 0x42;
+pub const GET_PRESSED: u8 = 0x43;
+pub const GET_DEPTH: u8 = 0x44;
+pub const GET_KEY_SETTINGS: u8 = 0x45;
+pub const SET_KEY_SETTINGS: u8 = 0x46;
+pub const SAVE: u8 = 0x47;
+pub const RESET_DEFAULTS: u8 = 0x48;
+pub const GET_SOCD: u8 = 0x49;
+pub const SET_SOCD: u8 = 0x4A;
+pub const GET_MODE: u8 = 0x4B;
+pub const SET_MODE: u8 = 0x4C;
+pub const SET_OPTIONS: u8 = 0x4D;
+pub const CALIBRATION: u8 = 0x4E;
+pub const GET_LAYER_STATE: u8 = 0x4F;
+/// `[cmd, 1|0]`: suppress key reports for 1.5 s (the host renews it while capturing keys).
+pub const SET_HID_MUTE: u8 = 0x50;
+/// `[cmd, 0 read | 1 write, r, g, b, precise, side r, g, b]` → `[cmd, r, g, b, precise, side r, g, b]`:
+/// colour calibration and mode.
+pub const COLOR_CAL: u8 = 0x51;
+/// `[cmd, 0 read | 1 write, key: mode, h, s, v, speed, dir, bars: mode, h, s, speed, rainbow]`
+/// → same layout from byte 1: key and side bar effects.
+pub const LIGHTING: u8 = 0x52;
+/// `[cmd, 0 read | 1 write, start, count ≤ 19, (r, g, b) × count]`
+/// → `[cmd, start, count, (r, g, b) × count]`: per-key colours of the Custom effect.
+pub const CUSTOM_COLORS: u8 = 0x53;
+/// `[cmd]` → `[cmd, loops/s u32, LED frames/s u16, mean µs per loop u16 × 5, ms u32]`
+/// (USB, sensors, matrix, effects, LED output).
+pub const DIAG: u8 = 0x54;
+/// `[cmd, start, count ≤ 20]` → `[cmd, start, count, frame, (r, g, b) × count]`: colours of the
+/// last LED frame (used for the live preview).
+pub const LED_FRAME: u8 = 0x55;
+const MAX_LED_FRAME: usize = 20; // 4 + 20 * 3 = 64
+
+/// Per-second counters of the main loop.
+#[derive(Clone, Copy, Default)]
+pub struct Diag {
+    pub loops: u32,
+    pub frames: u16,
+    /// Cycles spent in USB, sensors, matrix, effects, LEDs.
+    pub cyc: [u32; 5],
+    /// Firmware uptime in ms.
+    pub ms: u32,
+}
+const MAX_CUSTOM: usize = 19; // 4 + 19 * 3 = 61
+
+pub const OK: u8 = 0;
+pub const ERR: u8 = 1;
+
+const MAX_CODES: usize = 29; // 4 + 29 * 2 = 62
+const MAX_DEPTHS: usize = 30; // 3 + 30 * 2 = 63
+const MAX_SETTINGS: usize = 15; // 3 + 15 * 4 = 63
+
+/// Follow-up work for the main loop after responding.
+pub enum After {
+    Nothing,
+    Save,
+    /// Reset the active mode to defaults, apply and save.
+    Reset,
+    Mode(u8),
+    Options { brightness: u8 },
+    CalibrationStart,
+    CalibrationFinish,
+    CalibrationClear,
+    /// Mute or unmute keyboard and consumer reports.
+    Mute(bool),
+    /// New colour calibration: applied live, saved with the global sector.
+    ColorCal(ColorCal),
+}
+
+pub struct Ctx<'a> {
+    pub cfg: &'a mut Config,
+    pub matrix: &'a mut Matrix,
+    pub kbd: &'a Keyboard,
+    pub mode: u8,
+    pub switch_position: u8,
+    pub brightness: u8,
+    pub color: ColorCal,
+    pub light: &'a mut LightState,
+    pub diag: Diag,
+    pub leds: &'a crate::leds::Leds,
+}
+
+pub fn is_config_cmd(cmd: u8) -> bool {
+    (0x40..=0x55).contains(&cmd)
+}
+
+fn ver(s: &str) -> u8 {
+    s.parse().unwrap_or(0)
+}
+
+pub fn handle(req: &[u8], c: Ctx) -> ([u8; 64], After) {
+    let mut out = [0u8; 64];
+    let cmd = req[0];
+    out[0] = cmd;
+    let arg = |i: usize| req.get(i).copied().unwrap_or(0);
+    let mut after = After::Nothing;
+    match cmd {
+        GET_INFO => {
+            out[1] = PROTOCOL_VERSION;
+            out[2] = ver(env!("CARGO_PKG_VERSION_MAJOR"));
+            out[3] = ver(env!("CARGO_PKG_VERSION_MINOR"));
+            out[4] = ver(env!("CARGO_PKG_VERSION_PATCH"));
+            out[5] = N as u8;
+            out[6] = LAYERS as u8;
+            out[7] = NUM_LEDS as u8;
+            out[8] = MODES as u8;
+            out[9] = SOCD_PAIRS as u8;
+        }
+        GET_KEYMAP => {
+            let (layer, start) = (arg(1) as usize, arg(2) as usize);
+            if layer >= LAYERS || start >= N {
+                out[1] = ERR;
+            } else {
+                let count = (arg(3) as usize).min(MAX_CODES).min(N - start);
+                out[1] = layer as u8;
+                out[2] = start as u8;
+                out[3] = count as u8;
+                for k in 0..count {
+                    let v = c.cfg.keymap[layer][start + k].to_le_bytes();
+                    out[4 + 2 * k] = v[0];
+                    out[5 + 2 * k] = v[1];
+                }
+            }
+        }
+        SET_KEYMAP => {
+            let (layer, start) = (arg(1) as usize, arg(2) as usize);
+            let count = (arg(3) as usize).min(MAX_CODES);
+            if layer >= LAYERS || start + count > N {
+                out[1] = ERR;
+            } else {
+                for k in 0..count {
+                    c.cfg.keymap[layer][start + k] = u16::from_le_bytes([arg(4 + 2 * k), arg(5 + 2 * k)]);
+                }
+                out[1] = OK;
+            }
+        }
+        GET_PRESSED => {
+            for i in 0..N {
+                if c.matrix.is_pressed(i) {
+                    out[1 + i / 8] |= 1 << (i % 8);
+                }
+            }
+        }
+        GET_DEPTH => {
+            let start = arg(1) as usize;
+            let count = (arg(2) as usize).min(MAX_DEPTHS).min(N.saturating_sub(start));
+            out[1] = start as u8;
+            out[2] = count as u8;
+            for k in 0..count {
+                let d = c.matrix.depth_permille(start + k).to_le_bytes();
+                out[3 + 2 * k] = d[0];
+                out[4 + 2 * k] = d[1];
+            }
+        }
+        GET_KEY_SETTINGS => {
+            let start = arg(1) as usize;
+            let count = (arg(2) as usize).min(MAX_SETTINGS).min(N.saturating_sub(start));
+            out[1] = start as u8;
+            out[2] = count as u8;
+            for k in 0..count {
+                let s = c.cfg.keys[start + k];
+                out[3 + 4 * k..7 + 4 * k].copy_from_slice(&[s.actuation, s.flags, s.rt_press, s.rt_release]);
+            }
+        }
+        SET_KEY_SETTINGS => {
+            let start = arg(1) as usize;
+            let count = (arg(2) as usize).min(MAX_SETTINGS);
+            if start + count > N {
+                out[1] = ERR;
+            } else {
+                for k in 0..count {
+                    let o = 3 + 4 * k;
+                    let s = KeySettings { actuation: arg(o), flags: arg(o + 1), rt_press: arg(o + 2), rt_release: arg(o + 3) }.sanitized();
+                    c.cfg.keys[start + k] = s;
+                    c.matrix.settings[start + k] = s;
+                }
+                out[1] = OK;
+            }
+        }
+        SAVE => {
+            out[1] = OK;
+            after = After::Save;
+        }
+        RESET_DEFAULTS => {
+            out[1] = OK;
+            after = After::Reset;
+        }
+        GET_SOCD => {
+            out[1] = SOCD_PAIRS as u8;
+            for (k, &(a, b)) in c.cfg.socd.iter().enumerate() {
+                out[2 + 2 * k] = a;
+                out[3 + 2 * k] = b;
+            }
+        }
+        SET_SOCD => {
+            let n = (arg(1) as usize).min(SOCD_PAIRS);
+            let mut pairs = [(0xFFu8, 0xFFu8); SOCD_PAIRS];
+            for (k, p) in pairs.iter_mut().enumerate().take(n) {
+                let (a, b) = (arg(2 + 2 * k), arg(3 + 2 * k));
+                if (a as usize) < N && (b as usize) < N && a != b {
+                    *p = (a, b);
+                }
+            }
+            c.cfg.socd = pairs;
+            out[1] = OK;
+        }
+        GET_MODE => {
+            out[1] = c.mode;
+            out[2] = c.cfg.game_mode as u8;
+            out[3] = c.brightness;
+            out[4..4 + NAME_LEN].copy_from_slice(&c.cfg.name);
+        }
+        SET_MODE => {
+            let p = arg(1);
+            if (p as usize) < MODES {
+                out[1] = OK;
+                after = After::Mode(p);
+            } else {
+                out[1] = ERR;
+            }
+        }
+        SET_OPTIONS => {
+            // [cmd, game mode, brightness, name (12 bytes)]
+            c.cfg.game_mode = arg(1) != 0;
+            if req.len() >= 3 + NAME_LEN && req[3] != 0 {
+                c.cfg.name.copy_from_slice(&req[3..3 + NAME_LEN]);
+            }
+            out[1] = OK;
+            after = After::Options { brightness: arg(2) };
+        }
+        CALIBRATION => {
+            // [cmd, action: 0 status, 1 start, 2 finish, 3 reset to defaults]
+            after = match arg(1) {
+                1 => After::CalibrationStart,
+                2 => After::CalibrationFinish,
+                3 => After::CalibrationClear,
+                _ => After::Nothing,
+            };
+            out[1] = c.matrix.is_calibrating() as u8;
+            out[2..13].copy_from_slice(&c.matrix.calibration_progress());
+        }
+        GET_LAYER_STATE => {
+            out[1] = c.kbd.default_layer;
+            out[2] = c.kbd.layer_mask();
+            out[3] = c.switch_position;
+            out[4] = c.mode;
+        }
+        LIGHTING => {
+            if arg(1) == 1 {
+                c.light.key = KeyLight { mode: arg(2), hue: arg(3), sat: arg(4), val: arg(5), speed: arg(6), dir: arg(7) };
+                c.light.side = SideLight { mode: arg(8), hue: arg(9), sat: arg(10), val: arg(13), speed: arg(11), rainbow: arg(12) != 0 };
+                *c.light = c.light.sanitized();
+            }
+            let (k, s) = (c.light.key, c.light.side);
+            out[1..13].copy_from_slice(&[k.mode, k.hue, k.sat, k.val, k.speed, k.dir, s.mode, s.hue, s.sat, s.speed, s.rainbow as u8, s.val]);
+        }
+        CUSTOM_COLORS => {
+            let start = arg(2) as usize;
+            let count = (arg(3) as usize).min(MAX_CUSTOM).min(N.saturating_sub(start));
+            if arg(1) == 1 {
+                for k in 0..count {
+                    let o = 4 + 3 * k;
+                    c.light.custom[start + k] = [arg(o), arg(o + 1), arg(o + 2)];
+                }
+            }
+            out[1] = start as u8;
+            out[2] = count as u8;
+            for k in 0..count {
+                out[3 + 3 * k..6 + 3 * k].copy_from_slice(&c.light.custom[start + k]);
+            }
+        }
+        LED_FRAME => {
+            let start = arg(1) as usize;
+            let count = (arg(2) as usize).min(MAX_LED_FRAME).min(NUM_LEDS.saturating_sub(start));
+            out[1] = start as u8;
+            out[2] = count as u8;
+            out[3] = c.leds.shown(0).1;
+            for k in 0..count {
+                out[4 + 3 * k..7 + 3 * k].copy_from_slice(&c.leds.shown(start + k).0);
+            }
+        }
+        DIAG => {
+            out[1..5].copy_from_slice(&c.diag.loops.to_le_bytes());
+            out[5..7].copy_from_slice(&c.diag.frames.to_le_bytes());
+            out[17..21].copy_from_slice(&c.diag.ms.to_le_bytes());
+            for (k, &cyc) in c.diag.cyc.iter().enumerate() {
+                // Mean µs per loop in hundredths (216 cycles = 1 µs).
+                let us100 = (cyc as u64 * 100 / 216 / c.diag.loops.max(1) as u64) as u16;
+                out[7 + 2 * k..9 + 2 * k].copy_from_slice(&us100.to_le_bytes());
+            }
+        }
+        COLOR_CAL => {
+            let mut cal = c.color;
+            if arg(1) == 1 {
+                let side = [arg(6), arg(7), arg(8)];
+                let side_gain = if side == [0; 3] { cal.side_gain } else { side };
+                cal = ColorCal { gain: [arg(2), arg(3), arg(4)], side_gain, precise: arg(5) != 0 };
+                after = After::ColorCal(cal);
+            }
+            out[1..5].copy_from_slice(&[cal.gain[0], cal.gain[1], cal.gain[2], cal.precise as u8]);
+            out[5..8].copy_from_slice(&cal.side_gain);
+        }
+        SET_HID_MUTE => {
+            out[1] = OK;
+            after = After::Mute(arg(1) != 0);
+        }
+        _ => out[1] = ERR,
+    }
+    (out, after)
+}

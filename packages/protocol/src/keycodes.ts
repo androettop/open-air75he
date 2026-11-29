@@ -1,0 +1,408 @@
+/** 16-bit firmware keycodes (docs/CONFIG_PROTOCOL.md). */
+
+export const KC_NO = 0x0000
+export const KC_TRNS = 0x0001
+export const KC_BOOTLOADER = 0x2200
+export const KC_MODE = 0x2300
+export const KC_GAME_MODE = 0x2400
+export const KC_RGB_TOGGLE = 0x2100
+export const KC_RGB_BRIGHTER = 0x2101
+export const KC_RGB_DIMMER = 0x2102
+export const KC_RGB_HUE_UP = 0x2103
+export const KC_RGB_HUE_DOWN = 0x2104
+export const KC_RGB_NEXT_EFFECT = 0x2105
+export const KC_RGB_SPEED_UP = 0x2106
+export const KC_RGB_SPEED_DOWN = 0x2107
+export const KC_RGB_COLOR_MODE = 0x2108
+export const KC_RGB_PRESET = 0x2110
+
+/** Layer n while held. */
+export const mo = (n: number): number => 0x2000 | (n & 0x0f)
+/** Toggles layer n. */
+export const tg = (n: number): number => 0x2010 | (n & 0x0f)
+/** Leaves only layer n active (plus the base). */
+export const to = (n: number): number => 0x2020 | (n & 0x0f)
+/** Changes the base layer until the mode switch moves. */
+export const df = (n: number): number => 0x2030 | (n & 0x0f)
+/** Tap = HID key `key`, hold = layer n. */
+export const lt = (n: number, key: number): number => 0x3000 | ((n & 0x07) << 8) | (key & 0xff)
+
+/** Layer the Fn key activates in the factory keymap. */
+export const FACTORY_FN_LAYER = 1
+
+export type LayerAction = 'mo' | 'tg' | 'to' | 'df' | 'lt'
+
+export function parseLayerCode(code: number): { action: LayerAction; layer: number; key?: number } | null {
+  if (code >= 0x2000 && code <= 0x2037 && (code & 0x0f) < 8) {
+    const action = (['mo', 'tg', 'to', 'df'] as const)[(code >> 4) & 0x0f]
+    return action ? { action, layer: code & 0x0f } : null
+  }
+  if (code >= 0x3000 && code <= 0x37ff && (code & 0xff) >= 0x04 && (code & 0xff) <= 0xe7) {
+    return { action: 'lt', layer: (code >> 8) & 0x07, key: code & 0xff }
+  }
+  return null
+}
+
+
+export const LOCALES = ['es', 'en', 'pt', 'fr', 'de', 'ja', 'zh'] as const
+export type Locale = (typeof LOCALES)[number]
+/** Text in every configurator language. */
+export type Localized = Record<Locale, string>
+
+/** Same text in every language. */
+const same = (text: string): Localized => ({ es: text, en: text, pt: text, fr: text, de: text, ja: text, zh: text })
+/** Builds a Localized from a per-locale function. */
+const each = (f: (locale: Locale) => string): Localized => Object.fromEntries(LOCALES.map((l) => [l, f(l)])) as Localized
+
+export const LAYER_ACTION_LABELS: Record<LayerAction, { short: string; name: Localized; description: Localized }> = {
+  mo: {
+    short: 'MO',
+    name: { es: 'Mantener', en: 'Hold', pt: 'Segurar', fr: 'Maintien', de: 'Halten', ja: '長押し', zh: '按住' },
+    description: {
+      es: 'La capa está activa mientras mantenés la tecla.',
+      en: 'The layer is active while the key is held.',
+      pt: 'A camada fica ativa enquanto a tecla estiver pressionada.',
+      fr: 'La couche est active tant que la touche est maintenue.',
+      de: 'Die Ebene ist aktiv, solange die Taste gehalten wird.',
+      ja: 'キーを押している間だけレイヤーが有効になります。',
+      zh: '按住按键时该层生效。',
+    },
+  },
+  tg: {
+    short: 'TG',
+    name: { es: 'Alternar', en: 'Toggle', pt: 'Alternar', fr: 'Bascule', de: 'Umschalten', ja: 'トグル', zh: '切换' },
+    description: {
+      es: 'Cada toque activa o desactiva la capa.',
+      en: 'Each tap turns the layer on or off.',
+      pt: 'Cada toque ativa ou desativa a camada.',
+      fr: 'Chaque appui active ou désactive la couche.',
+      de: 'Jeder Tastendruck schaltet die Ebene ein oder aus.',
+      ja: '押すたびにレイヤーのオン/オフが切り替わります。',
+      zh: '每按一次开启或关闭该层。',
+    },
+  },
+  to: {
+    short: 'TO',
+    name: { es: 'Ir a', en: 'Go to', pt: 'Ir para', fr: 'Aller à', de: 'Wechseln zu', ja: '移動', zh: '转到' },
+    description: {
+      es: 'Deja activa sólo esa capa encima de la base.',
+      en: 'Leaves only that layer active on top of the base.',
+      pt: 'Deixa só essa camada ativa sobre a base.',
+      fr: 'Ne laisse que cette couche active au-dessus de la base.',
+      de: 'Lässt nur diese Ebene über der Basis aktiv.',
+      ja: 'ベースの上でそのレイヤーだけを有効にします。',
+      zh: '在基础层之上只保留该层生效。',
+    },
+  },
+  df: {
+    short: 'DF',
+    name: { es: 'Base', en: 'Default', pt: 'Base', fr: 'Base', de: 'Basis', ja: 'ベース', zh: '基础' },
+    description: {
+      es: 'Cambia la capa base del modo.',
+      en: 'Changes the base layer of the mode.',
+      pt: 'Muda a camada base do modo.',
+      fr: 'Change la couche de base du mode.',
+      de: 'Ändert die Basisebene des Modus.',
+      ja: 'モードのベースレイヤーを変更します。',
+      zh: '更改该模式的基础层。',
+    },
+  },
+  lt: {
+    short: 'LT',
+    name: { es: 'Toque / mantener', en: 'Tap / hold', pt: 'Toque / segurar', fr: 'Appui / maintien', de: 'Tippen / Halten', ja: 'タップ / 長押し', zh: '单击 / 按住' },
+    description: {
+      es: 'Un toque manda una tecla; mantenida activa la capa.',
+      en: 'A tap sends a key; holding it activates the layer.',
+      pt: 'Um toque envia uma tecla; segurando, ativa a camada.',
+      fr: 'Un appui envoie une touche ; maintenue, elle active la couche.',
+      de: 'Antippen sendet eine Taste; Halten aktiviert die Ebene.',
+      ja: 'タップでキーを送信し、長押しでレイヤーを有効にします。',
+      zh: '单击发送按键，按住则启用该层。',
+    },
+  },
+}
+
+export const consumer = (usage: number): number => 0x1000 | (usage & 0x0fff)
+
+export type KeycodeCategory =
+  | 'basic'
+  | 'letters'
+  | 'numbers'
+  | 'function'
+  | 'navigation'
+  | 'modifiers'
+  | 'symbols'
+  | 'numpad'
+  | 'media'
+  | 'lighting'
+  | 'layers'
+  | 'special'
+
+export interface KeycodeInfo {
+  code: number
+  /** Short keycap legend. */
+  label: Localized
+  /** Description for lists and tooltips. */
+  name: Localized
+  category: KeycodeCategory
+}
+
+const kc = (code: number, label: string | Localized, name: string | Localized, category: KeycodeCategory): KeycodeInfo => ({
+  code,
+  label: typeof label === 'string' ? same(label) : label,
+  name: typeof name === 'string' ? same(name) : name,
+  category,
+})
+
+const LETTER: Localized = { es: 'Letra', en: 'Letter', pt: 'Letra', fr: 'Lettre', de: 'Buchstabe', ja: '文字', zh: '字母' }
+const NUMBER: Localized = { es: 'Número', en: 'Number', pt: 'Número', fr: 'Chiffre', de: 'Ziffer', ja: '数字', zh: '数字' }
+const KEYPAD: Localized = { es: 'Numérico', en: 'Keypad', pt: 'Numérico', fr: 'Pavé num.', de: 'Ziffernblock', ja: 'テンキー', zh: '小键盘' }
+const LAYER: Localized = { es: 'capa', en: 'layer', pt: 'camada', fr: 'couche', de: 'Ebene', ja: 'レイヤー', zh: '层' }
+const KEY: Localized = { es: 'tecla', en: 'key', pt: 'tecla', fr: 'touche', de: 'Taste', ja: 'キー', zh: '按键' }
+const TAP: Localized = { es: 'Toque', en: 'Tap', pt: 'Toque', fr: 'Appui', de: 'Tippen', ja: 'タップ', zh: '单击' }
+const HOLD: Localized = { es: 'Mantener', en: 'Hold', pt: 'Segurar', fr: 'Maintien', de: 'Halten', ja: '長押し', zh: '按住' }
+const COLOR: Localized = { es: 'Color', en: 'Color', pt: 'Cor', fr: 'Couleur', de: 'Farbe', ja: 'カラー', zh: '颜色' }
+const CODE: Localized = { es: 'Código', en: 'Code', pt: 'Código', fr: 'Code', de: 'Code', ja: 'コード', zh: '代码' }
+
+const LETTERS: KeycodeInfo[] = Array.from({ length: 26 }, (_, i) => {
+  const ch = String.fromCharCode(65 + i)
+  return kc(0x04 + i, ch, each((l) => `${LETTER[l]} ${ch}`), 'letters')
+})
+
+const NUMBERS: KeycodeInfo[] = Array.from({ length: 10 }, (_, i) => {
+  const n = (i + 1) % 10
+  return kc(0x1e + i, String(n), each((l) => `${NUMBER[l]} ${n}`), 'numbers')
+})
+
+const FKEYS: KeycodeInfo[] = Array.from({ length: 24 }, (_, i) => kc(i < 12 ? 0x3a + i : 0x68 + i - 12, `F${i + 1}`, `F${i + 1}`, 'function'))
+
+const keypad = (code: number, label: string, symbol: string) => kc(code, label, each((l) => `${KEYPAD[l]} ${symbol}`), 'numpad')
+
+const NUMPAD: KeycodeInfo[] = [
+  kc(0x53, 'NumLk', { es: 'Bloq Num', en: 'Num Lock', pt: 'Num Lock', fr: 'Verr Num', de: 'Num-Taste', ja: 'Num Lock', zh: '数字锁定' }, 'numpad'),
+  keypad(0x54, 'N/', '/'),
+  keypad(0x55, 'N*', '*'),
+  keypad(0x56, 'N-', '-'),
+  keypad(0x57, 'N+', '+'),
+  keypad(0x58, 'NEnt', 'Enter'),
+  ...Array.from({ length: 10 }, (_, i) => keypad(0x59 + i, `N${(i + 1) % 10}`, String((i + 1) % 10))),
+  keypad(0x63, 'N.', '.'),
+]
+
+const COLORS: Localized[] = [
+  { es: 'Apagado', en: 'Off', pt: 'Desligado', fr: 'Éteint', de: 'Aus', ja: 'オフ', zh: '关闭' },
+  { es: 'Rojo', en: 'Red', pt: 'Vermelho', fr: 'Rouge', de: 'Rot', ja: '赤', zh: '红色' },
+  { es: 'Naranja', en: 'Orange', pt: 'Laranja', fr: 'Orange', de: 'Orange', ja: 'オレンジ', zh: '橙色' },
+  { es: 'Amarillo', en: 'Yellow', pt: 'Amarelo', fr: 'Jaune', de: 'Gelb', ja: '黄', zh: '黄色' },
+  { es: 'Verde', en: 'Green', pt: 'Verde', fr: 'Vert', de: 'Grün', ja: '緑', zh: '绿色' },
+  { es: 'Turquesa', en: 'Teal', pt: 'Turquesa', fr: 'Turquoise', de: 'Türkis', ja: 'ティール', zh: '青色' },
+  { es: 'Azul', en: 'Blue', pt: 'Azul', fr: 'Bleu', de: 'Blau', ja: '青', zh: '蓝色' },
+  { es: 'Violeta', en: 'Purple', pt: 'Roxo', fr: 'Violet', de: 'Lila', ja: '紫', zh: '紫色' },
+  { es: 'Rosa', en: 'Pink', pt: 'Rosa', fr: 'Rose', de: 'Rosa', ja: 'ピンク', zh: '粉色' },
+  { es: 'Blanco', en: 'White', pt: 'Branco', fr: 'Blanc', de: 'Weiß', ja: '白', zh: '白色' },
+]
+
+const LAYER_CODES: KeycodeInfo[] = (['mo', 'tg', 'to', 'df'] as const).flatMap((action) =>
+  Array.from({ length: 8 }, (_, n): KeycodeInfo => {
+    const a = LAYER_ACTION_LABELS[action]
+    return kc({ mo, tg, to, df }[action](n), `${a.short}${n}`, each((l) => `${a.name[l]} ${LAYER[l]} ${n}`), 'layers')
+  }),
+)
+
+const MODE_UNTIL_SWITCH: Record<Locale, (n: number) => string> = {
+  es: (n) => `Modo M${n} (hasta mover el switch)`,
+  en: (n) => `Mode M${n} (until the switch moves)`,
+  pt: (n) => `Modo M${n} (até mover a chave seletora)`,
+  fr: (n) => `Mode M${n} (jusqu’au prochain changement du sélecteur)`,
+  de: (n) => `Modus M${n} (bis der Schalter umgelegt wird)`,
+  ja: (n) => `モード M${n}（スイッチを切り替えるまで）`,
+  zh: (n) => `模式 M${n}（直到拨动开关）`,
+}
+
+export const KEYCODES: readonly KeycodeInfo[] = [
+  kc(KC_NO, '', { es: 'Nada', en: 'None', pt: 'Nenhuma', fr: 'Aucune', de: 'Keine', ja: 'なし', zh: '无' }, 'special'),
+  kc(
+    KC_TRNS,
+    '▽',
+    {
+      es: 'Transparente (usa la capa de abajo)',
+      en: 'Transparent (uses the layer below)',
+      pt: 'Transparente (usa a camada de baixo)',
+      fr: 'Transparente (utilise la couche inférieure)',
+      de: 'Transparent (nutzt die Ebene darunter)',
+      ja: '透過（下のレイヤーを使用）',
+      zh: '透明（使用下层）',
+    },
+    'special',
+  ),
+  ...LETTERS,
+  ...NUMBERS,
+  ...FKEYS,
+  kc(0x28, 'Enter', { es: 'Enter', en: 'Enter', pt: 'Enter', fr: 'Entrée', de: 'Eingabe', ja: 'Enter', zh: '回车' }, 'basic'),
+  kc(0x29, 'Esc', 'Escape', 'basic'),
+  kc(0x2a, '⌫', { es: 'Retroceso', en: 'Backspace', pt: 'Backspace', fr: 'Retour arrière', de: 'Rücktaste', ja: 'Backspace', zh: '退格' }, 'basic'),
+  kc(0x2b, 'Tab', 'Tab', 'basic'),
+  kc(
+    0x2c,
+    { es: 'Espacio', en: 'Space', pt: 'Espaço', fr: 'Espace', de: 'Leer', ja: 'スペース', zh: '空格' },
+    { es: 'Barra espaciadora', en: 'Space bar', pt: 'Barra de espaço', fr: 'Barre d’espace', de: 'Leertaste', ja: 'スペースキー', zh: '空格键' },
+    'basic',
+  ),
+  kc(0x39, 'Caps', { es: 'Bloq Mayús', en: 'Caps Lock', pt: 'Caps Lock', fr: 'Verr Maj', de: 'Feststelltaste', ja: 'Caps Lock', zh: '大写锁定' }, 'basic'),
+  kc(0x2d, '-', { es: 'Menos', en: 'Minus', pt: 'Menos', fr: 'Moins', de: 'Minus', ja: 'マイナス', zh: '减号' }, 'symbols'),
+  kc(0x2e, '=', { es: 'Igual', en: 'Equal', pt: 'Igual', fr: 'Égal', de: 'Gleich', ja: 'イコール', zh: '等号' }, 'symbols'),
+  kc(0x2f, '[', { es: 'Corchete izquierdo', en: 'Left bracket', pt: 'Colchete esquerdo', fr: 'Crochet gauche', de: 'Eckige Klammer links', ja: '左角かっこ', zh: '左方括号' }, 'symbols'),
+  kc(0x30, ']', { es: 'Corchete derecho', en: 'Right bracket', pt: 'Colchete direito', fr: 'Crochet droit', de: 'Eckige Klammer rechts', ja: '右角かっこ', zh: '右方括号' }, 'symbols'),
+  kc(0x31, '\\', { es: 'Barra invertida', en: 'Backslash', pt: 'Barra invertida', fr: 'Barre oblique inversée', de: 'Backslash', ja: 'バックスラッシュ', zh: '反斜杠' }, 'symbols'),
+  kc(0x33, ';', { es: 'Punto y coma', en: 'Semicolon', pt: 'Ponto e vírgula', fr: 'Point-virgule', de: 'Semikolon', ja: 'セミコロン', zh: '分号' }, 'symbols'),
+  kc(0x34, "'", { es: 'Comilla', en: 'Quote', pt: 'Aspas', fr: 'Apostrophe', de: 'Apostroph', ja: 'クォート', zh: '引号' }, 'symbols'),
+  kc(0x35, '`', { es: 'Acento grave', en: 'Grave accent', pt: 'Acento grave', fr: 'Accent grave', de: 'Gravis', ja: 'バッククォート', zh: '反引号' }, 'symbols'),
+  kc(0x36, ',', { es: 'Coma', en: 'Comma', pt: 'Vírgula', fr: 'Virgule', de: 'Komma', ja: 'カンマ', zh: '逗号' }, 'symbols'),
+  kc(0x37, '.', { es: 'Punto', en: 'Period', pt: 'Ponto', fr: 'Point', de: 'Punkt', ja: 'ピリオド', zh: '句点' }, 'symbols'),
+  kc(0x38, '/', { es: 'Barra', en: 'Slash', pt: 'Barra', fr: 'Barre oblique', de: 'Schrägstrich', ja: 'スラッシュ', zh: '斜杠' }, 'symbols'),
+  kc(0x64, '<>', { es: 'Tecla ISO <>', en: 'ISO <> key', pt: 'Tecla ISO <>', fr: 'Touche ISO <>', de: 'ISO-Taste <>', ja: 'ISO <> キー', zh: 'ISO <> 键' }, 'symbols'),
+  kc(0x46, 'PrtSc', { es: 'Imprimir pantalla', en: 'Print Screen', pt: 'Print Screen', fr: 'Impr. écran', de: 'Druck', ja: 'Print Screen', zh: '截屏键' }, 'navigation'),
+  kc(0x47, 'ScrLk', { es: 'Bloq Despl', en: 'Scroll Lock', pt: 'Scroll Lock', fr: 'Arrêt défil', de: 'Rollen', ja: 'Scroll Lock', zh: '滚动锁定' }, 'navigation'),
+  kc(0x48, 'Pause', { es: 'Pausa', en: 'Pause', pt: 'Pause', fr: 'Pause', de: 'Pause', ja: 'Pause', zh: '暂停' }, 'navigation'),
+  kc(0x49, 'Ins', { es: 'Insertar', en: 'Insert', pt: 'Insert', fr: 'Insér', de: 'Einfg', ja: 'Insert', zh: '插入' }, 'navigation'),
+  kc(0x4a, 'Home', { es: 'Inicio', en: 'Home', pt: 'Home', fr: 'Début', de: 'Pos1', ja: 'Home', zh: 'Home' }, 'navigation'),
+  kc(0x4b, 'PgUp', { es: 'Re Pág', en: 'Page Up', pt: 'Page Up', fr: 'Page préc.', de: 'Bild auf', ja: 'Page Up', zh: '上翻页' }, 'navigation'),
+  kc(0x4c, 'Del', { es: 'Suprimir', en: 'Delete', pt: 'Delete', fr: 'Suppr', de: 'Entf', ja: 'Delete', zh: '删除' }, 'navigation'),
+  kc(0x4d, 'End', { es: 'Fin', en: 'End', pt: 'End', fr: 'Fin', de: 'Ende', ja: 'End', zh: 'End' }, 'navigation'),
+  kc(0x4e, 'PgDn', { es: 'Av Pág', en: 'Page Down', pt: 'Page Down', fr: 'Page suiv.', de: 'Bild ab', ja: 'Page Down', zh: '下翻页' }, 'navigation'),
+  kc(0x4f, '→', { es: 'Flecha derecha', en: 'Right arrow', pt: 'Seta para a direita', fr: 'Flèche droite', de: 'Pfeil rechts', ja: '右矢印', zh: '右方向键' }, 'navigation'),
+  kc(0x50, '←', { es: 'Flecha izquierda', en: 'Left arrow', pt: 'Seta para a esquerda', fr: 'Flèche gauche', de: 'Pfeil links', ja: '左矢印', zh: '左方向键' }, 'navigation'),
+  kc(0x51, '↓', { es: 'Flecha abajo', en: 'Down arrow', pt: 'Seta para baixo', fr: 'Flèche bas', de: 'Pfeil unten', ja: '下矢印', zh: '下方向键' }, 'navigation'),
+  kc(0x52, '↑', { es: 'Flecha arriba', en: 'Up arrow', pt: 'Seta para cima', fr: 'Flèche haut', de: 'Pfeil oben', ja: '上矢印', zh: '上方向键' }, 'navigation'),
+  kc(0x65, 'Menu', { es: 'Menú contextual', en: 'Context menu', pt: 'Menu de contexto', fr: 'Menu contextuel', de: 'Kontextmenü', ja: 'コンテキストメニュー', zh: '菜单键' }, 'navigation'),
+  kc(0xe0, 'Ctrl', { es: 'Ctrl izquierdo', en: 'Left Ctrl', pt: 'Ctrl esquerdo', fr: 'Ctrl gauche', de: 'Strg links', ja: '左 Ctrl', zh: '左 Ctrl' }, 'modifiers'),
+  kc(0xe1, 'Shift', { es: 'Shift izquierdo', en: 'Left Shift', pt: 'Shift esquerdo', fr: 'Maj gauche', de: 'Umschalt links', ja: '左 Shift', zh: '左 Shift' }, 'modifiers'),
+  kc(0xe2, 'Alt', { es: 'Alt izquierdo', en: 'Left Alt', pt: 'Alt esquerdo', fr: 'Alt gauche', de: 'Alt links', ja: '左 Alt', zh: '左 Alt' }, 'modifiers'),
+  kc(0xe3, 'Win', { es: 'Win / Cmd izquierdo', en: 'Left Win / Cmd', pt: 'Win / Cmd esquerdo', fr: 'Win / Cmd gauche', de: 'Win / Cmd links', ja: '左 Win / Cmd', zh: '左 Win / Cmd' }, 'modifiers'),
+  kc(0xe4, 'Ctrl', { es: 'Ctrl derecho', en: 'Right Ctrl', pt: 'Ctrl direito', fr: 'Ctrl droit', de: 'Strg rechts', ja: '右 Ctrl', zh: '右 Ctrl' }, 'modifiers'),
+  kc(0xe5, 'Shift', { es: 'Shift derecho', en: 'Right Shift', pt: 'Shift direito', fr: 'Maj droite', de: 'Umschalt rechts', ja: '右 Shift', zh: '右 Shift' }, 'modifiers'),
+  kc(0xe6, 'AltGr', { es: 'Alt derecho', en: 'Right Alt', pt: 'Alt direito', fr: 'Alt droit', de: 'Alt rechts', ja: '右 Alt', zh: '右 Alt' }, 'modifiers'),
+  kc(0xe7, 'Win', { es: 'Win / Cmd derecho', en: 'Right Win / Cmd', pt: 'Win / Cmd direito', fr: 'Win / Cmd droit', de: 'Win / Cmd rechts', ja: '右 Win / Cmd', zh: '右 Win / Cmd' }, 'modifiers'),
+  ...NUMPAD,
+  kc(consumer(0xe9), 'Vol+', { es: 'Subir volumen', en: 'Volume up', pt: 'Aumentar volume', fr: 'Volume +', de: 'Lauter', ja: '音量を上げる', zh: '音量加' }, 'media'),
+  kc(consumer(0xea), 'Vol−', { es: 'Bajar volumen', en: 'Volume down', pt: 'Diminuir volume', fr: 'Volume −', de: 'Leiser', ja: '音量を下げる', zh: '音量减' }, 'media'),
+  kc(consumer(0xe2), 'Mute', { es: 'Silencio', en: 'Mute', pt: 'Mudo', fr: 'Muet', de: 'Stumm', ja: 'ミュート', zh: '静音' }, 'media'),
+  kc(consumer(0xcd), '⏯', { es: 'Play / pausa', en: 'Play / pause', pt: 'Reproduzir / pausar', fr: 'Lecture / pause', de: 'Wiedergabe / Pause', ja: '再生 / 一時停止', zh: '播放 / 暂停' }, 'media'),
+  kc(consumer(0xb5), '⏭', { es: 'Siguiente', en: 'Next track', pt: 'Próxima faixa', fr: 'Piste suivante', de: 'Nächster Titel', ja: '次の曲', zh: '下一曲' }, 'media'),
+  kc(consumer(0xb6), '⏮', { es: 'Anterior', en: 'Previous track', pt: 'Faixa anterior', fr: 'Piste précédente', de: 'Vorheriger Titel', ja: '前の曲', zh: '上一曲' }, 'media'),
+  kc(consumer(0xb7), '⏹', { es: 'Detener', en: 'Stop', pt: 'Parar', fr: 'Arrêt', de: 'Stopp', ja: '停止', zh: '停止' }, 'media'),
+  kc(consumer(0x6f), 'Scr+', { es: 'Brillo de pantalla +', en: 'Screen brightness +', pt: 'Brilho da tela +', fr: 'Luminosité écran +', de: 'Bildschirmhelligkeit +', ja: '画面の明るさ +', zh: '屏幕亮度 +' }, 'media'),
+  kc(consumer(0x70), 'Scr−', { es: 'Brillo de pantalla −', en: 'Screen brightness −', pt: 'Brilho da tela −', fr: 'Luminosité écran −', de: 'Bildschirmhelligkeit −', ja: '画面の明るさ −', zh: '屏幕亮度 −' }, 'media'),
+  kc(KC_RGB_TOGGLE, 'RGB', { es: 'Luces encendidas / apagadas', en: 'Lights on / off', pt: 'Luzes ligadas / desligadas', fr: 'Éclairage on / off', de: 'Beleuchtung an / aus', ja: 'ライト オン / オフ', zh: '灯光开 / 关' }, 'lighting'),
+  kc(KC_RGB_BRIGHTER, 'RGB+', { es: 'Brillo de luces +', en: 'Light brightness +', pt: 'Brilho das luzes +', fr: 'Luminosité éclairage +', de: 'Beleuchtungshelligkeit +', ja: 'ライトの明るさ +', zh: '灯光亮度 +' }, 'lighting'),
+  kc(KC_RGB_DIMMER, 'RGB−', { es: 'Brillo de luces −', en: 'Light brightness −', pt: 'Brilho das luzes −', fr: 'Luminosité éclairage −', de: 'Beleuchtungshelligkeit −', ja: 'ライトの明るさ −', zh: '灯光亮度 −' }, 'lighting'),
+  kc(
+    KC_RGB_HUE_UP,
+    { es: 'Tono+', en: 'Hue+', pt: 'Tom+', fr: 'Teinte+', de: 'Ton+', ja: '色相+', zh: '色调+' },
+    { es: 'Tono +', en: 'Hue +', pt: 'Tom +', fr: 'Teinte +', de: 'Farbton +', ja: '色相 +', zh: '色调 +' },
+    'lighting',
+  ),
+  kc(
+    KC_RGB_HUE_DOWN,
+    { es: 'Tono−', en: 'Hue−', pt: 'Tom−', fr: 'Teinte−', de: 'Ton−', ja: '色相−', zh: '色调−' },
+    { es: 'Tono −', en: 'Hue −', pt: 'Tom −', fr: 'Teinte −', de: 'Farbton −', ja: '色相 −', zh: '色调 −' },
+    'lighting',
+  ),
+  kc(
+    KC_RGB_NEXT_EFFECT,
+    { es: 'Efecto', en: 'Effect', pt: 'Efeito', fr: 'Effet', de: 'Effekt', ja: '効果', zh: '灯效' },
+    { es: 'Siguiente efecto de luz', en: 'Next light effect', pt: 'Próximo efeito de luz', fr: 'Effet lumineux suivant', de: 'Nächster Lichteffekt', ja: '次のライト効果', zh: '下一个灯效' },
+    'lighting',
+  ),
+  kc(
+    KC_RGB_SPEED_UP,
+    { es: 'Vel+', en: 'Spd+', pt: 'Vel+', fr: 'Vit+', de: 'Tempo+', ja: '速度+', zh: '速度+' },
+    { es: 'Velocidad del efecto +', en: 'Effect speed +', pt: 'Velocidade do efeito +', fr: 'Vitesse de l’effet +', de: 'Effekttempo +', ja: '効果の速度 +', zh: '灯效速度 +' },
+    'lighting',
+  ),
+  kc(
+    KC_RGB_SPEED_DOWN,
+    { es: 'Vel−', en: 'Spd−', pt: 'Vel−', fr: 'Vit−', de: 'Tempo−', ja: '速度−', zh: '速度−' },
+    { es: 'Velocidad del efecto −', en: 'Effect speed −', pt: 'Velocidade do efeito −', fr: 'Vitesse de l’effet −', de: 'Effekttempo −', ja: '効果の速度 −', zh: '灯效速度 −' },
+    'lighting',
+  ),
+  kc(
+    KC_RGB_COLOR_MODE,
+    COLOR,
+    {
+      es: 'Modo de color: precisos / más brillo',
+      en: 'Color mode: accurate / brighter',
+      pt: 'Modo de cor: precisas / mais brilho',
+      fr: 'Mode couleur : fidèles / plus lumineux',
+      de: 'Farbmodus: präzise / heller',
+      ja: 'カラーモード：正確 / 高輝度',
+      zh: '色彩模式：精准 / 高亮',
+    },
+    'lighting',
+  ),
+  ...COLORS.map((color, n) => kc(KC_RGB_PRESET + n, `RGB${n}`, each((l) => `${COLOR[l]}: ${color[l]}`), 'lighting')),
+  ...Array.from({ length: 3 }, (_, n) => kc(KC_MODE + n, `M${n + 1}`, each((l) => MODE_UNTIL_SWITCH[l](n + 1)), 'special')),
+  kc(
+    KC_GAME_MODE,
+    { es: 'Juego', en: 'Game', pt: 'Jogo', fr: 'Jeu', de: 'Spiel', ja: 'ゲーム', zh: '游戏' },
+    {
+      es: 'Modo juego (bloquea la tecla Windows)',
+      en: 'Game mode (locks the Windows key)',
+      pt: 'Modo jogo (bloqueia a tecla Windows)',
+      fr: 'Mode jeu (verrouille la touche Windows)',
+      de: 'Spielmodus (sperrt die Windows-Taste)',
+      ja: 'ゲームモード（Windows キーを無効化）',
+      zh: '游戏模式（锁定 Windows 键）',
+    },
+    'special',
+  ),
+  kc(
+    KC_BOOTLOADER,
+    'Boot',
+    {
+      es: 'Modo actualización (bootloader)',
+      en: 'Update mode (bootloader)',
+      pt: 'Modo de atualização (bootloader)',
+      fr: 'Mode mise à jour (bootloader)',
+      de: 'Update-Modus (Bootloader)',
+      ja: 'アップデートモード（ブートローダー）',
+      zh: '升级模式（Bootloader）',
+    },
+    'special',
+  ),
+  ...LAYER_CODES,
+]
+
+const BY_CODE = new Map(KEYCODES.map((k) => [k.code, k]))
+
+export function describeKeycode(code: number): KeycodeInfo {
+  const known = BY_CODE.get(code)
+  if (known) return known
+  const layer = parseLayerCode(code)
+  if (layer?.action === 'lt' && layer.key !== undefined) {
+    const tap = BY_CODE.get(layer.key)
+    return {
+      code,
+      label: each((l) => `${tap?.label[l] ?? '?'}·L${layer.layer}`),
+      name: each((l) => `${TAP[l]}: ${tap?.name[l] ?? KEY[l]} · ${HOLD[l]}: ${LAYER[l]} ${layer.layer}`),
+      category: 'layers',
+    }
+  }
+  const hex = `0x${code.toString(16).padStart(4, '0')}`
+  return { code, label: same(hex), name: each((l) => `${CODE[l]} ${hex}`), category: 'special' }
+}
+
+export const CATEGORY_LABELS: Record<KeycodeCategory, Localized> = {
+  basic: { es: 'Básicas', en: 'Basic', pt: 'Básicas', fr: 'Base', de: 'Grundtasten', ja: '基本', zh: '基本' },
+  letters: { es: 'Letras', en: 'Letters', pt: 'Letras', fr: 'Lettres', de: 'Buchstaben', ja: '文字', zh: '字母' },
+  numbers: { es: 'Números', en: 'Numbers', pt: 'Números', fr: 'Chiffres', de: 'Ziffern', ja: '数字', zh: '数字' },
+  function: { es: 'Funciones', en: 'Function', pt: 'Funções', fr: 'Fonctions', de: 'Funktionstasten', ja: 'ファンクション', zh: '功能键' },
+  navigation: { es: 'Navegación', en: 'Navigation', pt: 'Navegação', fr: 'Navigation', de: 'Navigation', ja: 'ナビゲーション', zh: '导航' },
+  modifiers: { es: 'Modificadores', en: 'Modifiers', pt: 'Modificadores', fr: 'Modificateurs', de: 'Modifikatoren', ja: '修飾キー', zh: '修饰键' },
+  symbols: { es: 'Símbolos', en: 'Symbols', pt: 'Símbolos', fr: 'Symboles', de: 'Symbole', ja: '記号', zh: '符号' },
+  numpad: { es: 'Numérico', en: 'Numpad', pt: 'Teclado numérico', fr: 'Pavé numérique', de: 'Ziffernblock', ja: 'テンキー', zh: '小键盘' },
+  media: { es: 'Multimedia', en: 'Media', pt: 'Mídia', fr: 'Multimédia', de: 'Medien', ja: 'メディア', zh: '多媒体' },
+  lighting: { es: 'Luces', en: 'Lighting', pt: 'Iluminação', fr: 'Éclairage', de: 'Beleuchtung', ja: 'ライティング', zh: '灯光' },
+  layers: { es: 'Capas', en: 'Layers', pt: 'Camadas', fr: 'Couches', de: 'Ebenen', ja: 'レイヤー', zh: '层' },
+  special: { es: 'Especiales', en: 'Special', pt: 'Especiais', fr: 'Spéciales', de: 'Spezial', ja: '特殊', zh: '特殊' },
+}

@@ -1,0 +1,12 @@
+// Configurator deployment on Cloudflare Workers (static assets only).
+{
+  "$schema": "../../node_modules/wrangler/config-schema.json",
+  "name": "open-air75he",
+  "compatibility_date": "2026-11-01",
+  "assets": {
+    "directory": "./dist",
+    // The app uses hash routes; serve index.html for any unknown path anyway.
+    "not_found_handling": "single-page-application"
+  },
+  "routes": [{ "pattern": "75he.loops.ar", "custom_domain": true }]
+}

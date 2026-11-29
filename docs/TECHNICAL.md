@@ -1,0 +1,131 @@
+# Technical overview
+
+Rust (`no_std`) firmware and a WebHID configurator for the NuPhy Air75 HE.
+
+## Hardware
+
+| Part | Details |
+|---|---|
+| MCU | Artery AT32F405 (Cortex-M4F), 256 KB flash, 96 KB RAM, run at 216 MHz (12 MHz crystal → PLL). |
+| USB | OTG_HS with internal high-speed PHY. Driven by a patched `synopsys-usb-otg` in `firmware/vendor/`. |
+| Keys | 84 Hall-effect keys, 3.5 mm travel. |
+| Key sensing | Two 12-bit, 16-channel SPI ADCs (TI ADS795x-compatible): SPI1 (PA5–PA7) and SPI3 (PB3–PB5), shared chip-select PC4, behind analog multiplexers (select PA0, PA1, PA3). |
+| LEDs | Two IS31FL3733 drivers on I2C2 (PF6 SCL, PF7 SDA), addresses `0x50` and `0x53`. 96 RGB LEDs: 84 keys + 12 side bars. |
+| Mode switch | 3 positions (PC8/PC9): M1, M2, M3. |
+| Debug | SWD pads next to the MCU ([RECOVERY.md](RECOVERY.md#wiring)). |
+
+The keyboard ships with NuPhy's bootloader. This firmware is installed through it and never touches
+it. Hardware facts were found by trial and error and with an SWD debug probe.
+
+## Memory map
+
+| Address | Size | Contents |
+|---|---|---|
+| `0x08000000` | 20 KB | NuPhy bootloader. |
+| `0x08005000` | up to `0x08020000` | Application. |
+| `0x08020000` | 8 B | Identity block ([BOOTLOADER.md](BOOTLOADER.md#identity-block)). |
+| `0x08020800` | 2 KB | Bootloader flag sector ([BOOTLOADER.md](BOOTLOADER.md#flag-sector)). |
+| `0x0803D800 + n·0x800` | 3 × 2 KB | Mode M(n+1): keymap, key settings, Snap Tap, lighting, game mode, name. |
+| `0x0803F800` | 2 KB | Global: per-key calibrated travel, colour calibration. |
+| `0x20000000` | 32 KB | RAM used. |
+
+Each stored block has a magic, version, length and CRC32. A bad block loads factory defaults.
+
+## USB
+
+| Mode | VID:PID |
+|---|---|
+| Firmware | `19f5:6120` |
+| Bootloader | `19f5:6f10` ([BOOTLOADER.md](BOOTLOADER.md)) |
+
+Firmware interfaces:
+
+| # | Function |
+|---|---|
+| 0 | Keyboard, N-key rollover (modifier byte + bitmap of usages 0x00–0x7F). |
+| 1 | Vendor, usage page `0xFF60` / usage `0x61`, 64 B reports: configuration, OpenRGB and the bootloader request ([CONFIG_PROTOCOL.md](CONFIG_PROTOCOL.md)). |
+| 2 | Media keys. |
+
+## Repository layout
+
+| Path | Contents |
+|---|---|
+| `firmware/` | Firmware. `keymap.json` maps sensors to keys. |
+| `apps/web` | Configurator (React, Vite, Chakra UI v3, WebHID). |
+| `packages/protocol` | TypeScript protocols (configuration, OpenRGB, IAP) and key layout. |
+| `tools/flasher` | `open-air75he-flash` (Rust, Linux `hidraw`). |
+| `tools/codegen` | Generate `keymap.rs`, `led_layout.rs` and the web `layout.ts` from `keymap.json`. |
+| `tools/dev` | `scanview.py` (raw sensors, key mapping; needs the `scanner` build), `rgbtest.py` (OpenRGB client). |
+| `tools/release` | `publish_firmware.py` (build, pack, manifest), `set_version.py`. |
+| `tools/recovery` | `enter-bootloader.sh` ([RECOVERY.md](RECOVERY.md)). |
+| `tools/swd` | OpenOCD config and scripts for a Raspberry Pi 5 probe ([RECOVERY.md](RECOVERY.md#method-b-swd)). |
+
+## Build
+
+Firmware:
+
+```sh
+rustup target add thumbv7em-none-eabihf
+cd firmware && cargo build --release
+```
+
+Output: `firmware/target/thumbv7em-none-eabihf/release/open-air75he`. Feature `scanner` streams raw
+sensor values on interface 1 instead of acting as a keyboard.
+
+Flasher (from the repo root; output `target/release/open-air75he-flash`):
+
+```sh
+cargo build --release -p open-air75he-flash
+```
+
+It needs read/write access to `/dev/hidraw*` (udev rule or `sudo`).
+
+Web (Node ≥ 22, Chromium-based browser for WebHID):
+
+```sh
+npm ci
+npm run build -w @open-air75he/protocol
+npm run dev
+```
+
+| Script | Does |
+|---|---|
+| `npm run build` | Build protocol and web. |
+| `npm run lint` / `npm run typecheck` | oxlint / TypeScript. |
+| `npm run doctor` | react-doctor. Every diagnostic must be fixed. |
+
+## Flash
+
+```sh
+python3 tools/release/publish_firmware.py [dest]   # default: apps/web/public/firmware
+./target/release/open-air75he-flash flash apps/web/public/firmware/open-air75he-<version>.bin --yes
+```
+
+`publish_firmware.py` builds the firmware, packs `open-air75he-<version>.bin` and writes
+`manifest.json` (`version`, `file`, `size`, `sha256`, `date`) for the configurator.
+
+| `open-air75he-flash` command | Does |
+|---|---|
+| `list` | List keyboards in firmware or bootloader mode. |
+| `enter-iap` | Reboot the firmware into the bootloader. |
+| `pack <firmware.elf> <app.bin>` | Build a flashable image ([layout](BOOTLOADER.md#image-layout)). |
+| `flash <app.bin> [--dry-run] [--yes]` | Enter the bootloader, erase, write, verify, restart. `--dry-run` only prints packets; `--yes` is required to write. |
+
+The configurator's Firmware page does the same over WebHID. It also links to NuPhy's updater to go
+back to NuPhy's firmware. If something fails, see [RECOVERY.md](RECOVERY.md).
+
+## Releases
+
+- Commits follow Conventional Commits. semantic-release (`.releaserc.json`) sets the version, writes
+  `CHANGELOG.md`, tags, and attaches the packed `.bin` to the GitHub release.
+- CI (`.github/workflows/ci.yml`) builds firmware and web on every push. On `main` it releases and
+  deploys the configurator to Cloudflare Workers (`apps/web/wrangler.jsonc`).
+
+## Docs
+
+| Document | Contents |
+|---|---|
+| [BOOTLOADER.md](BOOTLOADER.md) | Bootloader protocol, flag sector, armed boot. |
+| [CONFIG_PROTOCOL.md](CONFIG_PROTOCOL.md) | Configuration commands and keycodes. |
+| [LIGHTING.md](LIGHTING.md) | Effects, timing, colour modes. |
+| [RECOVERY.md](RECOVERY.md) | Recovery without and with SWD, SWD wiring. |

@@ -1,0 +1,40 @@
+import type { Air75Device } from '@open-air75he/protocol'
+import type { KeyboardState } from './keyboardContext'
+
+export const INITIAL: KeyboardState = {
+  status: 'idle',
+  error: null,
+  device: null,
+  kind: null,
+  api: null,
+  info: null,
+  mode: null,
+  keymaps: [],
+  keySettings: [],
+  socd: [],
+  lighting: null,
+  customColors: [],
+  colorMode: null,
+  unsaved: false,
+  outdated: false,
+}
+
+/** Delay after the last change before persisting to the keyboard's flash. */
+export const AUTOSAVE_MS = 1200
+
+export const message = (e: unknown) => (e instanceof Error ? e.message : String(e))
+
+/** Reads the whole configuration of the active mode. */
+export async function readMode(api: Air75Device, keys: number, layers: number) {
+  // The HID channel queues requests, so they are sent one at a time in this order.
+  const [mode, keySettings, socd, lighting, customColors, ...keymaps] = await Promise.all([
+    api.getMode(),
+    api.getKeySettings(keys),
+    api.getSocd(),
+    api.getLighting(),
+    api.getCustomColors(keys),
+    ...Array.from({ length: layers }, (_, layer) => api.getKeymap(layer, keys)),
+  ])
+  return { mode, keymaps: keymaps as number[][], keySettings, socd, lighting, customColors }
+}
+

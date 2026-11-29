@@ -1,0 +1,30 @@
+[package]
+name = "open-air75he"
+version = "1.0.1"
+edition = "2021"
+license = "GPL-3.0-or-later"
+
+[dependencies]
+cortex-m = { version = "0.7", features = ["critical-section-single-core"] }
+cortex-m-rt = "0.7"
+synopsys-usb-otg = { version = "0.5", default-features = false, features = ["hs"] }
+usb-device = "0.3"
+usbd-hid = "0.10"
+
+[features]
+# Stream raw sensor readings over the vendor interface instead of acting as a keyboard.
+scanner = []
+
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+debug = true
+panic = "abort"
+
+[profile.dev]
+panic = "abort"
+
+# Local copy of synopsys-usb-otg 0.5.0 patched for the AT32F405 (CID = 0). See vendor/.
+[patch.crates-io]
+synopsys-usb-otg = { path = "vendor/synopsys-usb-otg" }
