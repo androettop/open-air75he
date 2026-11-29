@@ -7,8 +7,8 @@ const ENVELOPE = 'M8.50 13.73L9.25 13.52L10 13.20L10.75 12.74L11.50 12.13L12.25 
 
 /**
  * open-air75he mark: a lilac keycap seen from above (skirt and top surface, like the Air75 HE's
- * iris keycaps) with a quantum wave packet and its envelope engraved on it. Same drawing as
- * `docs/images/logo.svg`; `public/favicon.svg` is a simplified version for 16 px.
+ * iris keycaps) with a quantum wave packet and its envelope engraved on it.
+ * `public/favicon.svg` is a simplified version for 16 px.
  */
 export function Logo(props: HTMLChakraProps<'svg'>) {
   return (
