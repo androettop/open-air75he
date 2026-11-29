@@ -41,9 +41,9 @@ const DEG = Math.PI / 180
 const ELEVATION = 70 * DEG
 const FOV = 22
 /** Mouse-follow tilt (max) and its damping rate (1/s). */
-const TILT_PITCH = 1.5 * DEG
-const TILT_ROLL = 1.8 * DEG
-const TILT_YAW = 1.1 * DEG
+const TILT_PITCH = 6 * DEG
+const TILT_ROLL = 6.5 * DEG
+const TILT_YAW = 4.5 * DEG
 const TILT_RATE = 7
 const MAX_DPR = 1.5
 /** How bright LEDs are as emitters (tone mapped). */

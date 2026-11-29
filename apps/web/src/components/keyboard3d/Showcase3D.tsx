@@ -93,11 +93,23 @@ export default function Showcase3D({ onUnsupported }: { onUnsupported: () => voi
     }
     // Gentle tilt towards the pointer (none with reduced motion); rests when it leaves the window.
     const move = (e: PointerEvent) => {
-      if (reduce.matches) return
+      if (reduce.matches || e.pointerType === 'touch') return
       const r = el.getBoundingClientRect()
       scene.setPointer(((e.clientX - (r.left + r.width / 2)) / window.innerWidth) * 1.4, ((e.clientY - (r.top + r.height / 2)) / window.innerHeight) * 1.4)
     }
+    // Touch: dragging a finger over the keyboard tilts it, as far as the mouse does at the window
+    // edges when the finger reaches the canvas edges; rests on release.
+    const touch = (e: PointerEvent) => {
+      if (reduce.matches || e.pointerType !== 'touch') return
+      const r = el.getBoundingClientRect()
+      const k = 0.75
+      scene.setPointer(((e.clientX - (r.left + r.width / 2)) / (r.width / 2)) * k, ((e.clientY - (r.top + r.height / 2)) / (r.height / 2)) * k)
+    }
     const rest = () => scene.setPointer(null)
+    const release = (e: PointerEvent) => {
+      if (e.pointerType === 'touch') rest()
+    }
+    el.style.touchAction = 'none'
     const lost = (e: Event) => {
       e.preventDefault()
       onUnsupported()
@@ -107,6 +119,10 @@ export default function Showcase3D({ onUnsupported }: { onUnsupported: () => voi
     reduce.addEventListener('change', start)
     window.addEventListener('pointermove', move, { passive: true })
     root.addEventListener('pointerleave', rest)
+    el.addEventListener('pointerdown', touch)
+    el.addEventListener('pointermove', touch)
+    el.addEventListener('pointerup', release)
+    el.addEventListener('pointercancel', release)
     canvas.addEventListener('webglcontextlost', lost)
     start()
     return () => {
@@ -116,6 +132,10 @@ export default function Showcase3D({ onUnsupported }: { onUnsupported: () => voi
       reduce.removeEventListener('change', start)
       window.removeEventListener('pointermove', move)
       root.removeEventListener('pointerleave', rest)
+      el.removeEventListener('pointerdown', touch)
+      el.removeEventListener('pointermove', touch)
+      el.removeEventListener('pointerup', release)
+      el.removeEventListener('pointercancel', release)
       canvas.removeEventListener('webglcontextlost', lost)
       resize.disconnect()
       canvas.remove()
