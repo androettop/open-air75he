@@ -12,8 +12,13 @@
 //! | `0x2030 + n`       | `DF(n)`: set the default layer                           |
 //! | `0x21xx`           | lighting (0x2108: accurate colours / brighter)           |
 //! | `0x2200`           | enter bootloader                                         |
-//! | `0x2300 + n`       | mode M(n+1) (until the switch moves)                     |
-//! | `0x2400`           | toggle game mode (GUI keys disabled)                     |
+//! | `0x2300 + n`       | mode M(n+1) (until the switch moves); `0x2303` next mode |
+//! | `0x2400`           | toggle game mode (GUI keys disabled); `0x2401` Snap Tap  |
+//! | `0x2500 + n`       | performance: Rapid Trigger, actuation, sensitivity       |
+//! | `0x2600 + n`       | gamepad button n; `0x2610..0x2619` sticks and triggers   |
+//! | `0x2620`           | gamepad on / off                                         |
+//! | `0x2700 + n`       | mouse: buttons, movement, wheel, speed                   |
+//! | `0x2800 + n`       | macro n                                                  |
 //! | `0x3000 + n<<8 + k`| `LT(n, k)`: tap = HID key k, hold = layer n              |
 
 pub const NO: u16 = 0x0000;
@@ -43,12 +48,55 @@ pub const RGB_SPEED_DOWN: u16 = 0x2107;
 pub const RGB_COLOR_MODE: u16 = 0x2108;
 /// Next side bar effect.
 pub const RGB_NEXT_SIDE: u16 = 0x2109;
+pub const RGB_SAT_UP: u16 = 0x210A;
+pub const RGB_SAT_DOWN: u16 = 0x210B;
+pub const RGB_PREV_EFFECT: u16 = 0x210C;
+/// Reverse the direction of directional effects.
+pub const RGB_DIRECTION: u16 = 0x210D;
+/// Multicolour on / off for the key effect.
+pub const RGB_MULTICOLOR: u16 = 0x210E;
 /// `RGB_PRESET + n` (n = 0..9): solid colours from `leds::PRESETS`.
 pub const RGB_PRESET: u16 = 0x2110;
+/// `RGB_KEY_EFFECT + mode`: select a key effect (`light::KEY_*`, 0..=22).
+pub const RGB_KEY_EFFECT: u16 = 0x2120;
+/// `RGB_SIDE_EFFECT + mode`: select a side bar effect (`light::SIDE_*`, 0..=4).
+pub const RGB_SIDE_EFFECT: u16 = 0x2140;
+pub const RGB_SIDE_BRIGHTER: u16 = 0x2160;
+pub const RGB_SIDE_DIMMER: u16 = 0x2161;
+pub const RGB_SIDE_HUE_UP: u16 = 0x2162;
+pub const RGB_SIDE_HUE_DOWN: u16 = 0x2163;
+pub const RGB_SIDE_SPEED_UP: u16 = 0x2164;
+pub const RGB_SIDE_SPEED_DOWN: u16 = 0x2165;
+pub const RGB_SIDE_MULTICOLOR: u16 = 0x2166;
+pub const RGB_PREV_SIDE: u16 = 0x2167;
 
 pub const BOOTLOADER: u16 = 0x2200;
 pub const MODE: u16 = 0x2300;
+pub const NEXT_MODE: u16 = 0x2303;
 pub const GAME_MODE: u16 = 0x2400;
+pub const SNAP_TAP: u16 = 0x2401;
+
+// Performance, applied to every key of the mode.
+pub const PERF_RT: u16 = 0x2500;
+pub const PERF_RT_CONTINUOUS: u16 = 0x2501;
+pub const PERF_ACTUATION_UP: u16 = 0x2502;
+pub const PERF_ACTUATION_DOWN: u16 = 0x2503;
+pub const PERF_RT_FINER: u16 = 0x2504;
+pub const PERF_RT_COARSER: u16 = 0x2505;
+
+/// `GAMEPAD + n`: button n (XInput bit order: D-pad up, down, left, right, Start, Back, LS, RS,
+/// LB, RB, Guide, -, A, B, X, Y). `0x2610..=0x2619`: left stick ←→↑↓, right stick ←→↑↓, LT, RT.
+pub const GAMEPAD: u16 = 0x2600;
+pub const GAMEPAD_LAST: u16 = 0x2619;
+pub const GAMEPAD_TOGGLE: u16 = 0x2620;
+
+/// `MOUSE + n`: buttons 1–5 (0..=4), move ↑↓←→ (0x10..=0x13), wheel ↑↓←→ (0x14..=0x17),
+/// slow (0x18), fast (0x19).
+pub const MOUSE: u16 = 0x2700;
+pub const MOUSE_LAST: u16 = 0x2719;
+
+/// `MACRO + n`: play macro n.
+pub const MACRO: u16 = 0x2800;
 
 // Consumer page usages
 pub const C_NEXT: u16 = 0x00B5;
@@ -71,7 +119,13 @@ pub enum Kind {
     Rgb(u16),
     Bootloader,
     Mode(u8),
-    GameMode,
+    /// A setting changed from the keyboard (game mode, Snap Tap, performance, next mode, gamepad).
+    Action(u16),
+    /// Gamepad input `code - GAMEPAD` (0..=0x19).
+    Gamepad(u8),
+    /// Mouse input `code - MOUSE`.
+    Mouse(u8),
+    Macro(u8),
 }
 
 pub fn classify(code: u16) -> Kind {
@@ -87,7 +141,11 @@ pub fn classify(code: u16) -> Kind {
         0x2100..=0x21FF => Kind::Rgb(code),
         BOOTLOADER => Kind::Bootloader,
         c if (MODE..MODE + 3).contains(&c) => Kind::Mode((code & 0x03) as u8),
-        GAME_MODE => Kind::GameMode,
+        NEXT_MODE | GAME_MODE | SNAP_TAP | GAMEPAD_TOGGLE => Kind::Action(code),
+        PERF_RT..=PERF_RT_COARSER => Kind::Action(code),
+        GAMEPAD..=GAMEPAD_LAST if code != GAMEPAD + 11 => Kind::Gamepad((code - GAMEPAD) as u8),
+        c if (MOUSE..=MOUSE + 4).contains(&c) || (MOUSE + 0x10..=MOUSE_LAST).contains(&c) => Kind::Mouse((code - MOUSE) as u8),
+        c if (MACRO..MACRO + crate::macros::MACROS as u16).contains(&c) => Kind::Macro((code - MACRO) as u8),
         0x3000..=0x37FF if (code & 0xFF) >= 0x04 && (code & 0xFF) <= 0xE7 => {
             Kind::LayerTap(((code >> 8) & 0x07) as u8, code as u8)
         }

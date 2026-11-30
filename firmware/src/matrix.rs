@@ -176,6 +176,20 @@ impl Matrix {
         n
     }
 
+    /// The rest baseline has been measured (first scans after boot).
+    pub fn baseline_ready(&self) -> bool {
+        self.calib >= CALIB_SCANS
+    }
+
+    /// Key `i` was held down while the baseline was measured: its "rest" reading is well below
+    /// the typical one. The baseline then corrects itself once the key is released.
+    pub fn held_at_boot(&self, i: usize) -> bool {
+        let mut b = self.base;
+        b.sort_unstable();
+        let median = b[N / 2];
+        (self.base[i] as u32) + (KEYS[i].travel as u32) / 2 < median as u32
+    }
+
     pub fn is_calibrating(&self) -> bool {
         self.calibrating
     }

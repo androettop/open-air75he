@@ -1,8 +1,12 @@
 //! Firmware for the NuPhy Air75 HE (AT32F405).
 //!
-//! USB interfaces: 0 boot keyboard, 1 vendor 64 B (QMK OpenRGB, config protocol 0x40..0x4F,
-//! `55 06` = enter bootloader), 2 consumer keys. Boot is "armed" (IAP bit set) until USB has been
-//! configured and stable; a hang, fault or 10 s without enumeration falls back to the bootloader.
+//! USB interfaces: 0 keyboard (NKRO), 1 vendor 64 B (QMK OpenRGB, config protocol 0x40..0x5B,
+//! `55 06` = enter bootloader), 2 consumer keys, 3 mouse, and 4 gamepad (HID or XInput) when
+//! enabled. Boot is "armed" (IAP bit set) until USB has been configured and stable; a hang, fault
+//! or 10 s without enumeration falls back to the bootloader.
+//!
+//! Safe mode: holding Esc while the keyboard powers up starts it without the gamepad interface
+//! (and, later, without routines); the configurator shows it.
 
 #![no_std]
 #![no_main]
@@ -11,6 +15,7 @@ mod clock;
 mod config;
 mod confproto;
 mod effects;
+mod gamepad;
 mod gamma;
 mod keyboard;
 mod keycodes;
@@ -19,7 +24,9 @@ mod led_layout;
 mod led_table;
 mod leds;
 mod light;
+mod macros;
 mod matrix;
+mod mouse;
 mod effect_tables;
 mod openrgb;
 mod safety;
@@ -100,6 +107,11 @@ struct State {
     rgb: openrgb::OpenRgb,
     light: light::LightState,
     lights: leds::Leds,
+    /// Macro being uploaded by the host.
+    staging: macros::Staging,
+    player: macros::Player,
+    gamepad: gamepad::Gamepad,
+    status: confproto::Status,
 }
 
 impl State {
@@ -171,12 +183,16 @@ fn main() -> ! {
     let mut st = State {
         cfg: modes[mode as usize],
         modes,
-        global,
         mode,
         matrix: matrix::Matrix::new(),
         rgb: openrgb::OpenRgb::new(),
         light: light::LightState::DEFAULT,
         lights: leds::Leds::new(),
+        staging: macros::Staging::new(),
+        player: macros::Player::new(),
+        gamepad: gamepad::Gamepad::new(global.gamepad),
+        status: confproto::Status::default(),
+        global,
     };
     st.apply_travel();
     st.lights.set_cal(st.global.color);
@@ -192,6 +208,21 @@ fn main() -> ! {
     st.apply_mode();
     let mut last_flush_ms: u32 = 0;
 
+    // Measure the rest baseline before USB starts, to know whether Esc is held (safe mode), which
+    // decides the USB interfaces.
+    #[cfg(not(feature = "scanner"))]
+    {
+        while !st.matrix.baseline_ready() {
+            st.matrix.begin_scan();
+            sensors::scan_with(&mut frame, 4, |_, _| {});
+            st.matrix.finish_scan(&frame);
+        }
+        let esc = keymap::KEYS.iter().position(|k| k.hid == 0x29).unwrap_or(0);
+        st.status.safe_mode = st.matrix.held_at_boot(esc);
+    }
+    let layout = if st.status.safe_mode { gamepad::Layout::None } else { gamepad::Layout::from_flags(st.global.gamepad) };
+    st.status.usb_layout = layout as u8;
+
     #[cfg(not(feature = "scanner"))]
     let mut fx = effects::Effects::new();
     #[cfg(not(feature = "scanner"))]
@@ -200,6 +231,13 @@ fn main() -> ! {
     let mut pending_report = false;
     #[cfg(not(feature = "scanner"))]
     let mut pending_consumer = false;
+    #[cfg(not(feature = "scanner"))]
+    let mut mouse_keys = mouse::Mouse::new();
+    #[cfg(not(feature = "scanner"))]
+    let mut pending_mouse: Option<[u8; mouse::REPORT_LEN]> = None;
+    // Restart requested by the host (new USB interfaces).
+    #[cfg(not(feature = "scanner"))]
+    let mut restart_at: Option<u32> = None;
     // Changes made from the keyboard itself (lighting, game mode) are saved after a few seconds.
     #[cfg(not(feature = "scanner"))]
     let mut dirty_at: Option<u32> = None;
@@ -219,6 +257,12 @@ fn main() -> ! {
     // OpenRGB requires this to be interface 1.
     let mut vendor = HIDClass::new(&bus, OPENRGB_REPORT_DESC, 1);
     let mut media = HIDClass::new(&bus, MediaKeyboardReport::desc(), 1);
+    let mut mouse_hid = HIDClass::new_ep_in(&bus, mouse::REPORT_DESC, 1);
+    let mut pad = match layout {
+        gamepad::Layout::None => gamepad::GamepadUsb::None,
+        gamepad::Layout::Hid => gamepad::GamepadUsb::Hid(HIDClass::new_ep_in(&bus, gamepad::HID_REPORT_DESC, 1)),
+        gamepad::Layout::XInput => gamepad::GamepadUsb::XInput(gamepad::XInputClass::new(&bus)),
+    };
 
     let mut dev = UsbDeviceBuilder::new(&bus, UsbVidPid(0x19f5, 0x6120))
         .strings(&[StringDescriptors::default()
@@ -228,7 +272,8 @@ fn main() -> ! {
         .unwrap()
         .max_packet_size_0(64)
         .unwrap()
-        .device_release(0x0002)
+        // One release number per interface set: Windows caches descriptors per VID/PID/release.
+        .device_release(0x0003 | (layout as u16) << 8)
         .build();
 
     // Millisecond clock; the cycle counter wraps every ~20 s at 216 MHz.
@@ -245,7 +290,7 @@ fn main() -> ! {
 
     loop {
         let t_usb = DWT::cycle_count();
-        dev.poll(&mut [&mut keyboard, &mut vendor, &mut media]);
+        dev.poll(&mut [&mut keyboard, &mut vendor, &mut media, &mut mouse_hid, &mut pad]);
         diag_acc.cyc[0] += DWT::cycle_count().wrapping_sub(t_usb);
 
         let now = DWT::cycle_count();
@@ -269,12 +314,17 @@ fn main() -> ! {
             if n > 0 {
                 if confproto::is_config_cmd(buf[0]) {
                     let brightness = st.lights.brightness();
+                    st.status.gamepad_flags = st.gamepad.flags;
+                    st.status.gamepad_on = st.gamepad.on();
+                    st.status.playing = st.player.playing();
                     let (resp, after) = confproto::handle(
                         &buf[..n],
                         confproto::Ctx {
                             cfg: &mut st.cfg,
                             matrix: &mut st.matrix,
                             kbd: &kbd,
+                            staging: &mut st.staging,
+                            status: st.status,
                             mode: st.mode,
                             switch_position: sw.position(),
                             brightness,
@@ -329,6 +379,37 @@ fn main() -> ! {
                             st.global.save();
                             st.matrix.travel = matrix::Matrix::new().travel;
                         }
+                        confproto::After::MacroCommit { slot, erase } => {
+                            if st.player.playing() == Some(slot) && st.player.stop() {
+                                pending_report = true;
+                                pending_consumer = true;
+                            }
+                            st.staging.commit(slot as usize, erase);
+                        }
+                        confproto::After::Record(on) => {
+                            if on {
+                                kbd.rec.start();
+                            } else {
+                                kbd.rec.stop();
+                            }
+                        }
+                        confproto::After::MacroPlay(slot) => {
+                            if st.player.stop() {
+                                pending_report = true;
+                                pending_consumer = true;
+                            }
+                            if let Some(s) = slot {
+                                st.player.press(s);
+                                st.player.release(s);
+                            }
+                        }
+                        confproto::After::Gamepad(flags) => {
+                            st.gamepad.flags = flags;
+                            st.global.gamepad = flags;
+                            st.global.save();
+                            global_dirty = false;
+                        }
+                        confproto::After::Restart => restart_at = Some(ms.wrapping_add(100)),
                     }
                 } else if let Some(resp) = st.rgb.handle(&buf[..n], &mut st.light, &mut st.lights) {
                     let _ = vendor.push_raw_input(&resp);
@@ -405,9 +486,10 @@ fn main() -> ! {
                 pending_consumer = true;
             }
             let muted = mute_until.is_some();
-            let mut ev = kbd.update(&st.matrix, &st.cfg, ms);
+            let gp_keys = keyboard::GamepadKeys { on: st.gamepad.on(), exclusive: st.gamepad.exclusive() };
+            let mut ev = kbd.update(&st.matrix, &st.cfg, gp_keys, ms);
             if muted {
-                ev = keyboard::Events { report_changed: ev.report_changed, ..Default::default() };
+                ev = keyboard::Events { report_changed: ev.report_changed, mouse_changed: ev.mouse_changed, ..Default::default() };
             }
             if ev.report_changed {
                 pending_report = true;
@@ -416,20 +498,18 @@ fn main() -> ! {
             if ev.bootloader {
                 safety::enter_bootloader();
             }
-            for &action in &ev.rgb[..ev.rgb_count] {
-                if action == keycodes::RGB_COLOR_MODE {
-                    st.global.color.precise = !st.global.color.precise;
-                    st.lights.set_cal(st.global.color);
-                    global_dirty = true;
-                } else {
-                    rgb_action(action, &mut st.light, &mut st.lights);
+            for &action in &ev.actions[..ev.action_count] {
+                let saved = key_action(action, &mut st, &mut global_dirty);
+                if action == keycodes::NEXT_MODE {
+                    if st.switch_mode((st.mode + 1) % config::MODES as u8) {
+                        kbd.reset_layers();
+                        pending_consumer = true;
+                    }
+                } else if saved {
+                    dirty_at = Some(ms);
                 }
-                dirty_at = Some(ms);
-            }
-            if ev.toggle_game_mode {
-                st.cfg.game_mode = !st.cfg.game_mode;
+                st.status.config_rev = st.status.config_rev.wrapping_add(1);
                 pending_report = true;
-                dirty_at = Some(ms);
             }
             if let Some(p) = ev.mode {
                 if st.switch_mode(p) {
@@ -437,6 +517,31 @@ fn main() -> ! {
                     pending_report = true;
                     pending_consumer = true;
                 }
+            }
+            if let Some(n) = ev.macro_press {
+                if st.player.press(n) {
+                    pending_report = true;
+                    pending_consumer = true;
+                }
+            }
+            if let Some(n) = ev.macro_release {
+                st.player.release(n);
+            }
+            // Macros advance one key at a time, once the previous change has been reported.
+            if !pending_report && !pending_consumer && pending_mouse.is_none() && st.player.step(ms) {
+                pending_report = true;
+                pending_consumer = true;
+            }
+            let silenced = muted || st.gamepad.mutes_keyboard();
+            let macro_buttons = st.player.held().iter().fold(0u8, |b, &c| match keycodes::classify(c) {
+                keycodes::Kind::Mouse(n) if n < 5 => b | 1 << n,
+                _ => b,
+            });
+            if pending_mouse.is_none() && !silenced && (kbd.has_mouse_keys() || macro_buttons != 0 || !mouse_keys.idle()) {
+                pending_mouse = mouse_keys.report(&kbd, &st.matrix, macro_buttons, ms);
+            }
+            if layout != gamepad::Layout::None {
+                st.gamepad.update_bindings(&kbd, &st.cfg, ms);
             }
             if dirty_at.is_some_and(|t| ms.wrapping_sub(t) > 3_000) {
                 dirty_at = None;
@@ -448,18 +553,34 @@ fn main() -> ! {
             }
             if dev.state() == UsbDeviceState::Configured {
                 if pending_report {
-                    let rep = if muted { [0; keyboard::NKRO_LEN] } else { kbd.keyboard_report(&st.cfg) };
+                    let rep = if silenced { [0; keyboard::NKRO_LEN] } else { kbd.keyboard_report(&st.cfg, st.player.held()) };
                     if keyboard.push_raw_input(&rep).is_ok() {
                         // A report carrying an LT tap needs a follow-up release.
                         pending_report = kbd.tap_sent();
                     }
                 }
                 if pending_consumer {
-                    let rep = MediaKeyboardReport { usage_id: if muted { 0 } else { kbd.consumer_usage() } };
+                    let rep = MediaKeyboardReport { usage_id: if silenced { 0 } else { kbd.consumer_usage(st.player.held()) } };
                     if media.push_input(&rep).is_ok() {
                         pending_consumer = false;
                     }
                 }
+                if let Some(rep) = pending_mouse {
+                    if mouse_hid.push_raw_input(&rep).is_ok() {
+                        pending_mouse = None;
+                    }
+                }
+                if layout != gamepad::Layout::None {
+                    let s = if muted { gamepad::State::default() } else { st.gamepad.state(&st.matrix) };
+                    if st.gamepad.changed(s) && pad.push(&s) {
+                        st.gamepad.mark_sent(s);
+                    }
+                }
+            }
+            // Restart once the reply went out, and only after the boot has been disarmed (or the
+            // next boot would stay in the bootloader).
+            if restart_at.is_some_and(|t| (ms.wrapping_sub(t) as i32) >= 0) && disarmed {
+                cortex_m::peripheral::SCB::sys_reset();
             }
         }
 
@@ -496,29 +617,119 @@ fn main() -> ! {
     }
 }
 
+/// Lighting and settings keys. Returns true if the change is saved with the mode.
+#[cfg(not(feature = "scanner"))]
+fn key_action(code: u16, st: &mut State, global_dirty: &mut bool) -> bool {
+    use keycodes as kc;
+    match code {
+        kc::RGB_COLOR_MODE => {
+            st.global.color.precise = !st.global.color.precise;
+            st.lights.set_cal(st.global.color);
+            *global_dirty = true;
+        }
+        0x2100..=0x21FF => rgb_action(code, &mut st.light, &mut st.lights),
+        kc::GAME_MODE => st.cfg.game_mode = !st.cfg.game_mode,
+        kc::SNAP_TAP => st.cfg.snap_tap = !st.cfg.snap_tap,
+        kc::GAMEPAD_TOGGLE => {
+            st.gamepad.active = !st.gamepad.active;
+            return false;
+        }
+        kc::PERF_RT..=kc::PERF_RT_COARSER => {
+            perf_action(code, &mut st.cfg.keys);
+            st.matrix.settings = st.cfg.keys;
+        }
+        _ => return false,
+    }
+    true
+}
+
+/// Performance keys: applied to every key of the mode, keeping per-key differences.
+#[cfg(not(feature = "scanner"))]
+fn perf_action(code: u16, keys: &mut [matrix::KeySettings; matrix::N]) {
+    use keycodes as kc;
+    use matrix::{RT, RT_CONTINUOUS};
+    let flag = if code == kc::PERF_RT { RT } else { RT_CONTINUOUS };
+    let enable = !keys.iter().all(|k| k.flags & flag != 0);
+    for k in keys.iter_mut() {
+        match code {
+            kc::PERF_RT | kc::PERF_RT_CONTINUOUS => {
+                if enable {
+                    // Continuous RT needs Rapid Trigger.
+                    k.flags |= flag | RT;
+                } else {
+                    k.flags &= !flag;
+                    if flag == RT {
+                        k.flags &= !RT_CONTINUOUS;
+                    }
+                }
+            }
+            // ±0.1 mm (7 units) actuation; ±3 units Rapid Trigger sensitivity.
+            kc::PERF_ACTUATION_UP => k.actuation = k.actuation.saturating_sub(7),
+            kc::PERF_ACTUATION_DOWN => k.actuation = k.actuation.saturating_add(7),
+            kc::PERF_RT_FINER => {
+                k.rt_press = k.rt_press.saturating_sub(3);
+                k.rt_release = k.rt_release.saturating_sub(3);
+            }
+            _ => {
+                k.rt_press = k.rt_press.saturating_add(3);
+                k.rt_release = k.rt_release.saturating_add(3);
+            }
+        }
+        *k = k.sanitized();
+    }
+}
+
 /// Lighting key actions.
 #[cfg(not(feature = "scanner"))]
 fn rgb_action(code: u16, light: &mut light::LightState, lights: &mut leds::Leds) {
+    use keycodes as kc;
     let k = &mut light.key;
+    let side = &mut light.side;
+    let step = |v: u8, up: bool, n: u8| if up { v.saturating_add(n) } else { v.saturating_sub(n) };
     match code {
-        keycodes::RGB_BRIGHTER => lights.set_brightness(lights.brightness().saturating_add(32)),
-        keycodes::RGB_DIMMER => lights.set_brightness(lights.brightness().saturating_sub(32)),
-        keycodes::RGB_TOGGLE => lights.set_brightness(if lights.brightness() > 0 { 0 } else { 128 }),
-        keycodes::RGB_HUE_UP | keycodes::RGB_HUE_DOWN => {
-            k.hue = if code == keycodes::RGB_HUE_UP { k.hue.wrapping_add(16) } else { k.hue.wrapping_sub(16) };
+        kc::RGB_BRIGHTER => lights.set_brightness(lights.brightness().saturating_add(32)),
+        kc::RGB_DIMMER => lights.set_brightness(lights.brightness().saturating_sub(32)),
+        kc::RGB_TOGGLE => lights.set_brightness(if lights.brightness() > 0 { 0 } else { 128 }),
+        kc::RGB_HUE_UP | kc::RGB_HUE_DOWN => {
+            k.hue = if code == kc::RGB_HUE_UP { k.hue.wrapping_add(16) } else { k.hue.wrapping_sub(16) };
             k.sat = 255;
             k.dir &= !2; // no longer multicolour
         }
-        keycodes::RGB_NEXT_EFFECT => k.mode = light::next_key_mode(k.mode),
-        keycodes::RGB_NEXT_SIDE => light.side.mode = light::next_side_mode(light.side.mode),
-        keycodes::RGB_SPEED_UP => k.speed = k.speed.saturating_add(32),
-        keycodes::RGB_SPEED_DOWN => k.speed = k.speed.saturating_sub(32),
-        c if (keycodes::RGB_PRESET..keycodes::RGB_PRESET + 10).contains(&c) => {
+        kc::RGB_SAT_UP | kc::RGB_SAT_DOWN => k.sat = step(k.sat, code == kc::RGB_SAT_UP, 32),
+        kc::RGB_NEXT_EFFECT => k.mode = light::next_key_mode(k.mode),
+        kc::RGB_PREV_EFFECT => k.mode = light::prev_key_mode(k.mode),
+        kc::RGB_DIRECTION => k.dir ^= 1,
+        kc::RGB_MULTICOLOR => k.dir ^= 2,
+        kc::RGB_NEXT_SIDE => side.mode = light::next_side_mode(side.mode),
+        kc::RGB_PREV_SIDE => side.mode = light::prev_side_mode(side.mode),
+        kc::RGB_SPEED_UP => k.speed = k.speed.saturating_add(32),
+        kc::RGB_SPEED_DOWN => k.speed = k.speed.saturating_sub(32),
+        kc::RGB_SIDE_BRIGHTER | kc::RGB_SIDE_DIMMER => side.val = step(side.val, code == kc::RGB_SIDE_BRIGHTER, 32),
+        kc::RGB_SIDE_HUE_UP | kc::RGB_SIDE_HUE_DOWN => {
+            side.hue = if code == kc::RGB_SIDE_HUE_UP { side.hue.wrapping_add(16) } else { side.hue.wrapping_sub(16) };
+            side.sat = 255;
+            side.rainbow = false;
+        }
+        kc::RGB_SIDE_SPEED_UP | kc::RGB_SIDE_SPEED_DOWN => side.speed = step(side.speed, code == kc::RGB_SIDE_SPEED_UP, 32),
+        kc::RGB_SIDE_MULTICOLOR => side.rainbow = !side.rainbow,
+        c if (kc::RGB_KEY_EFFECT..kc::RGB_KEY_EFFECT + 0x20).contains(&c) => {
+            let m = (c - kc::RGB_KEY_EFFECT) as u8;
+            if light::KEY_MODES.contains(&m) {
+                k.mode = m;
+            }
+        }
+        c if (kc::RGB_SIDE_EFFECT..kc::RGB_SIDE_EFFECT + 0x20).contains(&c) => {
+            let m = (c - kc::RGB_SIDE_EFFECT) as u8;
+            if light::SIDE_MODES.contains(&m) {
+                side.mode = m;
+            }
+        }
+        c if (kc::RGB_PRESET..kc::RGB_PRESET + 10).contains(&c) => {
             // Solid colour on keys and side bars (preset 0 turns them off).
-            let (r, g, b) = leds::PRESETS[(c - keycodes::RGB_PRESET) as usize];
+            let (r, g, b) = leds::PRESETS[(c - kc::RGB_PRESET) as usize];
             let (h, s, v) = openrgb::rgb_to_hsv(r, g, b);
             *k = light::KeyLight { mode: light::KEY_STATIC, hue: h, sat: s, val: v.max(1), speed: k.speed, dir: k.dir & 1 };
-            light.side = light::SideLight { mode: if v == 0 { light::SIDE_OFF } else { light::SIDE_STATIC }, hue: h, sat: s, val: v.max(1), speed: light.side.speed, rainbow: false };
+            *side = light::SideLight { mode: if v == 0 { light::SIDE_OFF } else { light::SIDE_STATIC }, hue: h, sat: s, val: v.max(1), speed: side.speed, rainbow: false };
             if v == 0 {
                 k.val = 0;
             }

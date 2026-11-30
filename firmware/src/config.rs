@@ -1,5 +1,6 @@
 //! Persistent configuration: one 2 KB sector per mode M1–M3 (`0x0803_D800 + n * 0x800`) and a global
-//! sector (`0x0803_F800`) with per-key travel calibration and colour calibration.
+//! sector (`0x0803_F800`) with per-key travel calibration, colour calibration and gamepad settings.
+//! Macros have their own sectors (`macros.rs`).
 //! Each block is `MAGIC, VERSION, len, data, CRC32`; anything invalid falls back to defaults.
 
 use crate::keycodes as kc;
@@ -48,6 +49,8 @@ pub struct Config {
     pub light: LightState,
     pub brightness: u8,
     pub game_mode: bool,
+    /// Snap Tap pairs are applied (stored inverted next to game mode).
+    pub snap_tap: bool,
     pub name: [u8; NAME_LEN],
 }
 
@@ -57,6 +60,8 @@ pub struct Global {
     /// Calibrated travel per key (ADC counts); 0 = default.
     pub travel: [u16; N],
     pub color: ColorCal,
+    /// Gamepad settings (`gamepad::ENABLED`, …).
+    pub gamepad: u8,
 }
 
 /// Keymap + per-key settings + Snap Tap + lighting (keys 6, bars 5, brightness 1, custom 3·N) +
@@ -66,7 +71,9 @@ const MODE_LEN: usize = MODE_LEN_V1 + 1;
 const MODE_LEN_V1: usize = LAYERS * N * 2 + N * 4 + SOCD_PAIRS * 2 + 6 + 5 + 1 + N * 3 + 1 + NAME_LEN;
 // The whole block must fit in a 2 KB sector.
 const _: () = assert!(16 + MODE_LEN.div_ceil(4) * 4 <= 0x800);
-const GLOBAL_LEN: usize = 1 + N * 2 + 7;
+const GLOBAL_LEN: usize = GLOBAL_LEN_V2 + 1;
+/// Global block before the gamepad settings.
+const GLOBAL_LEN_V2: usize = 1 + N * 2 + 7;
 /// Global block before the side bars had their own gains.
 const GLOBAL_LEN_V1: usize = 1 + N * 2 + 4;
 
@@ -132,7 +139,7 @@ impl Config {
         let mut name = [0u8; NAME_LEN];
         let label = FACTORY_NAMES[index.min(MODES - 1)];
         name[..label.len()].copy_from_slice(label);
-        Self { keymap, keys, socd, light, brightness: 60, game_mode: gaming, name }
+        Self { keymap, keys, socd, light, brightness: 60, game_mode: gaming, snap_tap: true, name }
     }
 
     fn serialize(&self, b: &mut [u8]) {
@@ -153,7 +160,7 @@ impl Config {
         for c in &self.light.custom {
             w.bytes(c);
         }
-        w.bytes(&[self.game_mode as u8]);
+        w.bytes(&[self.game_mode as u8 | (!self.snap_tap as u8) << 1]);
         w.bytes(&self.name);
         w.bytes(&[self.light.side.val]);
     }
@@ -179,7 +186,9 @@ impl Config {
             *px = [r.u8(), r.u8(), r.u8()];
         }
         c.light = c.light.sanitized();
-        c.game_mode = r.u8() != 0;
+        let flags = r.u8();
+        c.game_mode = flags & 1 != 0;
+        c.snap_tap = flags & 2 == 0;
         for ch in c.name.iter_mut() {
             *ch = r.u8();
         }
@@ -208,10 +217,10 @@ impl Config {
 
 impl Global {
     pub fn load() -> Self {
-        let mut g = Self { active_mode: 0, travel: [0; N], color: ColorCal::DEFAULT };
+        let mut g = Self { active_mode: 0, travel: [0; N], color: ColorCal::DEFAULT, gamepad: crate::gamepad::DEFAULT_FLAGS };
         let mut buf = [0u8; GLOBAL_LEN];
         let len = read_block_upto(GLOBAL_SECTOR, MAGIC_GLOBAL, &mut buf);
-        if len == Some(GLOBAL_LEN) || len == Some(GLOBAL_LEN_V1) {
+        if matches!(len, Some(GLOBAL_LEN | GLOBAL_LEN_V2 | GLOBAL_LEN_V1)) {
             let mut r = Reader { b: &buf, o: 0 };
             g.active_mode = r.u8().min(MODES as u8 - 1);
             for t in g.travel.iter_mut() {
@@ -219,8 +228,11 @@ impl Global {
             }
             let gain = [r.u8(), r.u8(), r.u8()];
             let precise = r.u8() != 0;
-            let side_gain = if len == Some(GLOBAL_LEN) { [r.u8(), r.u8(), r.u8()] } else { ColorCal::DEFAULT.side_gain };
+            let side_gain = if len != Some(GLOBAL_LEN_V1) { [r.u8(), r.u8(), r.u8()] } else { ColorCal::DEFAULT.side_gain };
             g.color = ColorCal { gain, side_gain, precise };
+            if len == Some(GLOBAL_LEN) {
+                g.gamepad = r.u8();
+            }
         }
         g
     }
@@ -235,6 +247,7 @@ impl Global {
         let c = &self.color;
         w.bytes(&[c.gain[0], c.gain[1], c.gain[2], c.precise as u8]);
         w.bytes(&c.side_gain);
+        w.bytes(&[self.gamepad]);
         write_block(GLOBAL_SECTOR, MAGIC_GLOBAL, &buf);
     }
 }

@@ -1,13 +1,14 @@
-//! Configuration protocol v2 (commands 0x40..0x55 on interface 1, 64-byte reports).
+//! Configuration protocol v3 (commands 0x40..0x5B on interface 1, 64-byte reports).
 //! See docs/CONFIG_PROTOCOL.md. Every response starts with the command byte.
 
 use crate::config::{Config, LAYERS, MODES, NAME_LEN, SOCD_PAIRS};
 use crate::keyboard::Keyboard;
+use crate::macros::{self, Staging, MACROS, MAX_STEPS};
 use crate::leds::{ColorCal, NUM_LEDS};
 use crate::light::{KeyLight, LightState, SideLight};
 use crate::matrix::{KeySettings, Matrix, N};
 
-pub const PROTOCOL_VERSION: u8 = 2;
+pub const PROTOCOL_VERSION: u8 = 3;
 
 pub const GET_INFO: u8 = 0x40;
 pub const GET_KEYMAP: u8 = 0x41;
@@ -43,6 +44,24 @@ pub const DIAG: u8 = 0x54;
 /// last LED frame (used for the live preview).
 pub const LED_FRAME: u8 = 0x55;
 const MAX_LED_FRAME: usize = 20; // 4 + 20 * 3 = 64
+/// `[cmd, 0 read | 1 stage, slot, (stage: steps, repeat, delay u16, name 12)]`
+/// → `[cmd, slot, valid, steps, repeat, delay u16, name 12]`: macro header (read from flash).
+pub const MACRO_HEADER: u8 = 0x56;
+/// `[cmd, 0 read | 1 stage, slot, start, count ≤ 14, (stage: step u32 × count)]`
+/// → `[cmd, slot, start, count, step u32 × count]`.
+pub const MACRO_STEPS: u8 = 0x57;
+/// `[cmd, slot, 1 write the staged macro | 2 erase]` → `[cmd, OK/ERR]`.
+pub const MACRO_COMMIT: u8 = 0x58;
+/// `[cmd, 0 status | 1 start | 2 stop | 3 read, start]`
+/// → `[cmd, recording, total, start, count ≤ 14, step u32 × count]`.
+pub const MACRO_RECORD: u8 = 0x59;
+/// `[cmd, 0 read | 1 write | 2 restart, flags]` → `[cmd, flags, on, usb layout]`.
+pub const GAMEPAD: u8 = 0x5A;
+/// `[cmd, slot | 0xFF stop]` → `[cmd, OK/ERR]`: plays a macro (to try it).
+pub const MACRO_PLAY: u8 = 0x5B;
+const MAX_MACRO_STEPS: usize = 14; // 5 + 14 * 4 = 61
+/// GET_INFO status flags.
+pub const STATUS_SAFE_MODE: u8 = 1 << 0;
 
 /// Per-second counters of the main loop.
 #[derive(Clone, Copy, Default)]
@@ -78,12 +97,34 @@ pub enum After {
     Mute(bool),
     /// New colour calibration: applied live, saved with the global sector.
     ColorCal(ColorCal),
+    /// Write (or erase) macro `slot` from the staging buffer.
+    MacroCommit { slot: u8, erase: bool },
+    /// Start / stop recording a macro.
+    Record(bool),
+    MacroPlay(Option<u8>),
+    /// New gamepad settings: applied, saved; USB changes need a restart.
+    Gamepad(u8),
+    Restart,
+}
+
+/// Live state reported by GET_INFO and GET_LAYER_STATE.
+#[derive(Clone, Copy, Default)]
+pub struct Status {
+    pub safe_mode: bool,
+    /// Bumped when a setting changes from the keyboard itself (so the host re-reads).
+    pub config_rev: u8,
+    pub gamepad_flags: u8,
+    pub gamepad_on: bool,
+    pub usb_layout: u8,
+    pub playing: Option<u8>,
 }
 
 pub struct Ctx<'a> {
     pub cfg: &'a mut Config,
     pub matrix: &'a mut Matrix,
     pub kbd: &'a Keyboard,
+    pub staging: &'a mut Staging,
+    pub status: Status,
     pub mode: u8,
     pub switch_position: u8,
     pub brightness: u8,
@@ -94,7 +135,13 @@ pub struct Ctx<'a> {
 }
 
 pub fn is_config_cmd(cmd: u8) -> bool {
-    (0x40..=0x55).contains(&cmd)
+    (0x40..=0x5B).contains(&cmd)
+}
+
+fn put_steps(out: &mut [u8], at: usize, steps: impl Iterator<Item = u32>) {
+    for (k, s) in steps.enumerate() {
+        out[at + 4 * k..at + 4 * k + 4].copy_from_slice(&s.to_le_bytes());
+    }
 }
 
 fn ver(s: &str) -> u8 {
@@ -118,6 +165,10 @@ pub fn handle(req: &[u8], c: Ctx) -> ([u8; 64], After) {
             out[7] = NUM_LEDS as u8;
             out[8] = MODES as u8;
             out[9] = SOCD_PAIRS as u8;
+            out[10] = if c.status.safe_mode { STATUS_SAFE_MODE } else { 0 };
+            out[11] = MACROS as u8;
+            out[12] = MAX_STEPS as u8;
+            out[13] = c.status.usb_layout;
         }
         GET_KEYMAP => {
             let (layer, start) = (arg(1) as usize, arg(2) as usize);
@@ -219,7 +270,7 @@ pub fn handle(req: &[u8], c: Ctx) -> ([u8; 64], After) {
         }
         GET_MODE => {
             out[1] = c.mode;
-            out[2] = c.cfg.game_mode as u8;
+            out[2] = c.cfg.game_mode as u8 | (!c.cfg.snap_tap as u8) << 1;
             out[3] = c.brightness;
             out[4..4 + NAME_LEN].copy_from_slice(&c.cfg.name);
         }
@@ -233,8 +284,9 @@ pub fn handle(req: &[u8], c: Ctx) -> ([u8; 64], After) {
             }
         }
         SET_OPTIONS => {
-            // [cmd, game mode, brightness, name (12 bytes)]
-            c.cfg.game_mode = arg(1) != 0;
+            // [cmd, flags (bit 0 game mode, bit 1 Snap Tap off), brightness, name (12 bytes)]
+            c.cfg.game_mode = arg(1) & 1 != 0;
+            c.cfg.snap_tap = arg(1) & 2 == 0;
             if req.len() >= 3 + NAME_LEN && req[3] != 0 {
                 c.cfg.name.copy_from_slice(&req[3..3 + NAME_LEN]);
             }
@@ -257,6 +309,108 @@ pub fn handle(req: &[u8], c: Ctx) -> ([u8; 64], After) {
             out[2] = c.kbd.layer_mask();
             out[3] = c.switch_position;
             out[4] = c.mode;
+            out[5] = c.status.config_rev;
+            out[6] = c.status.gamepad_on as u8 | (c.status.playing.is_some() as u8) << 1 | (c.kbd.rec.active as u8) << 2;
+            out[7] = c.status.playing.unwrap_or(0xFF);
+        }
+        MACRO_HEADER => {
+            let slot = arg(2) as usize;
+            if slot >= MACROS {
+                out[1] = ERR;
+            } else {
+                if arg(1) == 1 {
+                    let h = &mut c.staging.header;
+                    h.steps = arg(3).min(MAX_STEPS as u8);
+                    h.repeat = arg(4).min(macros::REPEAT_TOGGLE);
+                    h.fixed_delay = u16::from_le_bytes([arg(5), arg(6)]);
+                    for (k, ch) in h.name.iter_mut().enumerate() {
+                        *ch = arg(7 + k);
+                    }
+                }
+                let h = if arg(1) == 1 { Some(c.staging.header) } else { macros::header(slot) };
+                out[1] = slot as u8;
+                if let Some(h) = h {
+                    out[2] = 1;
+                    out[3] = h.steps;
+                    out[4] = h.repeat;
+                    out[5..7].copy_from_slice(&h.fixed_delay.to_le_bytes());
+                    out[7..7 + macros::NAME_LEN].copy_from_slice(&h.name);
+                }
+            }
+        }
+        MACRO_STEPS => {
+            let (slot, start) = (arg(2) as usize, arg(3) as usize);
+            let count = (arg(4) as usize).min(MAX_MACRO_STEPS).min(MAX_STEPS.saturating_sub(start));
+            if slot >= MACROS || start >= MAX_STEPS {
+                out[1] = ERR;
+            } else {
+                if arg(1) == 1 {
+                    for k in 0..count {
+                        let o = 5 + 4 * k;
+                        c.staging.steps[start + k] = u32::from_le_bytes([arg(o), arg(o + 1), arg(o + 2), arg(o + 3)]);
+                    }
+                }
+                out[1] = slot as u8;
+                out[2] = start as u8;
+                out[3] = count as u8;
+                if arg(1) == 1 {
+                    put_steps(&mut out, 4, c.staging.steps[start..start + count].iter().copied());
+                } else {
+                    put_steps(&mut out, 4, (start..start + count).map(|i| macros::step_at(slot, i)));
+                }
+            }
+        }
+        MACRO_COMMIT => {
+            let slot = arg(1);
+            if (slot as usize) < MACROS && (arg(2) == 1 || arg(2) == 2) {
+                out[1] = OK;
+                after = After::MacroCommit { slot, erase: arg(2) == 2 };
+            } else {
+                out[1] = ERR;
+            }
+        }
+        MACRO_RECORD => {
+            let rec = &c.kbd.rec;
+            match arg(1) {
+                1 => after = After::Record(true),
+                2 => after = After::Record(false),
+                _ => {}
+            }
+            let start = (arg(2) as usize).min(rec.count);
+            let count = (rec.count - start).min(MAX_MACRO_STEPS);
+            out[1] = (rec.active || arg(1) == 1) as u8;
+            out[2] = if arg(1) == 1 { 0 } else { rec.count as u8 };
+            out[3] = start as u8;
+            if arg(1) == 3 {
+                out[4] = count as u8;
+                put_steps(&mut out, 5, rec.steps[start..start + count].iter().copied());
+            }
+        }
+        GAMEPAD => {
+            let mut flags = c.status.gamepad_flags;
+            match arg(1) {
+                1 => {
+                    flags = arg(2) & 0x0F;
+                    after = After::Gamepad(flags);
+                }
+                2 => after = After::Restart,
+                _ => {}
+            }
+            out[1] = flags;
+            out[2] = c.status.gamepad_on as u8;
+            out[3] = c.status.usb_layout;
+        }
+        MACRO_PLAY => {
+            let slot = arg(1);
+            if slot == 0xFF {
+                out[1] = OK;
+                after = After::MacroPlay(None);
+            } else if (slot as usize) < MACROS {
+                out[1] = OK;
+                after = After::MacroPlay(Some(slot));
+            } else {
+                out[1] = ERR;
+            }
         }
         LIGHTING => {
             if arg(1) == 1 {

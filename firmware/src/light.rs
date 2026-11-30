@@ -128,3 +128,13 @@ pub fn next_side_mode(mode: u8) -> u8 {
     let i = SIDE_MODES.iter().position(|&m| m == mode).map_or(0, |i| i + 1);
     SIDE_MODES[i % SIDE_MODES.len()]
 }
+
+pub fn prev_key_mode(mode: u8) -> u8 {
+    let i = KEY_CYCLE.iter().position(|&m| m == mode).unwrap_or(0);
+    KEY_CYCLE[(i + KEY_CYCLE.len() - 1) % KEY_CYCLE.len()]
+}
+
+pub fn prev_side_mode(mode: u8) -> u8 {
+    let i = SIDE_MODES.iter().position(|&m| m == mode).unwrap_or(0);
+    SIDE_MODES[(i + SIDE_MODES.len() - 1) % SIDE_MODES.len()]
+}

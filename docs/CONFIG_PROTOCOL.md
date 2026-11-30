@@ -1,4 +1,4 @@
-# Configuration protocol (v2)
+# Configuration protocol (v3)
 
 64-byte reports, no report ID, on firmware interface 1 ([USB](TECHNICAL.md#usb)). The first byte
 selects the protocol:
@@ -6,7 +6,7 @@ selects the protocol:
 | First byte | Protocol |
 |---|---|
 | `0x01`–`0x09` | QMK OpenRGB rev. D ([OpenRGB](#openrgb)) |
-| `0x40`–`0x55` | Configuration (below) |
+| `0x40`–`0x5B` | Configuration (below) |
 | `55 06 00 02 01 00 00 00 01` | Enter the bootloader ([BOOTLOADER.md](BOOTLOADER.md#entering-it)) |
 
 Each response echoes the command in byte 0. 16-bit values are little-endian. `OK = 0`, `ERR = 1`;
@@ -17,15 +17,16 @@ unknown commands reply `[cmd, ERR]`. Code: `firmware/src/confproto.rs`, `package
 - 3 modes, one per switch position: M1 left (index 0), M2 centre (1), M3 right (2), all held in RAM.
   Factory: M1 Gaming, M2 Windows, M3 Mac.
 - `SET_MODE` or a mode key overrides the switch until it moves.
-- Each mode: 8 layers (0 base, 1 Fn), key settings, 8 Snap Tap pairs, lighting, game mode, 12-byte
-  name.
+- Each mode: 8 layers (0 base, 1 Fn), key settings, 8 Snap Tap pairs and whether they apply,
+  lighting, game mode, 12-byte name.
+- Macros and gamepad settings are shared by all modes.
 - Commands act on the active mode. Changes stay in RAM until `SAVE`.
 
 ## Commands
 
 | Cmd | Name | Request | Response |
 |---|---|---|---|
-| `0x40` | GET_INFO | — | `[40, proto=2, fw_major, fw_minor, fw_patch, keys=84, layers=8, leds=96, modes=3, snap_tap_pairs=8]` |
+| `0x40` | GET_INFO | — | `[40, proto=3, fw_major, fw_minor, fw_patch, keys=84, layers=8, leds=96, modes=3, snap_tap_pairs=8, status, macros=32, macro_steps=120, usb_layout]` |
 | `0x41` | GET_KEYMAP | `[41, layer, start, count≤29]` | `[41, layer, start, count, code u16 × count]` or `[41, ERR]` |
 | `0x42` | SET_KEYMAP | `[42, layer, start, count≤29, code u16 × count]` | `[42, OK/ERR]` |
 | `0x43` | GET_PRESSED | — | `[43, 11-byte bitmap]`, bit `i` = key `i` |
@@ -36,19 +37,35 @@ unknown commands reply `[cmd, ERR]`. Code: `firmware/src/confproto.rs`, `package
 | `0x48` | RESET_DEFAULTS | — | `[48, OK]`. Active mode to factory, saved. |
 | `0x49` | GET_SOCD | — | `[49, n, (a, b) × n]`, `FF FF` = empty |
 | `0x4A` | SET_SOCD | `[4A, n, (a, b) × n]` | `[4A, OK]`. Invalid pairs (out of range, `a == b`) become empty. |
-| `0x4B` | GET_MODE | — | `[4B, mode, game_mode, brightness, name(12)]` |
+| `0x4B` | GET_MODE | — | `[4B, mode, flags, brightness, name(12)]` |
 | `0x4C` | SET_MODE | `[4C, mode]` | `[4C, OK/ERR]` |
-| `0x4D` | SET_OPTIONS | `[4D, game_mode, brightness, name(12)?]` | `[4D, OK]`. Name kept if missing or starting with 0. |
+| `0x4D` | SET_OPTIONS | `[4D, flags, brightness, name(12)?]` | `[4D, OK]`. Name kept if missing or starting with 0. |
 | `0x4E` | CALIBRATION | `[4E, action]`: 0 status, 1 start, 2 finish + save, 3 factory | `[4E, calibrating, 11-byte bitmap of measured keys]` |
-| `0x4F` | GET_LAYER_STATE | — | `[4F, base_layer, active_layers_bitmap, switch_position, mode]` |
+| `0x4F` | GET_LAYER_STATE | — | `[4F, base_layer, active_layers_bitmap, switch_position, mode, config_rev, live_flags, playing_macro]` |
 | `0x50` | SET_HID_MUTE | `[50, on]` | `[50, OK]` ([mute](#mute)) |
 | `0x51` | COLOR_CAL | `[51, op, r, g, b, precise, side_r, side_g, side_b]` | `[51, r, g, b, precise, side_r, side_g, side_b]` ([below](#colour-calibration)) |
 | `0x52` | LIGHTING | `[52, 0]` read, `[52, 1, fields]` set | `[52, fields]` ([below](#lighting)) |
 | `0x53` | CUSTOM_COLORS | `[53, op, start, count≤19, (r, g, b) × count]` | `[53, start, count, (r, g, b) × count]` |
 | `0x54` | DIAG | — | [Diagnostics](#diagnostics) |
 | `0x55` | LED_FRAME | `[55, start, count≤20]` | `[55, start, count, frame, (r, g, b) × count]` |
+| `0x56` | MACRO_HEADER | `[56, op, slot, (set: steps, repeat, delay u16, name(12))]` | `[56, slot, valid, steps, repeat, delay u16, name(12)]` ([macros](#macros)) |
+| `0x57` | MACRO_STEPS | `[57, op, slot, start, count≤14, (set: step u32 × count)]` | `[57, slot, start, count, step u32 × count]` |
+| `0x58` | MACRO_COMMIT | `[58, slot, 1 write / 2 erase]` | `[58, OK/ERR]` |
+| `0x59` | MACRO_RECORD | `[59, 0 status / 1 start / 2 stop / 3 read, start]` | `[59, recording, total, start, count≤14, step u32 × count]` |
+| `0x5A` | GAMEPAD | `[5A, 0 read / 1 write / 2 restart, flags]` | `[5A, flags, on, usb_layout]` ([gamepad](#gamepad)) |
+| `0x5B` | MACRO_PLAY | `[5B, slot / FF stop]` | `[5B, OK/ERR]` |
 
 `op`: 0 read, 1 set.
+
+### Status and flags
+
+| Field | Bits |
+|---|---|
+| GET_INFO `status` | 0: safe mode ([TECHNICAL.md](TECHNICAL.md#safe-mode)). |
+| GET_INFO `usb_layout` | Gamepad interface present since boot: 0 none, 1 HID, 2 XInput. |
+| GET_MODE / SET_OPTIONS `flags` | 0: game mode. 1: Snap Tap off (pairs kept but not applied). |
+| GET_LAYER_STATE `config_rev` | Increments when a key changes a setting (lighting, performance, game mode…), so the configurator re-reads the mode. |
+| GET_LAYER_STATE `live_flags` | 0: gamepad on. 1: a macro is playing (`playing_macro`, else `FF`). 2: recording a macro. |
 
 ### Key settings
 
@@ -88,6 +105,40 @@ Effects: [LIGHTING.md](LIGHTING.md). Global brightness is set with `SET_OPTIONS`
 
 On set, side gains all 0 means "keep current". Changes apply at once and persist on `SAVE`.
 
+### Macros
+
+32 slots shared by all modes, up to 120 steps each. A step is a u32: `kind << 24 | arg`.
+
+| Kind | Step | `arg` |
+|---|---|---|
+| 1 | Key down | Keycode: HID key, media key or mouse button (`0x2700`–`0x2704`). |
+| 2 | Key up | Keycode. |
+| 3 | Tap (down, then up) | Keycode. |
+| 4 | Wait | Milliseconds. |
+
+`repeat`: 0 once, 1 while the key is held, 2 until pressed again. `delay` (ms): when non-zero, recorded
+waits are ignored and this delay follows every key step. A macro changes one key per report.
+
+Writing: stage the header (`MACRO_HEADER` op 1) and the steps (`MACRO_STEPS` op 1), then
+`MACRO_COMMIT`, which rewrites the slot's flash sector (a few tens of ms). Reading (op 0) returns
+what is stored; `valid = 0` is an empty slot.
+
+Recording: `MACRO_RECORD` start makes the keyboard store every key press and release (HID, media,
+mouse buttons) with the waits between them, until stop or 120 steps. The configurator mutes the
+keyboard meanwhile.
+
+### Gamepad
+
+`flags`: bit 0 enabled, 1 XInput (else HID gamepad), 2 keyboard keys along with the gamepad, 3 keys
+bound to the gamepad send only gamepad input (else also the key on the layers below).
+
+Writing applies bits 2–3 at once and saves. Bits 0–1 decide the USB interfaces, read at boot: if
+`usb_layout` no longer matches, send op 2 to restart the keyboard. The keyboard can switch the
+gamepad on and off (`on`) with keycode `0x2620`; when off, gamepad keys do nothing.
+
+Sticks and triggers follow the analog depth of their keys (dead zone 4 %, full scale at 80 % of
+travel); buttons follow each key's actuation.
+
 ### Mute
 
 While on, the keyboard sends empty key reports and ignores key actions (lighting, mode, game mode)
@@ -120,11 +171,23 @@ for its live preview. LED order: [LIGHTING.md](LIGHTING.md#leds).
 | `0x2010 + n` | `TG(n)`: toggle layer |
 | `0x2020 + n` | `TO(n)`: only layer `n` plus base |
 | `0x2030 + n` | `DF(n)`: set base layer |
-| `0x2100`–`0x2109` | Lighting: toggle, brightness +/−, hue +/−, next effect, speed +/−, colour mode, next side effect |
+| `0x2100`–`0x210E` | Lighting: toggle, brightness +/−, hue +/−, next effect, speed +/−, colour mode, next side effect, saturation +/−, previous effect, direction, multicolour |
 | `0x2110 + n` | Preset colour `n` (0 off, 1–9) |
+| `0x2120 + n` | Key effect `n` (0–22, [LIGHTING.md](LIGHTING.md)) |
+| `0x2140 + n` | Side bar effect `n` (0–4) |
+| `0x2160`–`0x2167` | Side bars: brightness +/−, hue +/−, speed +/−, multicolour, previous effect |
 | `0x2200` | Enter the bootloader |
-| `0x2300 + n` | Mode M(n+1) until the switch moves |
+| `0x2300 + n` | Mode M(n+1) until the switch moves; `0x2303` next mode |
 | `0x2400` | Toggle game mode |
+| `0x2401` | Toggle Snap Tap |
+| `0x2500`–`0x2505` | All keys: Rapid Trigger, continuous RT, actuation −/+ 0.1 mm, RT sensitivity finer/coarser |
+| `0x2600 + n` | Gamepad button `n` (XInput order: D-pad ↑↓←→, Start, Back, LS, RS, LB, RB, Guide, —, A, B, X, Y) |
+| `0x2610`–`0x2619` | Left stick ←→↑↓, right stick ←→↑↓, LT, RT |
+| `0x2620` | Gamepad on / off |
+| `0x2700`–`0x2704` | Mouse buttons 1–5 (left, right, middle, back, forward) |
+| `0x2710`–`0x2717` | Mouse move ↑↓←→, wheel ↑↓←→ (speed follows key depth and ramps up) |
+| `0x2718`, `0x2719` | Mouse slow, fast (while held) |
+| `0x2800 + n` | Macro `n` (0–31) |
 | `0x3000 + (n << 8) + k` | `LT(n, k)`: tap (< 200 ms, no other key) = HID `k`, hold = layer `n` |
 
 ## OpenRGB

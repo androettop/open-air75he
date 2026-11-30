@@ -25,8 +25,9 @@ it. Hardware facts were found by trial and error and with an SWD debug probe.
 | `0x08005000` | up to `0x08020000` | Application. |
 | `0x08020000` | 8 B | Identity block ([BOOTLOADER.md](BOOTLOADER.md#identity-block)). |
 | `0x08020800` | 2 KB | Bootloader flag sector ([BOOTLOADER.md](BOOTLOADER.md#flag-sector)). |
+| `0x08039800` | 8 × 2 KB | Macros: 32 slots of 512 B ([CONFIG_PROTOCOL.md](CONFIG_PROTOCOL.md#macros)). |
 | `0x0803D800 + n·0x800` | 3 × 2 KB | Mode M(n+1): keymap, key settings, Snap Tap, lighting, game mode, name. |
-| `0x0803F800` | 2 KB | Global: per-key calibrated travel, colour calibration. |
+| `0x0803F800` | 2 KB | Global: per-key calibrated travel, colour calibration, gamepad settings. |
 | `0x20000000` | 32 KB | RAM used. |
 
 Each stored block has a magic, version, length and CRC32. A bad block loads factory defaults.
@@ -45,6 +46,18 @@ Firmware interfaces:
 | 0 | Keyboard, N-key rollover (modifier byte + bitmap of usages 0x00–0x7F). |
 | 1 | Vendor, usage page `0xFF60` / usage `0x61`, 64 B reports: configuration, OpenRGB and the bootloader request ([CONFIG_PROTOCOL.md](CONFIG_PROTOCOL.md)). |
 | 2 | Media keys. |
+| 3 | Mouse (mouse keys and macros): 5 buttons, X/Y, wheel, horizontal wheel. |
+| 4 | Gamepad, only while enabled: a HID gamepad, or XInput (vendor class `FF/5D/01` with a Microsoft OS 1.0 compatible ID `XUSB10`, so Windows loads its Xbox 360 controller driver). |
+
+The device release (`bcdDevice`) is `0x0003` plus `0x0100` × the gamepad layout (0 none, 1 HID,
+2 XInput): Windows caches descriptors per release, so each interface set gets its own. Changing the
+gamepad layout restarts the keyboard.
+
+### Safe mode
+
+Holding **Esc** while the keyboard powers up starts it in safe mode: no gamepad interface, whatever
+the settings, and (once they exist) no routines. `GET_INFO` reports it and the configurator shows a
+notice. Unplug and plug it back without Esc to leave it.
 
 ## Repository layout
 

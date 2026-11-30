@@ -2,9 +2,13 @@
 //! (`TRNS` falls through) and keeps that code until released. `LT(n, k)` taps `k` if released
 //! within `TAP_MS` with no other key pressed meanwhile. Snap Tap: of a held pair, only the last
 //! pressed key is reported.
+//!
+//! Gamepad keys do nothing here (see `gamepad.rs`) unless the gamepad is on and not exclusive:
+//! then the key also sends whatever it has on the layers below.
 
 use crate::config::{Config, LAYERS};
 use crate::keycodes::{self as kc, Kind};
+use crate::macros::Recorder;
 use crate::matrix::{Matrix, N};
 
 const TAP_MS: u32 = 200;
@@ -28,6 +32,19 @@ pub struct Keyboard {
     held: [u8; LAYERS],
     /// HID key to send as a tap (pressed in one report, released in the next).
     tap: Option<u8>,
+    /// Held mouse keys.
+    mouse_held: u8,
+    /// Records presses for a new macro.
+    pub rec: Recorder,
+}
+
+/// Gamepad settings that change how keys resolve.
+#[derive(Clone, Copy, Default)]
+pub struct GamepadKeys {
+    /// The gamepad is enabled and on.
+    pub on: bool,
+    /// Bound keys send only gamepad input.
+    pub exclusive: bool,
 }
 
 /// What happened in one update.
@@ -35,12 +52,15 @@ pub struct Keyboard {
 pub struct Events {
     /// The keyboard or consumer report changed.
     pub report_changed: bool,
-    /// Lighting actions pressed in this update (0x21xx codes), up to 4.
-    pub rgb: [u16; 4],
-    pub rgb_count: usize,
+    /// Mouse keys changed.
+    pub mouse_changed: bool,
+    /// Lighting and settings keys pressed in this update (`Kind::Rgb`, `Kind::Action`), up to 4.
+    pub actions: [u16; 4],
+    pub action_count: usize,
     pub bootloader: bool,
     pub mode: Option<u8>,
-    pub toggle_game_mode: bool,
+    pub macro_press: Option<u8>,
+    pub macro_release: Option<u8>,
 }
 
 impl Keyboard {
@@ -55,6 +75,8 @@ impl Keyboard {
             toggled: 0,
             held: [0; LAYERS],
             tap: None,
+            mouse_held: 0,
+            rec: Recorder::new(),
         }
     }
 
@@ -75,20 +97,46 @@ impl Keyboard {
         self.toggled = 0;
         self.held = [0; LAYERS];
         self.active = [kc::NO; N];
+        self.mouse_held = 0;
     }
 
-    fn resolve(&self, i: usize, cfg: &Config) -> u16 {
+    /// Keycode of key `i` on the active layers (highest first, `TRNS` falls through).
+    pub fn resolve(&self, i: usize, cfg: &Config) -> u16 {
+        self.resolve_where(i, cfg, |c| c != kc::TRNS)
+    }
+
+    fn resolve_where(&self, i: usize, cfg: &Config, take: impl Fn(u16) -> bool) -> u16 {
         let mask = self.layer_mask();
         for layer in (0..LAYERS).rev() {
             if mask & (1 << layer) == 0 {
                 continue;
             }
             let code = cfg.keymap[layer][i];
-            if code != kc::TRNS {
+            if take(code) {
                 return code;
             }
         }
         kc::NO
+    }
+
+    pub fn has_mouse_keys(&self) -> bool {
+        self.mouse_held > 0
+    }
+
+    /// Active mouse keys: (key index, mouse input).
+    pub fn mouse_keys(&self) -> impl Iterator<Item = (usize, u8)> + '_ {
+        let any = self.mouse_held > 0;
+        self.active.iter().enumerate().filter(move |_| any).filter_map(|(i, &code)| match kc::classify(code) {
+            Kind::Mouse(n) => Some((i, n)),
+            _ => None,
+        })
+    }
+
+    fn push_action(ev: &mut Events, code: u16) {
+        if ev.action_count < ev.actions.len() {
+            ev.actions[ev.action_count] = code;
+            ev.action_count += 1;
+        }
     }
 
     fn hold(&mut self, layer: u8, on: bool) {
@@ -96,13 +144,20 @@ impl Keyboard {
         self.held[l] = if on { self.held[l].saturating_add(1) } else { self.held[l].saturating_sub(1) };
     }
 
-    pub fn update(&mut self, m: &Matrix, cfg: &Config, ms: u32) -> Events {
+    pub fn update(&mut self, m: &Matrix, cfg: &Config, gp: GamepadKeys, ms: u32) -> Events {
         let mut ev = Events::default();
         for i in 0..N {
             let pressed = m.is_pressed(i);
             let was = self.active[i] != kc::NO;
             if pressed && !was {
-                let code = self.resolve(i, cfg);
+                let mut code = self.resolve(i, cfg);
+                if gp.on && !gp.exclusive && matches!(kc::classify(code), Kind::Gamepad(_)) {
+                    // Also type what the key has below its gamepad binding.
+                    let below = self.resolve_where(i, cfg, |c| c != kc::TRNS && !matches!(kc::classify(c), Kind::Gamepad(_)));
+                    if below != kc::NO {
+                        code = below;
+                    }
+                }
                 if code == kc::NO {
                     continue;
                 }
@@ -122,16 +177,20 @@ impl Keyboard {
                     Kind::Toggle(l) => self.toggled ^= 1 << l,
                     Kind::To(l) => self.toggled = 1 << l,
                     Kind::Default(l) => self.default_layer = l.min(LAYERS as u8 - 1),
-                    Kind::Rgb(c) => {
-                        if ev.rgb_count < ev.rgb.len() {
-                            ev.rgb[ev.rgb_count] = c;
-                            ev.rgb_count += 1;
-                        }
-                    }
+                    Kind::Rgb(c) | Kind::Action(c) => Self::push_action(&mut ev, c),
                     Kind::Bootloader => ev.bootloader = true,
                     Kind::Mode(p) => ev.mode = Some(p),
-                    Kind::GameMode => ev.toggle_game_mode = true,
-                    _ => ev.report_changed = true,
+                    Kind::Macro(n) => ev.macro_press = Some(n),
+                    Kind::Gamepad(_) | Kind::None | Kind::Transparent => {}
+                    Kind::Mouse(_) => {
+                        self.mouse_held = self.mouse_held.saturating_add(1);
+                        ev.mouse_changed = true;
+                        self.rec.key(code, true, ms);
+                    }
+                    Kind::Hid(_) | Kind::Consumer(_) => {
+                        ev.report_changed = true;
+                        self.rec.key(code, true, ms);
+                    }
                 }
             } else if !pressed && was {
                 let code = self.active[i];
@@ -142,8 +201,17 @@ impl Keyboard {
                         self.hold(l, false);
                         if !self.interrupted[i] && ms.wrapping_sub(self.pressed_at[i]) < TAP_MS {
                             self.tap = Some(k);
+                            self.rec.key(k as u16, true, ms);
+                            self.rec.key(k as u16, false, ms);
                         }
                     }
+                    Kind::Macro(n) => ev.macro_release = Some(n),
+                    Kind::Mouse(_) => {
+                        self.mouse_held = self.mouse_held.saturating_sub(1);
+                        ev.mouse_changed = true;
+                        self.rec.key(code, false, ms);
+                    }
+                    Kind::Hid(_) | Kind::Consumer(_) => self.rec.key(code, false, ms),
                     _ => {}
                 }
                 ev.report_changed = true;
@@ -159,7 +227,7 @@ impl Keyboard {
 
     /// Snap Tap: key `i` is masked if its partner is held and was pressed later.
     fn masked(&self, i: usize, cfg: &Config) -> bool {
-        cfg.socd.iter().any(|&(a, b)| {
+        cfg.snap_tap && cfg.socd.iter().any(|&(a, b)| {
             let (a, b) = (a as usize, b as usize);
             let other = if a == i {
                 b
@@ -172,15 +240,20 @@ impl Keyboard {
         })
     }
 
-    /// N-key rollover report: modifier byte + one bit per usage 0x00..0x7F.
-    pub fn keyboard_report(&self, cfg: &Config) -> [u8; NKRO_LEN] {
+    /// N-key rollover report: modifier byte + one bit per usage 0x00..0x7F. `extra` = keys held
+    /// by a macro.
+    pub fn keyboard_report(&self, cfg: &Config, extra: &[u16]) -> [u8; NKRO_LEN] {
         let mut rep = [0u8; NKRO_LEN];
-        let tap = self.tap.map(|t| (usize::MAX, kc::NO, t));
+        let tap = self.tap.map(|t| (usize::MAX, t));
         let held = self.active.iter().enumerate().filter_map(|(i, &code)| match kc::classify(code) {
-            Kind::Hid(h) => Some((i, code, h)),
+            Kind::Hid(h) => Some((i, h)),
             _ => None,
         });
-        for (i, _code, h) in held.chain(tap) {
+        let macro_keys = extra.iter().filter_map(|&code| match kc::classify(code) {
+            Kind::Hid(h) => Some((usize::MAX, h)),
+            _ => None,
+        });
+        for (i, h) in held.chain(tap).chain(macro_keys) {
             if i != usize::MAX && self.masked(i, cfg) {
                 continue;
             }
@@ -197,9 +270,9 @@ impl Keyboard {
         rep
     }
 
-    /// Consumer usage of the first held media key (0 = none).
-    pub fn consumer_usage(&self) -> u16 {
-        for &code in &self.active {
+    /// Consumer usage of the first held media key (0 = none); `extra` = keys held by a macro.
+    pub fn consumer_usage(&self, extra: &[u16]) -> u16 {
+        for &code in self.active.iter().chain(extra) {
             if let Kind::Consumer(u) = kc::classify(code) {
                 return u;
             }
