@@ -485,7 +485,7 @@ export const ja: Messages = {
     list: 'マクロ',
     new: '新規',
     unnamed: 'マクロ {{n}}',
-    emptySlot: '空',
+    newItem: '新しいマクロ',
     keyEmpty: 'マクロ {{n}}（空）',
     keyName: 'マクロ {{n}}：{{name}}',
     name: '名前',
@@ -555,7 +555,7 @@ export const ja: Messages = {
     list: 'ルーチン',
     new: '新規',
     empty: '空のルーチン',
-    emptySlot: '空',
+    newItem: '新しいルーチン',
     unnamed: 'ルーチン {{n}}',
     templates: 'テンプレート',
     template: {

@@ -16,7 +16,7 @@ export interface RoutineListProps {
   onNew: () => void
 }
 
-/** The 8 routine slots: name, on/off and whether each is running. */
+/** Stored routines (name, on/off, running), plus the selected slot while it is still a new one. */
 export function RoutineList({ slot, summaries, running, onSelect, onToggle, onNew }: RoutineListProps) {
   const { t } = useTranslation()
   const free = summaries.some((s) => s === null)
@@ -31,7 +31,7 @@ export function RoutineList({ slot, summaries, running, onSelect, onToggle, onNe
         </Button>
       </HStack>
       <Stack gap="0.5" flex="1" minH="0" overflowY="auto" mx="-1.5" role="listbox" aria-label={t('routines.list')}>
-        {SLOTS.map((i) => {
+        {SLOTS.filter((i) => summaries[i] || i === slot).map((i) => {
           const s = summaries[i] ?? null
           const on = i === slot
           const isRunning = (running & (1 << i)) !== 0
@@ -56,7 +56,7 @@ export function RoutineList({ slot, summaries, running, onSelect, onToggle, onNe
                   {i + 1}
                 </Text>
                 <Text fontSize="sm" truncate color={s ? 'ink.text' : 'ink.faint'} fontStyle={s ? undefined : 'italic'}>
-                  {s ? s.name || t('routines.unnamed', { n: i + 1 }) : t('routines.emptySlot')}
+                  {s ? s.name || t('routines.unnamed', { n: i + 1 }) : t('routines.newItem')}
                 </Text>
                 {isRunning && <Box boxSize="1.5" rounded="full" bg="green.500" flexShrink={0} title={t('routines.runningNow')} />}
               </chakra.button>

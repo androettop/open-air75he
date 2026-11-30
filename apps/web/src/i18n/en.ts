@@ -484,7 +484,7 @@ export const en: Messages = {
     list: 'Macros',
     new: 'New',
     unnamed: 'Macro {{n}}',
-    emptySlot: 'Empty',
+    newItem: 'New macro',
     keyEmpty: 'Macro {{n}} (empty)',
     keyName: 'Macro {{n}}: {{name}}',
     name: 'Name',
@@ -554,7 +554,7 @@ export const en: Messages = {
     list: 'Routines',
     new: 'New',
     empty: 'Empty routine',
-    emptySlot: 'Empty',
+    newItem: 'New routine',
     unnamed: 'Routine {{n}}',
     templates: 'Templates',
     template: {

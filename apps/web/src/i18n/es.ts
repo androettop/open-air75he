@@ -483,7 +483,7 @@ export const es = {
     list: 'Macros',
     new: 'Nueva',
     unnamed: 'Macro {{n}}',
-    emptySlot: 'Vacía',
+    newItem: 'Nueva macro',
     keyEmpty: 'Macro {{n}} (vacía)',
     keyName: 'Macro {{n}}: {{name}}',
     name: 'Nombre',
@@ -553,7 +553,7 @@ export const es = {
     list: 'Rutinas',
     new: 'Nueva',
     empty: 'Rutina vacía',
-    emptySlot: 'Vacía',
+    newItem: 'Nueva rutina',
     unnamed: 'Rutina {{n}}',
     templates: 'Plantillas',
     template: {

@@ -8,7 +8,7 @@ import { useLayerState } from '../../state/liveLayerContext'
 
 const SLOTS = Array.from({ length: MACRO_SLOTS }, (_, i) => i)
 
-/** Slot list: number, name (or "empty") and length. */
+/** Stored macros (number, name, length), plus the selected slot while it is still a new one. */
 export function SlotList({ slot, onSelect }: { slot: number; onSelect: (s: number) => void }) {
   const { t } = useTranslation()
   const macros = useKeyboardSelect((k) => k.macros)
@@ -27,7 +27,7 @@ export function SlotList({ slot, onSelect }: { slot: number; onSelect: (s: numbe
         )}
       </HStack>
       <Stack gap="0.5" flex="1" minH="0" overflowY="auto" mx="-1.5" role="listbox" aria-label={t('macros.list')}>
-        {SLOTS.slice(0, macros.length).map((i) => {
+        {SLOTS.slice(0, macros.length).filter((i) => macros[i] || i === slot).map((i) => {
           const m = macros[i] ?? null
           const on = i === slot
           return (
@@ -56,7 +56,7 @@ export function SlotList({ slot, onSelect }: { slot: number; onSelect: (s: numbe
                 {i + 1}
               </Text>
               <Text fontSize="sm" flex="1" truncate color={m ? 'ink.text' : 'ink.faint'} fontStyle={m ? undefined : 'italic'}>
-                {m ? m.name || t('macros.unnamed', { n: i + 1 }) : t('macros.emptySlot')}
+                {m ? m.name || t('macros.unnamed', { n: i + 1 }) : t('macros.newItem')}
               </Text>
               {playing === i ? (
                 <Box color={MACRO_TINT} flexShrink={0}>

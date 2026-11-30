@@ -485,7 +485,7 @@ export const zh: Messages = {
     list: '宏',
     new: '新建',
     unnamed: '宏 {{n}}',
-    emptySlot: '空',
+    newItem: '新宏',
     keyEmpty: '宏 {{n}}（空）',
     keyName: '宏 {{n}}：{{name}}',
     name: '名称',
@@ -555,7 +555,7 @@ export const zh: Messages = {
     list: '例程',
     new: '新建',
     empty: '空例程',
-    emptySlot: '空',
+    newItem: '新例程',
     unnamed: '例程 {{n}}',
     templates: '模板',
     template: {
