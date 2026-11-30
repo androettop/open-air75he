@@ -1,6 +1,6 @@
 {
   "name": "@open-air75he/protocol",
-  "version": "1.7.0",
+  "version": "1.7.1",
   "private": true,
   "description": "USB protocols for the Air75 HE (configuration, OpenRGB, NuPhy IAP) over WebHID",
   "license": "GPL-3.0-or-later",

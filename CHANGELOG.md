@@ -1,3 +1,9 @@
+## [1.7.1](https://github.com/androettop/open-air75he/compare/v1.7.0...v1.7.1) (2026-11-30)
+
+### Bug Fixes
+
+* **web:** section tabs scroll with arrows instead of a scrollbar ([9578d24](https://github.com/androettop/open-air75he/commit/9578d24cd3fb55da76ed90b9b555b3a013fea183))
+
 ## [1.7.0](https://github.com/androettop/open-air75he/compare/v1.6.0...v1.7.0) (2026-11-30)
 
 ### Features
