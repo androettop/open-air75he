@@ -1,3 +1,9 @@
+## [1.5.0](https://github.com/androettop/open-air75he/compare/v1.4.0...v1.5.0) (2026-11-30)
+
+### Features
+
+* **web:** macro and routine lists show only the stored ones ([a559de6](https://github.com/androettop/open-air75he/commit/a559de60e190708b94ab42086571de1bf7c831d1))
+
 ## [1.4.0](https://github.com/androettop/open-air75he/compare/v1.3.0...v1.4.0) (2026-11-30)
 
 ### Features
