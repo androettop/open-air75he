@@ -32,6 +32,12 @@ Open-source firmware and web configurator for the **NuPhy Air75 HE** Hall-effect
 | Keymap | Performance |
 |---|---|
 | ![Keymap](docs/images/keymap.png) | ![Performance](docs/images/performance.png) |
+| **Routines** | **Routine templates** |
+| ![Routines](docs/images/routines.png) | ![Routine templates](docs/images/routine-templates.png) |
+| **Macros** | **Gamepad** |
+| ![Macros](docs/images/macros.png) | ![Gamepad](docs/images/gamepad.png) |
+| **Security** | **Turning on encryption** |
+| ![Security](docs/images/security.png) | ![Turning on encryption](docs/images/encryption.png) |
 
 ## Documentation
 
