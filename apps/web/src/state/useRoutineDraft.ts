@@ -68,12 +68,15 @@ export function useRoutineDraft(slot: number, onSaved: (slot: number) => void) {
     [slot, flush],
   )
 
-  /** Shows `next` without saving (drops a pending save), e.g. after deleting the routine. */
+  /**
+   * Shows `next` without saving it (drops a pending save): after deleting the routine, or after
+   * writing one straight to the keyboard (`stored`).
+   */
   const replace = useCallback(
-    (next: EdRoutine) => {
+    (next: EdRoutine, stored = false) => {
       clearTimeout(timer.current)
       pending.current = null
-      setDraft({ slot, routine: next, stored: false })
+      setDraft({ slot, routine: next, stored })
       setStatus('idle')
     },
     [slot],

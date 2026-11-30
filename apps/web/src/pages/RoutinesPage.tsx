@@ -158,7 +158,9 @@ export default function RoutinesPage() {
     void draft.flush().then(async () => {
       await api.setRoutine(free, toRoutine(r))
       await refresh(free)
-      setSlot(free)
+      // Same slot: the editor won't reload it by itself, so show what was just written.
+      if (free === slot) draft.replace(r, true)
+      else setSlot(free)
       setSelection(null)
     })
   }
