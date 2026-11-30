@@ -15,6 +15,8 @@ export const fr: Messages = {
     cancel: 'Annuler',
     save: 'Enregistrer',
     close: 'Fermer',
+    scrollLeft: 'Défiler vers la gauche',
+    scrollRight: 'Défiler vers la droite',
   },
   routes: {
     keymap: { label: 'Touches et couches', title: 'Touches et couches', description: 'Attribuez n’importe quelle fonction à chaque touche sur 8 couches.' },

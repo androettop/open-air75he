@@ -16,6 +16,8 @@ export const zh: Messages = {
     cancel: '取消',
     save: '保存',
     close: '关闭',
+    scrollLeft: '向左滚动',
+    scrollRight: '向右滚动',
   },
   routes: {
     keymap: { label: '按键与层', title: '按键与层', description: '在 8 个层中为每个按键分配任意功能。' },

@@ -14,6 +14,8 @@ export const es = {
     cancel: 'Cancelar',
     save: 'Guardar',
     close: 'Cerrar',
+    scrollLeft: 'Desplazar a la izquierda',
+    scrollRight: 'Desplazar a la derecha',
   },
   routes: {
     keymap: { label: 'Teclas y capas', title: 'Teclas y capas', description: 'Asigna cualquier función a cada tecla en 8 capas.' },

@@ -15,6 +15,8 @@ export const de: Messages = {
     cancel: 'Abbrechen',
     save: 'Speichern',
     close: 'Schließen',
+    scrollLeft: 'Nach links scrollen',
+    scrollRight: 'Nach rechts scrollen',
   },
   routes: {
     keymap: { label: 'Tasten & Ebenen', title: 'Tasten & Ebenen', description: 'Weise jeder Taste auf 8 Ebenen eine beliebige Funktion zu.' },

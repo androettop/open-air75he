@@ -15,6 +15,8 @@ export const pt: Messages = {
     cancel: 'Cancelar',
     save: 'Salvar',
     close: 'Fechar',
+    scrollLeft: 'Rolar para a esquerda',
+    scrollRight: 'Rolar para a direita',
   },
   routes: {
     keymap: { label: 'Teclas e camadas', title: 'Teclas e camadas', description: 'Atribua qualquer função a cada tecla em 8 camadas.' },

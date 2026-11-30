@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
+import { HScroll } from '../components/common/HScroll'
 import { Box, Button, Grid, HStack, IconButton, Input, InputGroup, Kbd, Menu, Portal, Stack, Text, chakra } from '@chakra-ui/react'
 import { useTranslation } from 'react-i18next'
 import { LuCopy, LuEllipsis, LuEraser, LuGamepad2, LuMousePointerClick, LuSearch, LuX, LuZap } from 'react-icons/lu'
@@ -50,7 +51,8 @@ function LayerBar({ layer, onChange }: LayerBarProps) {
   const live = useLayerState()
   const layers = Array.from({ length: info?.layers ?? 8 }, (_, l) => l)
   return (
-    <HStack gap="1" role="tablist" aria-label={t('keymap.layers')} minW="0" overflowX="auto" css={{ scrollbarWidth: 'none' }}>
+    <HScroll active={layer} fade="surface.canvas">
+    <HStack gap="1" role="tablist" aria-label={t('keymap.layers')} w="max-content">
       {layers.map((l) => {
         const selected = l === layer
         const count = assignedCount(keymaps[l] ?? [], l)
@@ -96,6 +98,7 @@ function LayerBar({ layer, onChange }: LayerBarProps) {
         )
       })}
     </HStack>
+    </HScroll>
   )
 }
 

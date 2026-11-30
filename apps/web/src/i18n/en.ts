@@ -15,6 +15,8 @@ export const en: Messages = {
     cancel: 'Cancel',
     save: 'Save',
     close: 'Close',
+    scrollLeft: 'Scroll left',
+    scrollRight: 'Scroll right',
   },
   routes: {
     keymap: { label: 'Keys & layers', title: 'Keys & layers', description: 'Assign any function to every key across 8 layers.' },

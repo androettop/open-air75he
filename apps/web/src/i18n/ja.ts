@@ -16,6 +16,8 @@ export const ja: Messages = {
     cancel: 'キャンセル',
     save: '保存',
     close: '閉じる',
+    scrollLeft: '左へスクロール',
+    scrollRight: '右へスクロール',
   },
   routes: {
     keymap: { label: 'キーとレイヤー', title: 'キーとレイヤー', description: '8 つのレイヤーで各キーに好きな機能を割り当てます。' },

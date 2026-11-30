@@ -24,6 +24,7 @@ import {
 import { LuZap } from 'react-icons/lu'
 import { gamepadInput, keycodeDisplay } from '../../app/keycodeDisplay'
 import { GamepadIcon } from '../common/GamepadIcon'
+import { HScroll } from '../common/HScroll'
 import { layerColor } from '../../app/layers'
 import { navigate } from '../../app/routes'
 import { useKeyboardSelect } from '../../state/keyboardContext'
@@ -294,7 +295,7 @@ export function KeycodePalette({ current, allowTransparent, layers, query, onPic
   return (
     // Categories mount on first visit (not all ~300 keycaps up front) and stay mounted.
     <Tabs.Root value={tab} onValueChange={(e) => onTab(e.value)} lazyMount variant="line" size="sm" display="flex" flexDirection="column" h="full" minH="0" gap="3" {...tips.props}>
-      <Box overflowX="auto" flexShrink={0} css={{ scrollbarWidth: 'none' }}>
+      <HScroll active={tab}>
         <Tabs.List flexWrap="nowrap" minW="max-content">
           {groups.map((g) => (
             <Tabs.Trigger key={g.category} value={g.category} h="8" px="2.5" fontSize="13px">
@@ -305,7 +306,7 @@ export function KeycodePalette({ current, allowTransparent, layers, query, onPic
             {CATEGORY_LABELS.layers[locale]}
           </Tabs.Trigger>
         </Tabs.List>
-      </Box>
+      </HScroll>
       {groups.map((g) => (
         <Tabs.Content key={g.category} value={g.category} flex="1" minH="0" overflowY="auto" p="0.5" m="-0.5">
           {g.category === 'macros' ? <MacroGrid items={g.items} ctx={ctx} /> : <CapGrid items={g.items} ctx={ctx} />}
