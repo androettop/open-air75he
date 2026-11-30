@@ -25,6 +25,7 @@ it. Hardware facts were found by trial and error and with an SWD debug probe.
 | `0x08005000` | up to `0x08020000` | Application. |
 | `0x08020000` | 8 B | Identity block ([BOOTLOADER.md](BOOTLOADER.md#identity-block)). |
 | `0x08020800` | 2 KB | Bootloader flag sector ([BOOTLOADER.md](BOOTLOADER.md#flag-sector)). |
+| `0x08037800` | 2 KB | Encryption settings: salt, iterations, check value ([CONFIG_PROTOCOL.md](CONFIG_PROTOCOL.md#encryption)). |
 | `0x08038000` | 2 × 2 KB | Routines: 8 slots of 512 B ([CONFIG_PROTOCOL.md](CONFIG_PROTOCOL.md#routines)). |
 | `0x08039000` | 2 KB | Global: per-key calibrated travel, colour calibration, gamepad settings. |
 | `0x08039800` | 8 × 2 KB | Macros: 32 slots of 512 B ([CONFIG_PROTOCOL.md](CONFIG_PROTOCOL.md#macros)). |
@@ -57,8 +58,8 @@ gamepad layout restarts the keyboard.
 
 ### Safe mode
 
-Holding **Esc** while the keyboard powers up starts it in safe mode: no gamepad interface and no
-routines, whatever the settings. `GET_INFO` reports it and the configurator shows a
+Holding **Esc** while the keyboard powers up starts it in safe mode: no gamepad interface, no
+macros and no routines, whatever the settings (and no passphrase prompt). `GET_INFO` reports it and the configurator shows a
 notice. Unplug and plug it back without Esc to leave it.
 
 ## Repository layout

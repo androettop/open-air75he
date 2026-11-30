@@ -1,5 +1,5 @@
-//! Macros: 32 slots of 512 B in 8 flash sectors (`0x0803_9800..0x0803_D800`), played straight
-//! from flash. A slot is `[MAGIC, meta, name × 3 words, crc, step × MAX_STEPS]`; an erased or
+//! Macros: 32 slots of 512 B, kept by `store` (in RAM, saved to flash, encrypted if enabled).
+//! A slot is `[MAGIC, meta, name × 3 words, crc, step × MAX_STEPS]`; an erased or
 //! invalid slot is an empty macro.
 //!
 //! A step is one word: `kind << 24 | arg`. Key steps (`DOWN`, `UP`, `TAP`) carry a 16-bit keycode
@@ -10,19 +10,17 @@
 //! sent, so every press and release reaches the host in order.
 
 use crate::keycodes::{self as kc, Kind};
-use crate::safety;
+use crate::store::{self, Region};
 
 pub const MACROS: usize = 32;
 pub const MAX_STEPS: usize = 120;
 pub const NAME_LEN: usize = 12;
 
-const BASE: u32 = 0x0803_9800;
-const SLOT_WORDS: usize = 128;
-const SLOTS_PER_SECTOR: usize = 4;
+const SLOT_WORDS: usize = store::SLOT_WORDS;
 const HEADER_WORDS: usize = 6;
 const MAGIC: u32 = 0x434D_3741; // "A7MC"
 const _: () = assert!(HEADER_WORDS + MAX_STEPS <= SLOT_WORDS);
-const _: () = assert!(BASE + (MACROS / SLOTS_PER_SECTOR) as u32 * 0x800 <= 0x0803_D800);
+const _: () = assert!(MACROS == store::MACRO_SLOTS);
 
 pub const STEP_DOWN: u8 = 1;
 pub const STEP_UP: u8 = 2;
@@ -70,12 +68,8 @@ pub fn playable(code: u16) -> bool {
     }
 }
 
-fn slot_addr(slot: usize) -> u32 {
-    BASE + (slot * SLOT_WORDS * 4) as u32
-}
-
-fn word(addr: u32) -> u32 {
-    unsafe { core::ptr::read_volatile(addr as *const u32) }
+fn words(slot: usize) -> &'static [u32; SLOT_WORDS] {
+    store::slot(Region::Macros, slot)
 }
 
 fn crc(meta: u32, name: &[u32; 3], steps: &[u32]) -> u32 {
@@ -103,22 +97,19 @@ pub fn header(slot: usize) -> Option<Header> {
     if slot >= MACROS {
         return None;
     }
-    let a = slot_addr(slot);
-    if word(a) != MAGIC {
+    let w = words(slot);
+    if w[0] != MAGIC {
         return None;
     }
-    let meta = word(a + 4);
-    let nw = [word(a + 8), word(a + 12), word(a + 16)];
+    let meta = w[1];
+    let nw = [w[2], w[3], w[4]];
     let mut name = [0u8; NAME_LEN];
-    for (i, w) in nw.iter().enumerate() {
-        name[4 * i..4 * i + 4].copy_from_slice(&w.to_le_bytes());
+    for (i, x) in nw.iter().enumerate() {
+        name[4 * i..4 * i + 4].copy_from_slice(&x.to_le_bytes());
     }
     let h = Header::from_meta(meta, name);
-    let mut steps = [0u32; MAX_STEPS];
-    for (i, s) in steps.iter_mut().enumerate().take(h.steps as usize) {
-        *s = word(a + 4 * (HEADER_WORDS + i) as u32);
-    }
-    (crc(meta, &nw, &steps[..h.steps as usize]) == word(a + 20)).then_some(h)
+    let n = h.steps as usize;
+    (crc(meta, &nw, &w[HEADER_WORDS..HEADER_WORDS + n]) == w[5]).then_some(h)
 }
 
 /// Step `i` of a stored macro (no bounds check against the header).
@@ -126,7 +117,7 @@ pub fn step_at(slot: usize, i: usize) -> u32 {
     if slot >= MACROS || i >= MAX_STEPS {
         return 0;
     }
-    word(slot_addr(slot) + 4 * (HEADER_WORDS + i) as u32)
+    words(slot)[HEADER_WORDS + i]
 }
 
 /// A macro being uploaded by the host, written to flash on `commit`.
@@ -140,22 +131,14 @@ impl Staging {
         Self { header: Header { steps: 0, repeat: 0, fixed_delay: 0, name: [0; NAME_LEN] }, steps: [0; MAX_STEPS] }
     }
 
-    /// Writes the staged macro to `slot` (`erase`: empties the slot). Rewrites the slot's sector,
-    /// keeping the other three macros. Takes a few tens of ms with interrupts off.
+    /// Writes the staged macro to `slot` (`erase`: empties the slot). Takes a few tens of ms with
+    /// interrupts off (one flash sector). False if macros are unavailable (locked, safe mode).
     #[inline(never)]
-    pub fn commit(&self, slot: usize, erase: bool) {
+    pub fn commit(&self, slot: usize, erase: bool) -> bool {
         if slot >= MACROS {
-            return;
+            return false;
         }
-        let first = slot - slot % SLOTS_PER_SECTOR;
-        let sector = slot_addr(first);
-        let mut buf = [0xFFFF_FFFFu32; SLOT_WORDS * SLOTS_PER_SECTOR];
-        for (i, w) in buf.iter_mut().enumerate() {
-            *w = word(sector + 4 * i as u32);
-        }
-        let off = (slot - first) * SLOT_WORDS;
-        let dst = &mut buf[off..off + SLOT_WORDS];
-        dst.fill(0xFFFF_FFFF);
+        let mut dst = [0xFFFF_FFFFu32; SLOT_WORDS];
         if !erase {
             let h = &self.header;
             let n = (h.steps as usize).min(MAX_STEPS);
@@ -166,10 +149,7 @@ impl Staging {
             dst[5] = crc(h.meta(), &nw, &self.steps[..n]);
             dst[HEADER_WORDS..HEADER_WORDS + n].copy_from_slice(&self.steps[..n]);
         }
-        cortex_m::interrupt::free(|_| {
-            safety::erase_sector(sector);
-            safety::program_words(sector, &buf);
-        });
+        store::write(Region::Macros, slot, &dst)
     }
 }
 

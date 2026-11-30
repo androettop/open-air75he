@@ -19,6 +19,7 @@
 //! | `0x2620`           | gamepad on / off                                         |
 //! | `0x2700 + n`       | mouse: buttons, movement, wheel, speed                   |
 //! | `0x2800 + n`       | macro n                                                  |
+//! | `0x2900`           | lock the encrypted macros and routines                   |
 //! | `0x3000 + n<<8 + k`| `LT(n, k)`: tap = HID key k, hold = layer n              |
 
 pub const NO: u16 = 0x0000;
@@ -97,6 +98,8 @@ pub const MOUSE_LAST: u16 = 0x2719;
 
 /// `MACRO + n`: play macro n.
 pub const MACRO: u16 = 0x2800;
+/// Lock the encrypted macros and routines (ask for the passphrase again).
+pub const LOCK: u16 = 0x2900;
 
 // Consumer page usages
 pub const C_NEXT: u16 = 0x00B5;
@@ -141,7 +144,7 @@ pub fn classify(code: u16) -> Kind {
         0x2100..=0x21FF => Kind::Rgb(code),
         BOOTLOADER => Kind::Bootloader,
         c if (MODE..MODE + 3).contains(&c) => Kind::Mode((code & 0x03) as u8),
-        NEXT_MODE | GAME_MODE | SNAP_TAP | GAMEPAD_TOGGLE => Kind::Action(code),
+        NEXT_MODE | GAME_MODE | SNAP_TAP | GAMEPAD_TOGGLE | LOCK => Kind::Action(code),
         PERF_RT..=PERF_RT_COARSER => Kind::Action(code),
         GAMEPAD..=GAMEPAD_LAST if code != GAMEPAD + 11 => Kind::Gamepad((code - GAMEPAD) as u8),
         c if (MOUSE..=MOUSE + 4).contains(&c) || (MOUSE + 0x10..=MOUSE_LAST).contains(&c) => Kind::Mouse((code - MOUSE) as u8),

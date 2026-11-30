@@ -6,7 +6,7 @@ selects the protocol:
 | First byte | Protocol |
 |---|---|
 | `0x01`–`0x09` | QMK OpenRGB rev. D ([OpenRGB](#openrgb)) |
-| `0x40`–`0x60` | Configuration (below) |
+| `0x40`–`0x65` | Configuration (below) |
 | `55 06 00 02 01 00 00 00 01` | Enter the bootloader ([BOOTLOADER.md](BOOTLOADER.md#entering-it)) |
 
 Each response echoes the command in byte 0. 16-bit values are little-endian. `OK = 0`, `ERR = 1`;
@@ -59,6 +59,11 @@ unknown commands reply `[cmd, ERR]`. Code: `firmware/src/confproto.rs`, `package
 | `0x5E` | ROUTINE_COMMIT | `[5E, slot, 1 write / 2 erase]` | `[5E, OK/ERR]` |
 | `0x5F` | ROUTINE_STATUS | — | `[5F, running bitmap, disabled, routines=8, max_nodes=40, var i32 × 8]` |
 | `0x60` | ROUTINE_RUN | `[60, slot / FF stop all]` | `[60, OK]` |
+| `0x61` | SEC_STATUS | — | `[61, flags, attempts_left, enroll, length, classes, iterations u32, confirming]` ([encryption](#encryption)) |
+| `0x62` | SEC_ENROLL | `[62, 1 start / 2 cancel]` | like SEC_STATUS |
+| `0x63` | SEC_ENABLE | `[63, salt(16)]` | `[63, OK/ERR]` |
+| `0x64` | SEC_CONFIRM | `[64, 1 read / 2 disable / 3 wipe / 0 cancel]` | `[64, OK/ERR]` |
+| `0x65` | SEC_LOCK | — | `[65, OK]` |
 
 `op`: 0 read, 1 set.
 
@@ -66,11 +71,11 @@ unknown commands reply `[cmd, ERR]`. Code: `firmware/src/confproto.rs`, `package
 
 | Field | Bits |
 |---|---|
-| GET_INFO `status` | 0: safe mode ([TECHNICAL.md](TECHNICAL.md#safe-mode)). |
+| GET_INFO `status` | 0: safe mode ([TECHNICAL.md](TECHNICAL.md#safe-mode)). 1: macros and routines encrypted. 2: macros and routines unavailable (locked or safe mode). |
 | GET_INFO `usb_layout` | Gamepad interface present since boot: 0 none, 1 HID, 2 XInput. |
 | GET_MODE / SET_OPTIONS `flags` | 0: game mode. 1: Snap Tap off (pairs kept but not applied). |
 | GET_LAYER_STATE `config_rev` | Increments when a key changes a setting (lighting, performance, game mode…), so the configurator re-reads the mode. |
-| GET_LAYER_STATE `live_flags` | 0: gamepad on. 1: a macro is playing (`playing_macro`, else `FF`). 2: recording a macro. |
+| GET_LAYER_STATE `live_flags` | 0: gamepad on. 1: a macro is playing (`playing_macro`, else `FF`). 2: recording a macro. 3: encrypted. 4: macros and routines available. 5: reading confirmed on the keyboard. 6: the keyboard is taking keys for itself (passphrase, confirmation). |
 
 ### Key settings
 
@@ -180,6 +185,7 @@ commit.
 | 48 | Run routine | slot |
 | 49 | Effect speed | 0–255 |
 | 50 | Light all keys | hue (−1 white), ms |
+| 51 | Lock the encrypted data | — |
 | 64 | Compare (condition) | value, op (0 =, 1 ≠, 2 <, 3 >, 4 ≤, 5 ≥), value |
 | 65 | Chance (condition) | % |
 
@@ -198,6 +204,38 @@ commit.
 | 107 | Gamepad on (0/1) | — |
 | 108 | Math | value, op (0 +, 1 −, 2 ×, 3 ÷, 4 mod, 5 min, 6 max), value |
 | 109 | Key effect | — |
+
+### Encryption
+
+Optional. Macros and routines can be encrypted with a passphrase typed **on the keyboard**: the
+sequence of physical keys (HID usage | Shift bit), so it doesn't depend on the computer's layout and
+never reaches it — while it is typed the keyboard sends no keys.
+
+- Key: PBKDF2-HMAC-SHA256(passphrase, salt, iterations) → HMAC labels give an AES-256 key and a
+  check value. Only salt, iterations and check value are stored (sector `0x08037800`). Slots are
+  stored as `[nonce (2 words), AES-256-CTR(slot)]`, with a nonce made of a counter bumped at each
+  unlock and the writes since.
+- Macros and routines run from a RAM copy, decrypted when the passphrase is typed (letters lit
+  white, Enter submits, Backspace deletes, Esc skips). Three wrong tries or Esc: the keyboard keeps
+  working without macros and routines.
+- Turning it on: `SEC_ENROLL` start, the user types a passphrase (at least 8 characters) and
+  repeats it, then `SEC_ENABLE` with 16 random bytes of salt.
+- While encrypted, reading macro steps and routine nodes, writing them, turning encryption off and
+  erasing need `SEC_CONFIRM` and Enter on the keyboard (Esc refuses, 30 s timeout). Reading stays
+  allowed until the keyboard locks (`SEC_LOCK`, the Lock key `0x2900`, routine action 51) or
+  restarts.
+
+`flags`: bit 0 encrypted, 1 unlocked, 2 reading confirmed, 3 asking for the passphrase, 4 choosing
+one, 5 deriving the key, 6 gave up (wrong 3 times or Esc), 7 macros and routines available.
+`enroll`: 0 idle, 1 first entry, 2 confirmation, 3 match, 4 mismatch, 5 too short. `classes`: bit 0
+lowercase, 1 uppercase, 2 digits, 3 symbols or space. `confirming`: 0 none, 1 read, 2 disable, 3
+wipe.
+
+### Robustness
+
+Every report is handled as a full 64-byte buffer (a short one reads as zeros), so no command can
+read past it; out-of-range indices and counts are clamped or refused. The MPU keeps 32 bytes between
+the statics and the stack inaccessible, so a stack overflow faults instead of overwriting data.
 
 ### Gamepad
 
@@ -261,6 +299,7 @@ for its live preview. LED order: [LIGHTING.md](LIGHTING.md#leds).
 | `0x2710`–`0x2717` | Mouse move ↑↓←→, wheel ↑↓←→ (speed follows key depth and ramps up) |
 | `0x2718`, `0x2719` | Mouse slow, fast (while held) |
 | `0x2800 + n` | Macro `n` (0–31) |
+| `0x2900` | Lock the encrypted macros and routines |
 | `0x3000 + (n << 8) + k` | `LT(n, k)`: tap (< 200 ms, no other key) = HID `k`, hold = layer `n` |
 
 ## OpenRGB

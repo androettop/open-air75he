@@ -3,7 +3,7 @@
 //! the flow (conditions take `alt` when false), and arguments are constants or the value of a
 //! sensor node (bit k of `refs` set: argument k is a node index).
 //!
-//! Storage: 8 slots of 512 B in 2 sectors (`0x0803_8000..0x0803_9000`):
+//! Storage: 8 slots of 512 B, kept by `store` (RAM image, flash `0x0803_8000..0x0803_9000`):
 //! `[MAGIC, meta (nodes, enabled), name × 3 words, crc, node × MAX_NODES (3 words each)]`.
 //! Node: `type, next, alt, refs, a i16, b i16, c i16, x, y` (x, y: editor position).
 //!
@@ -11,21 +11,19 @@
 //! at most `STEPS_PER_TICK` nodes, pausing on waits.
 
 use crate::matrix::{Matrix, N};
-use crate::safety;
+use crate::store::{self, Region};
 
 pub const ROUTINES: usize = 8;
 pub const MAX_NODES: usize = 40;
 pub const NAME_LEN: usize = 12;
 pub const VARS: usize = 8;
 
-const BASE: u32 = 0x0803_8000;
-const SLOT_WORDS: usize = 128;
-const SLOTS_PER_SECTOR: usize = 4;
+const SLOT_WORDS: usize = store::SLOT_WORDS;
 const HEADER_WORDS: usize = 6;
 const NODE_WORDS: usize = 3;
 const MAGIC: u32 = 0x5452_3741; // "A7RT"
 const _: () = assert!(HEADER_WORDS + MAX_NODES * NODE_WORDS <= SLOT_WORDS);
-const _: () = assert!(BASE + (ROUTINES / SLOTS_PER_SECTOR) as u32 * 0x800 <= 0x0803_9000);
+const _: () = assert!(ROUTINES == store::ROUTINE_SLOTS);
 
 const NONE: u8 = 0xFF;
 const STEPS_PER_TICK: usize = 16;
@@ -70,6 +68,7 @@ pub const A_STOP: u8 = 47;
 pub const A_RUN: u8 = 48;
 pub const A_SPEED: u8 = 49;
 pub const A_FLASH_ALL: u8 = 50;
+pub const A_LOCK: u8 = 51;
 
 // Conditions.
 pub const C_COMPARE: u8 = 64;
@@ -100,12 +99,8 @@ pub struct Node {
     pub args: [i16; 3],
 }
 
-fn slot_addr(slot: usize) -> u32 {
-    BASE + (slot * SLOT_WORDS * 4) as u32
-}
-
-fn word(addr: u32) -> u32 {
-    unsafe { core::ptr::read_volatile(addr as *const u32) }
+fn words(slot: usize) -> &'static [u32; SLOT_WORDS] {
+    store::slot(Region::Routines, slot)
 }
 
 fn decode(w: [u32; 3]) -> Node {
@@ -120,8 +115,9 @@ fn node(slot: usize, i: usize) -> Node {
     if i >= MAX_NODES {
         return Node { kind: 0, next: NONE, alt: NONE, refs: 0, args: [0; 3] };
     }
-    let a = slot_addr(slot) + 4 * (HEADER_WORDS + i * NODE_WORDS) as u32;
-    decode([word(a), word(a + 4), word(a + 8)])
+    let o = HEADER_WORDS + i * NODE_WORDS;
+    let w = words(slot);
+    decode([w[o], w[o + 1], w[o + 2]])
 }
 
 /// CRC-32 of a word stream (no buffer on the stack).
@@ -150,20 +146,19 @@ pub fn header(slot: usize) -> Option<Header> {
     if slot >= ROUTINES {
         return None;
     }
-    let a = slot_addr(slot);
-    if word(a) != MAGIC {
+    let w = words(slot);
+    if w[0] != MAGIC {
         return None;
     }
-    let meta = word(a + 4);
+    let meta = w[1];
     let nodes = (meta as u8).min(MAX_NODES as u8) as usize;
-    // CRC over meta, name and the nodes, read straight from flash.
-    let body = (1..5).chain(HEADER_WORDS..HEADER_WORDS + nodes * NODE_WORDS).map(|i| word(a + 4 * i as u32));
-    if crc(body) != word(a + 20) {
+    let body = w[1..5].iter().chain(&w[HEADER_WORDS..HEADER_WORDS + nodes * NODE_WORDS]).copied();
+    if crc(body) != w[5] {
         return None;
     }
     let mut name = [0u8; NAME_LEN];
     for i in 0..3 {
-        name[4 * i..4 * i + 4].copy_from_slice(&word(a + 8 + 4 * i as u32).to_le_bytes());
+        name[4 * i..4 * i + 4].copy_from_slice(&w[2 + i].to_le_bytes());
     }
     Some(Header { nodes: nodes as u8, enabled: meta & 0x100 != 0, name })
 }
@@ -173,8 +168,9 @@ pub fn node_words(slot: usize, i: usize) -> [u32; 3] {
     if slot >= ROUTINES || i >= MAX_NODES {
         return [0; 3];
     }
-    let a = slot_addr(slot) + 4 * (HEADER_WORDS + i * NODE_WORDS) as u32;
-    [word(a), word(a + 4), word(a + 8)]
+    let o = HEADER_WORDS + i * NODE_WORDS;
+    let w = words(slot);
+    [w[o], w[o + 1], w[o + 2]]
 }
 
 /// A routine being uploaded by the host.
@@ -188,27 +184,18 @@ impl Staging {
         Self { header: Header { nodes: 0, enabled: false, name: [0; NAME_LEN] }, nodes: [[0; 3]; MAX_NODES] }
     }
 
-    /// Writes the staged routine to `slot` (or empties it), keeping the sector's other routines.
+    /// Writes the staged routine to `slot` (or empties it). False if routines are unavailable.
     #[inline(never)]
-    pub fn commit(&self, slot: usize, erase: bool) {
+    pub fn commit(&self, slot: usize, erase: bool) -> bool {
         if slot >= ROUTINES {
-            return;
+            return false;
         }
-        let first = slot - slot % SLOTS_PER_SECTOR;
-        let sector = slot_addr(first);
-        let mut buf = [0xFFFF_FFFFu32; SLOT_WORDS * SLOTS_PER_SECTOR];
-        for (i, w) in buf.iter_mut().enumerate() {
-            *w = word(sector + 4 * i as u32);
-        }
-        let off = (slot - first) * SLOT_WORDS;
-        let dst = &mut buf[off..off + SLOT_WORDS];
-        dst.fill(0xFFFF_FFFF);
+        let mut dst = [0xFFFF_FFFFu32; SLOT_WORDS];
         if !erase {
             let h = &self.header;
             let n = (h.nodes as usize).min(MAX_NODES);
-            let meta = n as u32 | (h.enabled as u32) << 8;
             dst[0] = MAGIC;
-            dst[1] = meta;
+            dst[1] = n as u32 | (h.enabled as u32) << 8;
             for i in 0..3 {
                 dst[2 + i] = u32::from_le_bytes([h.name[4 * i], h.name[4 * i + 1], h.name[4 * i + 2], h.name[4 * i + 3]]);
             }
@@ -217,10 +204,7 @@ impl Staging {
             }
             dst[5] = crc(dst[1..5].iter().chain(&dst[HEADER_WORDS..HEADER_WORDS + n * NODE_WORDS]).copied());
         }
-        cortex_m::interrupt::free(|_| {
-            safety::erase_sector(sector);
-            safety::program_words(sector, &buf);
-        });
+        store::write(Region::Routines, slot, &dst)
     }
 }
 
@@ -253,6 +237,8 @@ pub struct Outputs {
     pub mode: Option<u8>,
     pub gamepad: Option<u8>,
     pub macro_play: Option<u8>,
+    /// Lock the encrypted data.
+    pub lock: bool,
     /// The keys held by routines changed (send a report).
     pub held_changed: bool,
 }
@@ -658,6 +644,10 @@ impl Routines {
                 A_MODE => out.mode = Some(a.clamp(0, 2) as u8),
                 A_GAMEPAD => out.gamepad = Some(a.clamp(0, 2) as u8),
                 A_STOP => next = NONE,
+                A_LOCK => {
+                    out.lock = true;
+                    next = NONE;
+                }
                 A_RUN => {
                     let other = (a.max(0) as usize).min(ROUTINES - 1);
                     if other != slot {

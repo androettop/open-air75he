@@ -12,6 +12,8 @@ use crate::macros::Recorder;
 use crate::matrix::{Matrix, N};
 
 const TAP_MS: u32 = 200;
+/// A held key that does nothing until released (see `swallow_held`).
+const SWALLOWED: u16 = 0xFFFF;
 
 /// Length of the NKRO keyboard report (see `NKRO_REPORT_DESC` in main.rs).
 pub const NKRO_LEN: usize = 17;
@@ -132,6 +134,15 @@ impl Keyboard {
 
     pub fn has_mouse_keys(&self) -> bool {
         self.mouse_held > 0
+    }
+
+    /// Keys held now are ignored until released (after typing a passphrase).
+    pub fn swallow_held(&mut self, m: &Matrix) {
+        for i in 0..N {
+            if m.is_pressed(i) && self.active[i] == kc::NO {
+                self.active[i] = SWALLOWED;
+            }
+        }
     }
 
     /// Active mouse keys: (key index, mouse input).

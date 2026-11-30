@@ -13,6 +13,29 @@ fn bottom() -> usize {
     addr_of!(__ebss) as usize
 }
 
+/// Size of the no-access region the MPU keeps between the statics and the stack.
+const GUARD: usize = 32;
+
+fn guard_base() -> usize {
+    (bottom() + GUARD - 1) & !(GUARD - 1)
+}
+
+/// Makes the `GUARD` bytes right above the statics inaccessible: a stack overflow then faults
+/// (and the fault handler restarts into the bootloader, or the core stops) instead of silently
+/// overwriting data. Call once, after `paint`.
+pub fn guard(mpu: &mut cortex_m::peripheral::MPU) {
+    unsafe {
+        mpu.rnr.write(0);
+        mpu.rbar.write(guard_base() as u32);
+        // XN, no access (AP 000), 32 bytes (SIZE 4), enabled.
+        mpu.rasr.write((1 << 28) | (4 << 1) | 1);
+        // Enable, with the default memory map for everything else (PRIVDEFENA).
+        mpu.ctrl.write((1 << 2) | 1);
+    }
+    cortex_m::asm::dsb();
+    cortex_m::asm::isb();
+}
+
 /// Paints from the end of `.bss` up to just below the current stack pointer.
 #[inline(never)]
 pub fn paint() {
@@ -26,7 +49,8 @@ pub fn paint() {
 
 /// Bytes the stack never reached (free above `.bss`), at worst so far.
 pub fn min_free() -> u32 {
-    let mut a = (bottom() + 3) & !3;
+    // Start above the guard (reading it would fault).
+    let mut a = guard_base() + GUARD;
     let start = a;
     while unsafe { read_volatile(a as *const u32) } == PAINT {
         a += 4;

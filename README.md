@@ -17,7 +17,9 @@ Open-source firmware and web configurator for the **NuPhy Air75 HE** Hall-effect
 - Mouse keys, and a key for every setting (each lighting effect, Snap Tap, Rapid Trigger…).
 - Routines: automations built in a visual node editor (triggers, actions, conditions, sensors) and
   run by the keyboard itself.
-- Safe mode: hold Esc while plugging the keyboard in to start without the gamepad or routines.
+- Optional encryption of macros and routines with a passphrase typed on the keyboard itself.
+- Safe mode: hold Esc while plugging the keyboard in to start without the gamepad, macros or
+  routines.
 - Live key tester and travel calibration.
 - Everything is configured from the browser and saved on the keyboard.
 

@@ -1,10 +1,12 @@
-//! Configuration protocol v3 (commands 0x40..0x60 on interface 1, 64-byte reports).
+//! Configuration protocol v3 (commands 0x40..0x65 on interface 1, 64-byte reports).
 //! See docs/CONFIG_PROTOCOL.md. Every response starts with the command byte.
 
 use crate::config::{Config, LAYERS, MODES, NAME_LEN, SOCD_PAIRS};
 use crate::keyboard::Keyboard;
 use crate::macros::{self, Staging, MACROS, MAX_STEPS};
 use crate::routines::{self, Routines, ROUTINES};
+use crate::security::{Purpose, Security};
+use crate::store;
 use crate::leds::{ColorCal, NUM_LEDS};
 use crate::light::{KeyLight, LightState, SideLight};
 use crate::matrix::{KeySettings, Matrix, N};
@@ -75,8 +77,22 @@ pub const ROUTINE_STATUS: u8 = 0x5F;
 /// `[cmd, slot | 0xFF stop all]` → `[cmd, OK/ERR]`: runs a routine now (to try it).
 pub const ROUTINE_RUN: u8 = 0x60;
 const MAX_ROUTINE_NODES: usize = 4; // 4 + 4 * 12 = 52
+/// `[cmd]` → `[cmd, flags, attempts left, enroll state, length, classes, iterations u32, confirming]`.
+pub const SEC_STATUS: u8 = 0x61;
+/// `[cmd, 1 start | 2 cancel]` → like SEC_STATUS: type a new passphrase on the keyboard (twice).
+pub const SEC_ENROLL: u8 = 0x62;
+/// `[cmd, salt (16)]` → `[cmd, OK/ERR]`: encrypt with the enrolled passphrase.
+pub const SEC_ENABLE: u8 = 0x63;
+/// `[cmd, 1 read | 2 disable | 3 wipe | 0 cancel]` → `[cmd, OK/ERR]`: ask for Enter on the keyboard.
+pub const SEC_CONFIRM: u8 = 0x64;
+/// `[cmd]` → `[cmd, OK]`: lock now (or try the passphrase again after giving up).
+pub const SEC_LOCK: u8 = 0x65;
 /// GET_INFO status flags.
 pub const STATUS_SAFE_MODE: u8 = 1 << 0;
+/// Macros and routines are encrypted.
+pub const STATUS_ENCRYPTED: u8 = 1 << 1;
+/// Macros and routines can't be used now (locked, or safe mode).
+pub const STATUS_DATA_LOCKED: u8 = 1 << 2;
 
 /// Per-second counters of the main loop.
 #[derive(Clone, Copy, Default)]
@@ -120,6 +136,8 @@ pub enum After {
     RoutineCommit { slot: u8, erase: bool },
     /// Run a routine now, or stop all (`None`).
     RoutineRun(Option<u8>),
+    /// Lock the encrypted data (ask for the passphrase).
+    Lock,
     /// New gamepad settings: applied, saved; USB changes need a restart.
     Gamepad(u8),
     Restart,
@@ -144,6 +162,7 @@ pub struct Ctx<'a> {
     pub staging: &'a mut Staging,
     pub routines: &'a mut Routines,
     pub rstaging: &'a mut routines::Staging,
+    pub security: &'a mut Security,
     pub status: Status,
     pub mode: u8,
     pub switch_position: u8,
@@ -155,7 +174,35 @@ pub struct Ctx<'a> {
 }
 
 pub fn is_config_cmd(cmd: u8) -> bool {
-    (0x40..=0x60).contains(&cmd)
+    (0x40..=0x65).contains(&cmd)
+}
+
+/// Macro steps and routine nodes can be read or changed: available, and when encrypted, the user
+/// confirmed on the keyboard.
+fn data_open(s: &Security) -> bool {
+    store::available() && (!s.encrypted() || s.read_granted)
+}
+
+fn put_security(out: &mut [u8; 64], s: &Security) {
+    out[1] = s.encrypted() as u8
+        | (s.unlocked() as u8) << 1
+        | (s.read_granted as u8) << 2
+        | (s.prompting() as u8) << 3
+        | (s.enrolling() as u8) << 4
+        | (s.working() as u8) << 5
+        | (s.locked_out as u8) << 6
+        | (store::available() as u8) << 7;
+    out[2] = s.attempts_left();
+    out[3] = s.enroll as u8;
+    out[4] = s.len() as u8;
+    out[5] = s.classes();
+    out[6..10].copy_from_slice(&s.iterations().to_le_bytes());
+    out[10] = match s.confirming() {
+        None => 0,
+        Some(Purpose::Read) => 1,
+        Some(Purpose::Disable) => 2,
+        Some(Purpose::Wipe) => 3,
+    };
 }
 
 fn put_steps(out: &mut [u8], at: usize, steps: impl Iterator<Item = u32>) {
@@ -185,7 +232,9 @@ pub fn handle(req: &[u8], c: Ctx) -> ([u8; 64], After) {
             out[7] = NUM_LEDS as u8;
             out[8] = MODES as u8;
             out[9] = SOCD_PAIRS as u8;
-            out[10] = if c.status.safe_mode { STATUS_SAFE_MODE } else { 0 };
+            out[10] = if c.status.safe_mode { STATUS_SAFE_MODE } else { 0 }
+                | if c.security.encrypted() { STATUS_ENCRYPTED } else { 0 }
+                | if store::available() { 0 } else { STATUS_DATA_LOCKED };
             out[11] = MACROS as u8;
             out[12] = MAX_STEPS as u8;
             out[13] = c.status.usb_layout;
@@ -330,12 +379,18 @@ pub fn handle(req: &[u8], c: Ctx) -> ([u8; 64], After) {
             out[3] = c.switch_position;
             out[4] = c.mode;
             out[5] = c.status.config_rev;
-            out[6] = c.status.gamepad_on as u8 | (c.status.playing.is_some() as u8) << 1 | (c.kbd.rec.active as u8) << 2;
+            out[6] = c.status.gamepad_on as u8
+                | (c.status.playing.is_some() as u8) << 1
+                | (c.kbd.rec.active as u8) << 2
+                | (c.security.encrypted() as u8) << 3
+                | (store::available() as u8) << 4
+                | (c.security.read_granted as u8) << 5
+                | (c.security.captures_keys() as u8) << 6;
             out[7] = c.status.playing.unwrap_or(0xFF);
         }
         MACRO_HEADER => {
             let slot = arg(2) as usize;
-            if slot >= MACROS {
+            if slot >= MACROS || (arg(1) == 1 && !data_open(c.security)) {
                 out[1] = ERR;
             } else {
                 if arg(1) == 1 {
@@ -361,7 +416,7 @@ pub fn handle(req: &[u8], c: Ctx) -> ([u8; 64], After) {
         MACRO_STEPS => {
             let (slot, start) = (arg(2) as usize, arg(3) as usize);
             let count = (arg(4) as usize).min(MAX_MACRO_STEPS).min(MAX_STEPS.saturating_sub(start));
-            if slot >= MACROS || start >= MAX_STEPS {
+            if slot >= MACROS || start >= MAX_STEPS || !data_open(c.security) {
                 out[1] = ERR;
             } else {
                 if arg(1) == 1 {
@@ -382,7 +437,7 @@ pub fn handle(req: &[u8], c: Ctx) -> ([u8; 64], After) {
         }
         MACRO_COMMIT => {
             let slot = arg(1);
-            if (slot as usize) < MACROS && (arg(2) == 1 || arg(2) == 2) {
+            if (slot as usize) < MACROS && (arg(2) == 1 || arg(2) == 2) && data_open(c.security) {
                 out[1] = OK;
                 after = After::MacroCommit { slot, erase: arg(2) == 2 };
             } else {
@@ -422,7 +477,7 @@ pub fn handle(req: &[u8], c: Ctx) -> ([u8; 64], After) {
         }
         ROUTINE_HEADER => {
             let slot = arg(2) as usize;
-            if slot >= ROUTINES {
+            if slot >= ROUTINES || (arg(1) == 1 && !data_open(c.security)) {
                 out[1] = ERR;
             } else {
                 if arg(1) == 1 {
@@ -446,7 +501,7 @@ pub fn handle(req: &[u8], c: Ctx) -> ([u8; 64], After) {
         ROUTINE_NODES => {
             let (slot, start) = (arg(2) as usize, arg(3) as usize);
             let count = (arg(4) as usize).min(MAX_ROUTINE_NODES).min(routines::MAX_NODES.saturating_sub(start));
-            if slot >= ROUTINES || start >= routines::MAX_NODES {
+            if slot >= ROUTINES || start >= routines::MAX_NODES || !data_open(c.security) {
                 out[1] = ERR;
             } else {
                 out[1] = slot as u8;
@@ -469,7 +524,7 @@ pub fn handle(req: &[u8], c: Ctx) -> ([u8; 64], After) {
         }
         ROUTINE_COMMIT => {
             let slot = arg(1);
-            if (slot as usize) < ROUTINES && (arg(2) == 1 || arg(2) == 2) {
+            if (slot as usize) < ROUTINES && (arg(2) == 1 || arg(2) == 2) && data_open(c.security) {
                 out[1] = OK;
                 after = After::RoutineCommit { slot, erase: arg(2) == 2 };
             } else {
@@ -489,6 +544,46 @@ pub fn handle(req: &[u8], c: Ctx) -> ([u8; 64], After) {
             let slot = arg(1);
             out[1] = OK;
             after = After::RoutineRun(if (slot as usize) < ROUTINES { Some(slot) } else { None });
+        }
+        SEC_STATUS => put_security(&mut out, c.security),
+        SEC_ENROLL => {
+            match arg(1) {
+                1 => {
+                    c.security.start_enroll();
+                }
+                2 => c.security.cancel(),
+                _ => {}
+            }
+            put_security(&mut out, c.security);
+        }
+        SEC_ENABLE => {
+            let salt: [u8; 16] = core::array::from_fn(|i| arg(1 + i));
+            out[1] = if c.security.enable(salt) { OK } else { ERR };
+        }
+        SEC_CONFIRM => {
+            let purpose = match arg(1) {
+                1 => Some(Purpose::Read),
+                2 => Some(Purpose::Disable),
+                3 => Some(Purpose::Wipe),
+                _ => None,
+            };
+            out[1] = match purpose {
+                Some(p) => {
+                    if c.security.request(p, c.diag.ms) {
+                        OK
+                    } else {
+                        ERR
+                    }
+                }
+                None => {
+                    c.security.cancel();
+                    OK
+                }
+            };
+        }
+        SEC_LOCK => {
+            out[1] = OK;
+            after = After::Lock;
         }
         MACRO_PLAY => {
             let slot = arg(1);

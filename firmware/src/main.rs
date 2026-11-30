@@ -31,8 +31,10 @@ mod effect_tables;
 mod openrgb;
 mod routines;
 mod safety;
+mod security;
 mod sensors;
 mod stack;
+mod store;
 mod switch;
 mod usb_at32;
 
@@ -115,6 +117,7 @@ struct State {
     routines: routines::Routines,
     /// Routine being uploaded by the host.
     rstaging: routines::Staging,
+    security: security::Security,
     gamepad: gamepad::Gamepad,
     status: confproto::Status,
 }
@@ -193,7 +196,7 @@ fn init_state(mode: u8) -> &'static mut State {
         addr_of_mut!((*p).lights).write(leds::Leds::new());
         addr_of_mut!((*p).staging).write(macros::Staging::new());
         addr_of_mut!((*p).routines).write(routines::Routines::new());
-        (*addr_of_mut!((*p).routines)).reload();
+        addr_of_mut!((*p).security).write(security::Security::new());
         addr_of_mut!((*p).rstaging).write(routines::Staging::new());
         addr_of_mut!((*p).player).write(macros::Player::new());
         addr_of_mut!((*p).gamepad).write(gamepad::Gamepad::new((*p).global.gamepad));
@@ -213,6 +216,7 @@ fn main() -> ! {
     }
 
     let mut cp = cortex_m::Peripherals::take().unwrap();
+    stack::guard(&mut cp.MPU);
     cp.DCB.enable_trace();
     DWT::unlock();
     cp.DWT.enable_cycle_counter();
@@ -251,6 +255,18 @@ fn main() -> ! {
         // Safe mode: routines don't run.
         st.routines.disabled = st.status.safe_mode;
     }
+    // Macros and routines: loaded now, or once the passphrase is typed. Safe mode: neither.
+    #[cfg(not(feature = "scanner"))]
+    {
+        let encrypted = st.security.init();
+        if st.status.safe_mode {
+            st.security.skip();
+            store::disable();
+        } else if !encrypted {
+            store::load(None, 0);
+        }
+        st.routines.reload();
+    }
     let layout = if st.status.safe_mode { gamepad::Layout::None } else { gamepad::Layout::from_flags(st.global.gamepad) };
     st.status.usb_layout = layout as u8;
 
@@ -266,6 +282,8 @@ fn main() -> ! {
     let mut pending_consumer = false;
     #[cfg(not(feature = "scanner"))]
     let mut mouse_keys = mouse::Mouse::new();
+    #[cfg(not(feature = "scanner"))]
+    let mut was_capturing = false;
     #[cfg(not(feature = "scanner"))]
     let mut pending_mouse: Option<[u8; mouse::REPORT_LEN]> = None;
     // Restart requested by the host (new USB interfaces).
@@ -346,6 +364,10 @@ fn main() -> ! {
         let _ = media.pull_raw_output(&mut buf);
 
         if let Ok(n) = vendor.pull_raw_output(&mut buf) {
+            // Handlers see a full 64-byte report: a short packet reads as zeros, never out of
+            // bounds.
+            let n = n.min(buf.len());
+            buf[n..].fill(0);
             if n >= 9 && buf[..9] == ENTER_BOOTLOADER {
                 safety::enter_bootloader();
             }
@@ -357,7 +379,7 @@ fn main() -> ! {
                     st.status.gamepad_on = st.gamepad.on();
                     st.status.playing = st.player.playing();
                     let (resp, after) = confproto::handle(
-                        &buf[..n],
+                        &buf,
                         confproto::Ctx {
                             cfg: &mut st.cfg,
                             matrix: &mut st.matrix,
@@ -365,6 +387,7 @@ fn main() -> ! {
                             staging: &mut st.staging,
                             routines: &mut st.routines,
                             rstaging: &mut st.rstaging,
+                            security: &mut st.security,
                             status: st.status,
                             mode: st.mode,
                             switch_position: sw.position(),
@@ -425,7 +448,7 @@ fn main() -> ! {
                                 pending_report = true;
                                 pending_consumer = true;
                             }
-                            st.staging.commit(slot as usize, erase);
+                            let _ = st.staging.commit(slot as usize, erase);
                         }
                         confproto::After::Record(on) => {
                             if on {
@@ -440,7 +463,7 @@ fn main() -> ! {
                                 pending_report = true;
                                 pending_consumer = true;
                             }
-                            st.rstaging.commit(slot as usize, erase);
+                            let _ = st.rstaging.commit(slot as usize, erase);
                             st.routines.reload();
                         }
                         confproto::After::RoutineRun(slot) => match slot {
@@ -453,6 +476,7 @@ fn main() -> ! {
                                 }
                             }
                         },
+                        confproto::After::Lock => lock(st),
                         confproto::After::MacroPlay(slot) => {
                             if st.player.stop() {
                                 pending_report = true;
@@ -471,7 +495,7 @@ fn main() -> ! {
                         }
                         confproto::After::Restart => restart_at = Some(ms.wrapping_add(100)),
                     }
-                } else if let Some(resp) = st.rgb.handle(&buf[..n], &mut st.light, &mut st.lights) {
+                } else if let Some(resp) = st.rgb.handle(&buf, &mut st.light, &mut st.lights) {
                     let _ = vendor.push_raw_input(&resp);
                 }
                 if st.rgb.save_requested {
@@ -536,6 +560,7 @@ fn main() -> ! {
             fx.observe(&st.matrix, &st.light);
             fx.render(&st.light, &mut st.lights, ms);
             st.routines.overlay(&mut st.lights, ms);
+            st.security.overlay(&mut st.lights, ms);
             let t3 = DWT::cycle_count();
             diag_acc.cyc[1] += t1.wrapping_sub(t0);
             diag_acc.cyc[2] += t2.wrapping_sub(t1);
@@ -546,9 +571,26 @@ fn main() -> ! {
                 pending_report = true;
                 pending_consumer = true;
             }
-            let muted = mute_until.is_some();
+            // Passphrase or confirmation being typed: the keys are the keyboard's, none reach the host.
+            let capturing = st.security.captures_keys();
+            if capturing {
+                if !was_capturing {
+                    pending_report = true;
+                    pending_consumer = true;
+                }
+                let event = st.security.step(&st.matrix, ms);
+                if security_event(event, st) {
+                    pending_report = true;
+                    pending_consumer = true;
+                }
+            } else if was_capturing {
+                // Keys still down from the passphrase must not type when released.
+                kbd.swallow_held(&st.matrix);
+            }
+            was_capturing = capturing;
+            let muted = mute_until.is_some() || capturing;
             let gp_keys = keyboard::GamepadKeys { on: st.gamepad.on(), exclusive: st.gamepad.exclusive() };
-            let mut ev = kbd.update(&st.matrix, &st.cfg, gp_keys, ms);
+            let mut ev = if capturing { keyboard::Events::default() } else { kbd.update(&st.matrix, &st.cfg, gp_keys, ms) };
             if muted {
                 ev = keyboard::Events { report_changed: ev.report_changed, mouse_changed: ev.mouse_changed, ..Default::default() };
             }
@@ -713,6 +755,50 @@ fn main() -> ! {
     }
 }
 
+/// Locks the encrypted data: macros and routines stop until the passphrase is typed again.
+#[cfg(not(feature = "scanner"))]
+fn lock(st: &mut State) {
+    if st.security.encrypted() {
+        st.routines.stop_all();
+        st.routines.release_all();
+        st.player.stop();
+        st.security.lock();
+        st.routines.reload();
+    }
+}
+
+/// Applies a passphrase / confirmation result. Returns true if held keys were released.
+#[cfg(not(feature = "scanner"))]
+fn security_event(event: security::Event, st: &mut State) -> bool {
+    use security::{Event, Purpose};
+    match event {
+        Event::None | Event::GaveUp => false,
+        Event::Unlocked(key, session) => {
+            store::load(Some(key), session);
+            st.routines.reload();
+            false
+        }
+        Event::Enabled(key, session) => {
+            store::reseal_all(Some(key), session);
+            false
+        }
+        Event::Confirmed(Purpose::Read) => false,
+        Event::Confirmed(Purpose::Disable) => {
+            store::reseal_all(None, 0);
+            st.security.disabled();
+            false
+        }
+        Event::Confirmed(Purpose::Wipe) => {
+            st.routines.stop_all();
+            let held = st.routines.release_all() | st.player.stop();
+            store::wipe();
+            st.security.wiped();
+            st.routines.reload();
+            held
+        }
+    }
+}
+
 /// Applies what routines asked for this loop. Returns true if a saved setting changed.
 #[cfg(not(feature = "scanner"))]
 fn apply_routine(out: &routines::Outputs, st: &mut State, kbd: &mut keyboard::Keyboard, global_dirty: &mut bool) -> bool {
@@ -787,6 +873,9 @@ fn apply_routine(out: &routines::Outputs, st: &mut State, kbd: &mut keyboard::Ke
             _ => !st.gamepad.active,
         };
     }
+    if out.lock {
+        lock(st);
+    }
     if let Some(n) = out.macro_play {
         st.player.press(n);
         st.player.release(n);
@@ -807,6 +896,10 @@ fn key_action(code: u16, st: &mut State, global_dirty: &mut bool) -> bool {
         0x2100..=0x21FF => rgb_action(code, &mut st.light, &mut st.lights),
         kc::GAME_MODE => st.cfg.game_mode = !st.cfg.game_mode,
         kc::SNAP_TAP => st.cfg.snap_tap = !st.cfg.snap_tap,
+        kc::LOCK => {
+            lock(st);
+            return false;
+        }
         kc::GAMEPAD_TOGGLE => {
             st.gamepad.active = !st.gamepad.active;
             return false;
