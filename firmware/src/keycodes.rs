@@ -12,7 +12,7 @@
 //! | `0x2030 + n`       | `DF(n)`: set the default layer                           |
 //! | `0x21xx`           | lighting (0x2108: accurate colours / brighter)           |
 //! | `0x2200`           | enter bootloader                                         |
-//! | `0x2300 + n`       | mode M(n+1) (until the switch moves); `0x2303` next mode |
+//! | `0x2300 + n`       | mode M(n+1); `0x2303` next mode |
 //! | `0x2400`           | toggle game mode (GUI keys disabled); `0x2401` Snap Tap  |
 //! | `0x2500 + n`       | performance: Rapid Trigger, actuation, sensitivity       |
 //! | `0x2600 + n`       | gamepad button n; `0x2610..0x2619` sticks and triggers   |

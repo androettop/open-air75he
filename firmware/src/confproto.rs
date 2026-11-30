@@ -90,6 +90,11 @@ pub const SEC_LOCK: u8 = 0x65;
 /// `[66, slot, start]` → `[66, slot, start, count, i32 × count]`: live values of the routine's
 /// sensor nodes (0 for other nodes), refreshed while asked for.
 pub const ROUTINE_PEEK: u8 = 0x66;
+/// `[67, 0 read | 1 write, keycodes u16 × 3]` → `[67, position, keycodes u16 × 3]`: what each
+/// position of the switch on the back does.
+pub const SWITCH: u8 = 0x67;
+/// `[68]` → `[68, modes, name × modes]`: every mode's name (12 bytes each).
+pub const MODE_NAMES: u8 = 0x68;
 const PEEK_CHUNK: usize = 15;
 /// GET_INFO status flags.
 pub const STATUS_SAFE_MODE: u8 = 1 << 0;
@@ -145,6 +150,8 @@ pub enum After {
     /// New gamepad settings: applied, saved; USB changes need a restart.
     Gamepad(u8),
     Restart,
+    /// New switch keys: saved with the global settings.
+    SwitchKeys([u16; 3]),
 }
 
 /// Live state reported by GET_INFO and GET_LAYER_STATE.
@@ -175,10 +182,12 @@ pub struct Ctx<'a> {
     pub light: &'a mut LightState,
     pub diag: Diag,
     pub leds: &'a crate::leds::Leds,
+    pub mode_names: [[u8; NAME_LEN]; MODES],
+    pub switch_keys: [u16; 3],
 }
 
 pub fn is_config_cmd(cmd: u8) -> bool {
-    (0x40..=0x66).contains(&cmd)
+    (0x40..=0x68).contains(&cmd)
 }
 
 /// Macro steps and routine nodes can be read or changed: available, and when encrypted, the user
@@ -560,6 +569,25 @@ pub fn handle(req: &[u8], c: Ctx) -> ([u8; 64], After) {
                 for k in 0..count {
                     out[4 + 4 * k..8 + 4 * k].copy_from_slice(&c.routines.peeked[start + k].to_le_bytes());
                 }
+            }
+        }
+        SWITCH => {
+            let mut keys = c.switch_keys;
+            if arg(1) == 1 {
+                for (k, key) in keys.iter_mut().enumerate() {
+                    *key = u16::from_le_bytes([arg(2 + 2 * k), arg(3 + 2 * k)]);
+                }
+                after = After::SwitchKeys(keys);
+            }
+            out[1] = c.switch_position;
+            for (k, key) in keys.iter().enumerate() {
+                out[2 + 2 * k..4 + 2 * k].copy_from_slice(&key.to_le_bytes());
+            }
+        }
+        MODE_NAMES => {
+            out[1] = MODES as u8;
+            for (k, name) in c.mode_names.iter().enumerate() {
+                out[2 + NAME_LEN * k..2 + NAME_LEN * (k + 1)].copy_from_slice(name);
             }
         }
         SEC_STATUS => put_security(&mut out, c.security),

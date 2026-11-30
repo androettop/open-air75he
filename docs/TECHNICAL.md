@@ -11,7 +11,7 @@ Rust (`no_std`) firmware and a WebHID configurator for the NuPhy Air75 HE.
 | Keys | 84 Hall-effect keys, 3.5 mm travel. |
 | Key sensing | Two 12-bit, 16-channel SPI ADCs (TI ADS795x-compatible): SPI1 (PA5–PA7) and SPI3 (PB3–PB5), shared chip-select PC4, behind analog multiplexers (select PA0, PA1, PA3). |
 | LEDs | Two IS31FL3733 drivers on I2C2 (PF6 SCL, PF7 SDA), addresses `0x50` and `0x53`. 96 RGB LEDs: 84 keys + 12 side bars. |
-| Mode switch | 3 positions (PC8/PC9): M1, M2, M3. |
+| Switch on the back | 3 positions (PC8/PC9); each works like an assignable key (by default M1, M2, M3). |
 | Debug | SWD pads next to the MCU ([RECOVERY.md](RECOVERY.md#wiring)). |
 
 The keyboard ships with NuPhy's bootloader. This firmware is installed through it and never touches

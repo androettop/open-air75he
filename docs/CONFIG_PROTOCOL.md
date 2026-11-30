@@ -6,7 +6,7 @@ selects the protocol:
 | First byte | Protocol |
 |---|---|
 | `0x01`–`0x09` | QMK OpenRGB rev. D ([OpenRGB](#openrgb)) |
-| `0x40`–`0x66` | Configuration (below) |
+| `0x40`–`0x68` | Configuration (below) |
 | `55 06 00 02 01 00 00 00 01` | Enter the bootloader ([BOOTLOADER.md](BOOTLOADER.md#entering-it)) |
 
 Each response echoes the command in byte 0. 16-bit values are little-endian. `OK = 0`, `ERR = 1`;
@@ -14,9 +14,12 @@ unknown commands reply `[cmd, ERR]`. Code: `firmware/src/confproto.rs`, `package
 
 ## Modes
 
-- 3 modes, one per switch position: M1 left (index 0), M2 centre (1), M3 right (2), all held in RAM.
-  Factory: M1 Gaming, M2 Windows, M3 Mac.
-- `SET_MODE` or a mode key overrides the switch until it moves.
+- 3 modes (index 0–2), all held in RAM. Factory: M1 Gaming, M2 Windows, M3 Mac.
+- The active mode changes with `SET_MODE`, a mode key, a routine or the switch on the back; the
+  keyboard starts in the one its switch position selects, or else the last one used.
+- The switch on the back has 3 positions (left, centre, right). Moving it to a position works like
+  pressing a key, set per position with `SWITCH` (by default M1, M2, M3); the same on every mode and
+  layer.
 - Each mode: 8 layers (0 base, 1 Fn), key settings, 8 Snap Tap pairs and whether they apply,
   lighting, game mode, 12-byte name.
 - Macros and gamepad settings are shared by all modes.
@@ -65,6 +68,8 @@ unknown commands reply `[cmd, ERR]`. Code: `firmware/src/confproto.rs`, `package
 | `0x64` | SEC_CONFIRM | `[64, 1 read / 2 disable / 3 wipe / 0 cancel]` | `[64, OK/ERR]` |
 | `0x65` | SEC_LOCK | — | `[65, OK]` |
 | `0x66` | ROUTINE_PEEK | `[66, slot, start]` | `[66, slot, start, count, i32 × count]`: live value of each node from `start` (sensors; 0 for the rest, and for random numbers). The keyboard evaluates them about 10 times a second for 2 s after each request. |
+| `0x67` | SWITCH | `[67, 0 read / 1 write, keycode u16 × 3]` | `[67, position, keycode u16 × 3]`: what each position of the switch on the back does (left to right); writing saves |
+| `0x68` | MODE_NAMES | — | `[68, modes, name × modes]` (12 bytes each) |
 
 `op`: 0 read, 1 set.
 
@@ -290,7 +295,7 @@ for its live preview. LED order: [LIGHTING.md](LIGHTING.md#leds).
 | `0x2140 + n` | Side bar effect `n` (0–4) |
 | `0x2160`–`0x2167` | Side bars: brightness +/−, hue +/−, speed +/−, multicolour, previous effect |
 | `0x2200` | Enter the bootloader |
-| `0x2300 + n` | Mode M(n+1) until the switch moves; `0x2303` next mode |
+| `0x2300 + n` | Mode M(n+1); `0x2303` next mode |
 | `0x2400` | Toggle game mode |
 | `0x2401` | Toggle Snap Tap |
 | `0x2500`–`0x2505` | All keys: Rapid Trigger, continuous RT, actuation −/+ 0.1 mm, RT sensitivity finer/coarser |

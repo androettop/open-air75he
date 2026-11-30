@@ -9,7 +9,8 @@ Open-source firmware and web configurator for the **NuPhy Air75 HE** Hall-effect
 ## Features
 
 - Per-key actuation point, Rapid Trigger, Snap Tap (SOCD) and N-key rollover.
-- 8 layers and 3 modes (M1 Gaming, M2 Windows, M3 Mac), selected with the side switch.
+- 8 layers and 3 modes (M1 Gaming, M2 Windows, M3 Mac). The switch on the back picks them, or
+  does whatever you assign to each of its positions.
 - 23 key lighting effects, independent side bars, per-key colours and OpenRGB support.
 - Colour-calibrated LEDs (precise or bright mode).
 - Macros: record them on the keyboard, edit every step, set a fixed delay, import and export JSON.

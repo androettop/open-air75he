@@ -59,13 +59,16 @@ pub struct Config {
 }
 
 pub struct Global {
-    /// Unused; kept for the storage format.
+    /// Mode in use, for the next boot when the switch's position doesn't pick one.
     pub active_mode: u8,
     /// Calibrated travel per key (ADC counts); 0 = default.
     pub travel: [u16; N],
     pub color: ColorCal,
     /// Gamepad settings (`gamepad::ENABLED`, …).
     pub gamepad: u8,
+    /// What each position of the switch on the back does (keycodes, left to right): by default
+    /// the three modes.
+    pub switch_keys: [u16; 3],
 }
 
 /// Keymap + per-key settings + Snap Tap + lighting (keys 6, bars 5, brightness 1, custom 3·N) +
@@ -75,7 +78,9 @@ const MODE_LEN: usize = MODE_LEN_V1 + 1;
 const MODE_LEN_V1: usize = LAYERS * N * 2 + N * 4 + SOCD_PAIRS * 2 + 6 + 5 + 1 + N * 3 + 1 + NAME_LEN;
 // The whole block must fit in a 2 KB sector.
 const _: () = assert!(16 + MODE_LEN.div_ceil(4) * 4 <= 0x800);
-const GLOBAL_LEN: usize = GLOBAL_LEN_V2 + 1;
+const GLOBAL_LEN: usize = GLOBAL_LEN_V3 + 6;
+/// Global block before the switch keys.
+const GLOBAL_LEN_V3: usize = GLOBAL_LEN_V2 + 1;
 /// Global block before the gamepad settings.
 const GLOBAL_LEN_V2: usize = 1 + N * 2 + 7;
 /// Global block before the side bars had their own gains.
@@ -226,12 +231,15 @@ impl Config {
     }
 }
 
+/// The switch selects M1, M2, M3 unless set otherwise.
+pub const DEFAULT_SWITCH_KEYS: [u16; 3] = [crate::keycodes::MODE, crate::keycodes::MODE + 1, crate::keycodes::MODE + 2];
+
 impl Global {
     pub fn load() -> Self {
-        let mut g = Self { active_mode: 0, travel: [0; N], color: ColorCal::DEFAULT, gamepad: crate::gamepad::DEFAULT_FLAGS };
+        let mut g = Self { active_mode: 0, travel: [0; N], color: ColorCal::DEFAULT, gamepad: crate::gamepad::DEFAULT_FLAGS, switch_keys: DEFAULT_SWITCH_KEYS };
         let mut buf = [0u8; GLOBAL_LEN];
         let len = read_block_upto(GLOBAL_SECTOR, MAGIC_GLOBAL, &mut buf).or_else(|| read_block_upto(OLD_GLOBAL_SECTOR, MAGIC_GLOBAL, &mut buf));
-        if matches!(len, Some(GLOBAL_LEN | GLOBAL_LEN_V2 | GLOBAL_LEN_V1)) {
+        if matches!(len, Some(GLOBAL_LEN | GLOBAL_LEN_V3 | GLOBAL_LEN_V2 | GLOBAL_LEN_V1)) {
             let mut r = Reader { b: &buf, o: 0 };
             g.active_mode = r.u8().min(MODES as u8 - 1);
             for t in g.travel.iter_mut() {
@@ -241,8 +249,13 @@ impl Global {
             let precise = r.u8() != 0;
             let side_gain = if len != Some(GLOBAL_LEN_V1) { [r.u8(), r.u8(), r.u8()] } else { ColorCal::DEFAULT.side_gain };
             g.color = ColorCal { gain, side_gain, precise };
-            if len == Some(GLOBAL_LEN) {
+            if matches!(len, Some(GLOBAL_LEN | GLOBAL_LEN_V3)) {
                 g.gamepad = r.u8();
+            }
+            if len == Some(GLOBAL_LEN) {
+                for k in g.switch_keys.iter_mut() {
+                    *k = r.u16();
+                }
             }
         }
         g
@@ -259,6 +272,9 @@ impl Global {
             w.bytes(&[c.gain[0], c.gain[1], c.gain[2], c.precise as u8]);
             w.bytes(&c.side_gain);
             w.bytes(&[self.gamepad]);
+            for &k in &self.switch_keys {
+                w.u16(k);
+            }
         });
     }
 }

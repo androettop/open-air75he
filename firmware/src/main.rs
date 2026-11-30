@@ -101,9 +101,11 @@ core::arch::global_asm!(
 
 struct State {
     global: config::Global,
-    /// Active mode: set by the switch, overridable by the host or a `MODE` key until the
-    /// switch moves again.
+    /// Active mode: picked by the switch (when its position selects one), a `MODE` key, a routine
+    /// or the host.
     mode: u8,
+    /// The active mode changed: remember it for the next boot (saved a moment later).
+    mode_changed: bool,
     /// Working copy of the active mode, plus all modes in RAM.
     cfg: config::Config,
     modes: [config::Config; config::MODES],
@@ -162,6 +164,8 @@ impl State {
         self.mode = p;
         self.cfg = self.modes[p as usize];
         self.apply_mode();
+        self.global.active_mode = p;
+        self.mode_changed = true;
         true
     }
 }
@@ -177,7 +181,16 @@ static mut STATE: core::mem::MaybeUninit<State> = core::mem::MaybeUninit::uninit
 
 /// Loads the configuration into `STATE`, field by field. Call once.
 #[inline(never)]
-fn init_state(mode: u8) -> &'static mut State {
+/// The mode to start in: the one the switch's position selects, or else the last one used.
+fn boot_mode(global: &config::Global, position: u8) -> u8 {
+    match keycodes::classify(global.switch_keys[(position as usize).min(2)]) {
+        keycodes::Kind::Mode(p) => p,
+        _ => global.active_mode,
+    }
+    .min(config::MODES as u8 - 1)
+}
+
+fn init_state(position: u8) -> &'static mut State {
     use core::ptr::{addr_of, addr_of_mut};
     #[allow(static_mut_refs)]
     let p = unsafe { STATE.as_mut_ptr() };
@@ -185,6 +198,7 @@ fn init_state(mode: u8) -> &'static mut State {
         // All zeros is a valid bit pattern for every field, so references into it are sound.
         core::ptr::write_bytes(p, 0, 1);
         addr_of_mut!((*p).global).write(config::Global::load());
+        let mode = boot_mode(&*addr_of!((*p).global), position);
         for i in 0..config::MODES {
             (*addr_of_mut!((*p).modes[i])).load_into(i);
         }
@@ -292,6 +306,7 @@ fn main() -> ! {
     // Changes made from the keyboard itself (lighting, game mode) are saved after a few seconds.
     #[cfg(not(feature = "scanner"))]
     let mut dirty_at: Option<u32> = None;
+    let mut mode_saved_at: Option<u32> = None;
     // Host-requested mute (key test, calibration): no key reports until this time.
     #[cfg(not(feature = "scanner"))]
     let mut mute_until: Option<u32> = None;
@@ -378,6 +393,7 @@ fn main() -> ! {
                     st.status.gamepad_flags = st.gamepad.flags;
                     st.status.gamepad_on = st.gamepad.on();
                     st.status.playing = st.player.playing();
+                    let mode_names: [[u8; config::NAME_LEN]; config::MODES] = core::array::from_fn(|i| if i == st.mode as usize { st.cfg.name } else { st.modes[i].name });
                     let (resp, after) = confproto::handle(
                         &buf,
                         confproto::Ctx {
@@ -396,6 +412,8 @@ fn main() -> ! {
                             diag: confproto::Diag { ms, ..diag },
                             leds: &st.lights,
                             color: st.global.color,
+                            mode_names,
+                            switch_keys: st.global.switch_keys,
                         },
                     );
                     let _ = vendor.push_raw_input(&resp);
@@ -493,6 +511,11 @@ fn main() -> ! {
                             global_dirty = false;
                         }
                         confproto::After::Restart => restart_at = Some(ms.wrapping_add(100)),
+                        confproto::After::SwitchKeys(keys) => {
+                            st.global.switch_keys = keys;
+                            st.global.save();
+                            global_dirty = false;
+                        }
                     }
                 } else if let Some(resp) = st.rgb.handle(&buf, &mut st.light, &mut st.lights) {
                     let _ = vendor.push_raw_input(&resp);
@@ -534,12 +557,31 @@ fn main() -> ! {
 
         #[cfg(not(feature = "scanner"))]
         {
+            // Moving the switch presses what its new position is set to (by default, a mode).
             if let Some(pos) = sw.poll(ms) {
-                if st.switch_mode(pos) {
-                    kbd.reset_layers();
-                    pending_report = true;
-                    pending_consumer = true;
+                let code = st.global.switch_keys[(pos as usize).min(2)];
+                if macros::playable(code) {
+                    st.routines.tap(code);
+                } else {
+                    let mut out = routines::Outputs::default();
+                    out.key(code);
+                    if apply_routine(&out, st, kbd, &mut global_dirty) {
+                        dirty_at = Some(ms);
+                    }
+                    st.status.config_rev = st.status.config_rev.wrapping_add(1);
                 }
+                pending_report = true;
+                pending_consumer = true;
+            }
+            // Remember the mode for the next boot, a few seconds after it last changed.
+            if st.mode_changed {
+                st.mode_changed = false;
+                mode_saved_at = Some(ms);
+            }
+            if mode_saved_at.is_some_and(|t| ms.wrapping_sub(t) > 3_000) {
+                mode_saved_at = None;
+                st.global.save();
+                global_dirty = false;
             }
             let t0 = DWT::cycle_count();
             // Keys of each mux position are processed, and the LEDs fed, while SPI reads the next one.

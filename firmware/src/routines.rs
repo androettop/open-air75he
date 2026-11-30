@@ -244,7 +244,7 @@ pub struct Outputs {
 }
 
 impl Outputs {
-    fn key(&mut self, code: u16) {
+    pub fn key(&mut self, code: u16) {
         if self.key_count < self.keys.len() {
             self.keys[self.key_count] = code;
             self.key_count += 1;
@@ -389,6 +389,12 @@ impl Routines {
             let n = node(slot, i);
             self.peeked[i] = if (S_KEY_DEPTH..=S_MATH).contains(&n.kind) && n.kind != S_RANDOM { self.sensor(slot, &n, io, 4) } else { 0 };
         }
+    }
+
+    /// Presses and releases a key that goes in the reports (`macros::playable`), like a tap node.
+    pub fn tap(&mut self, code: u16) {
+        self.hold(code, true);
+        self.tap_up = Some(code);
     }
 
     pub fn running_mask(&self) -> u8 {
