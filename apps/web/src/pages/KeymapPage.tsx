@@ -554,6 +554,11 @@ function LayerLinks({ layer, onJump }: LayerLinksProps) {
   )
 }
 
+/** Palette tab where a keycode is: layer keys have their own tab, the rest go by category. */
+function tabOf(code: number): string {
+  return parseLayerCode(code) ? 'layers' : describeKeycode(code).category
+}
+
 /** What the switch on the back does at each position (read from the keyboard), and how to change it. */
 function useSwitchKeys() {
   const { t } = useTranslation()
@@ -591,6 +596,14 @@ export default function KeymapPage() {
   const [switchEdit, setSwitchEdit] = useState(0)
   const onSwitch = selected === SWITCH_KEY
   const [tab, setTab] = useState(() => takeIntent('keymap').category ?? 'letters')
+  /** Bumped to scroll the palette to the current keycode. */
+  const [reveal, setReveal] = useState(0)
+  /** Shows `code` in the palette: its tab, scrolled to its keycap. */
+  const show = useCallback((code: number | undefined) => {
+    if (code === undefined) return
+    setTab(tabOf(code))
+    setReveal((r) => r + 1)
+  }, [])
   const layers = info?.layers ?? 8
   const codes = useMemo(() => keymaps[layer] ?? [], [keymaps, layer])
 
@@ -634,11 +647,37 @@ export default function KeymapPage() {
   useEffect(() => {
     positionRef.current = switchPosition
   }, [switchPosition])
-  const onKeyGesture = useCallback((g: KeyGesture) => {
-    if (g.phase !== 'start') return
-    if (g.index === SWITCH_KEY) setSwitchEdit(positionRef.current)
-    setSelected((s) => (s === g.index ? null : g.index))
-  }, [])
+  const latest = useRef({ codes, switchKeys: switchKeys.state?.keys, selected })
+  useEffect(() => {
+    latest.current = { codes, switchKeys: switchKeys.state?.keys, selected }
+  })
+  const onKeyGesture = useCallback(
+    (g: KeyGesture) => {
+      if (g.phase !== 'start') return
+      const { codes: now, switchKeys: keys, selected: was } = latest.current
+      if (was === g.index) {
+        setSelected(null)
+        return
+      }
+      setSelected(g.index)
+      if (g.index === SWITCH_KEY) {
+        setSwitchEdit(positionRef.current)
+        show(keys?.[positionRef.current])
+      } else {
+        show(now[g.index])
+      }
+    },
+    [show],
+  )
+  /** Another layer: shows where the selected key's assignment is on it. */
+  const changeLayer = (l: number) => {
+    setLayerIndex(l)
+    if (selected !== null && selected !== SWITCH_KEY) show(keymaps[l]?.[selected])
+  }
+  const editSwitch = (position: number) => {
+    setSwitchEdit(position)
+    show(switchKeys.state?.keys[position])
+  }
   const tips = useTooltipScope({ openDelay: 300 })
 
   // Shortcuts for the selected key: Delete disables it, Backspace makes it transparent, Esc
@@ -680,7 +719,7 @@ export default function KeymapPage() {
       <Stack gap="10px" {...tips.props}>
         <HStack h="8" gap="2" justify="space-between">
           <HStack gap="1" minW="0">
-            <LayerBar layer={layer} onChange={setLayerIndex} />
+            <LayerBar layer={layer} onChange={changeLayer} />
             <LayerMenu layer={layer} />
           </HStack>
           <KeycodeSearch query={query} onQuery={setQuery} onSubmit={submitSearch} />
@@ -694,7 +733,7 @@ export default function KeymapPage() {
             <SwitchCard
               state={{ ...switchKeys.state, position: switchPosition }}
               editing={switchEdit}
-              onEdit={setSwitchEdit}
+              onEdit={editSwitch}
               onReset={() => void switchKeys.set([...DEFAULT_SWITCH_KEYS])}
             />
           ) : (
@@ -702,12 +741,12 @@ export default function KeymapPage() {
               layer={layer}
               selected={onSwitch ? null : selected}
               tab={tab}
-              onLayer={setLayerIndex}
+              onLayer={changeLayer}
               onAssign={(c) => void assign(c)}
             />
           )}
           <Box p="3" minH="0" h="full">
-            <KeycodePalette current={current} allowTransparent={layer > 0 && !onSwitch} layers={layers} query={query} onPick={(c) => void assign(c)} tab={tab} onTab={setTab} />
+            <KeycodePalette current={current} allowTransparent={layer > 0 && !onSwitch} layers={layers} query={query} onPick={(c) => void assign(c)} tab={tab} onTab={setTab} reveal={reveal} />
           </Box>
           {tab === 'gamepad' ? (
             <GamepadContext />
@@ -719,6 +758,7 @@ export default function KeymapPage() {
               onJump={(l, key) => {
                 setLayerIndex(l)
                 setSelected(key)
+                show(keymaps[l]?.[key])
               }}
             />
           )}

@@ -1,4 +1,4 @@
-import { memo, useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, memo, useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Box, Button, Grid, HStack, NativeSelect, Stack, Tabs, Text } from '@chakra-ui/react'
 import { useTranslation } from 'react-i18next'
 import {
@@ -242,10 +242,22 @@ export interface KeycodePaletteProps {
   /** Category shown (controlled: the page shows notices for it). */
   tab: string
   onTab: (tab: string) => void
+  /** Changes when the current keycode should be brought into view (its tab is already `tab`). */
+  reveal?: number
 }
 
 /** All assignable keycodes as keycaps: by category or by search, plus the layer keys. One click assigns. */
-export function KeycodePalette({ current, allowTransparent, layers, query, onPick, tab, onTab }: KeycodePaletteProps) {
+export function KeycodePalette({ current, allowTransparent, layers, query, onPick, tab, onTab, reveal }: KeycodePaletteProps) {
+  const root = useRef<HTMLDivElement>(null)
+  // Scrolls the current keycode into view once its tab has rendered.
+  useEffect(() => {
+    if (reveal === undefined) return
+    const frame = requestAnimationFrame(() => {
+      const cap = root.current?.querySelector<HTMLElement>('[role="tabpanel"]:not([hidden]) [aria-pressed="true"]')
+      cap?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+    })
+    return () => cancelAnimationFrame(frame)
+  }, [reveal])
   const { t } = useTranslation()
   const locale = useLocale()
   const macros = useKeyboardSelect((k) => k.macros)
@@ -294,7 +306,7 @@ export function KeycodePalette({ current, allowTransparent, layers, query, onPic
 
   return (
     // Categories mount on first visit (not all ~300 keycaps up front) and stay mounted.
-    <Tabs.Root value={tab} onValueChange={(e) => onTab(e.value)} lazyMount variant="line" size="sm" display="flex" flexDirection="column" h="full" minH="0" gap="3" {...tips.props}>
+    <Tabs.Root ref={root} value={tab} onValueChange={(e) => onTab(e.value)} lazyMount variant="line" size="sm" display="flex" flexDirection="column" h="full" minH="0" gap="3" {...tips.props}>
       <HScroll active={tab}>
         <Tabs.List flexWrap="nowrap" minW="max-content">
           {groups.map((g) => (

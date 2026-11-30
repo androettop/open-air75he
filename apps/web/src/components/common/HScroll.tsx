@@ -63,9 +63,16 @@ export function HScroll({ children, active, fade = 'surface.raised' }: { childre
     }
   }, [update])
 
+  // Keeps the selected item in view, clear of the arrows (40 px each side).
   useEffect(() => {
-    const item = ref.current?.querySelector<HTMLElement>('[aria-selected="true"], [data-selected]')
-    item?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+    const el = ref.current
+    const item = el?.querySelector<HTMLElement>('[aria-selected="true"], [data-selected]')
+    if (!el || !item) return
+    const box = el.getBoundingClientRect()
+    const r = item.getBoundingClientRect()
+    const margin = 40
+    if (r.right > box.right - margin) el.scrollBy({ left: r.right - box.right + margin, behavior: 'smooth' })
+    else if (r.left < box.left + margin && el.scrollLeft > 0) el.scrollBy({ left: r.left - box.left - margin, behavior: 'smooth' })
   }, [active])
 
   const by = (dir: number) => {
