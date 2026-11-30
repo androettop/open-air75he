@@ -66,7 +66,7 @@ export const fr: Messages = {
   sidebar: { sections: 'Sections' },
   topbar: {
     unsaved: 'Non enregistré',
-    modes: 'Modes (choisis par le sélecteur)',
+    modes: 'Modes',
     modeActive: 'Mode M{{n}} actif',
     modeError: 'Impossible de changer de mode',
     saved: 'Enregistré',
@@ -765,7 +765,7 @@ export const fr: Messages = {
       sideColor: 'Règle la couleur des barres latérales.',
       speed: 'Règle la vitesse de l’effet (0–255).',
       layer: 'Active, désactive ou bascule une couche.',
-      mode: 'Passe au mode indiqué (jusqu’au prochain mouvement du sélecteur).',
+      mode: 'Passe au mode indiqué.',
       gamepad: 'Active, désactive ou bascule la manette.',
       setVar: 'Stocke une valeur dans une variable (V1–V8).',
       addVar: 'Ajoute une valeur à une variable (elle peut être négative).',
@@ -924,5 +924,15 @@ export const fr: Messages = {
     encryptError: 'Impossible de chiffrer',
     doneTitle: 'Chiffrement activé',
     doneText: 'La prochaine fois que vous brancherez le clavier, il vous demandera la phrase secrète.',
+  },
+  switch: {
+    title: 'Sélecteur arrière',
+    aria: 'Sélecteur arrière, sur {{position}}',
+    hint: 'Le placer sur une position revient à appuyer sur une touche. Identique dans tous les modes et couches.',
+    nothing: 'Rien',
+    now: 'Position actuelle',
+    pickHint: 'Choisissez dans la palette ce que fait {{position}}.',
+    reset: 'Réinitialiser',
+    error: 'Impossible d’enregistrer le sélecteur',
   },
 }

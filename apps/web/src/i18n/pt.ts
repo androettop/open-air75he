@@ -66,7 +66,7 @@ export const pt: Messages = {
   sidebar: { sections: 'Seções' },
   topbar: {
     unsaved: 'Não salvo',
-    modes: 'Modos (escolhidos pela chave seletora)',
+    modes: 'Modos',
     modeActive: 'Modo M{{n}} ativo',
     modeError: 'Não foi possível trocar de modo',
     saved: 'Salvo',
@@ -765,7 +765,7 @@ export const pt: Messages = {
       sideColor: 'Define a cor das barras laterais.',
       speed: 'Define a velocidade do efeito (0–255).',
       layer: 'Ativa, desativa ou alterna uma camada.',
-      mode: 'Troca para o modo indicado (até mover a chave).',
+      mode: 'Muda para o modo indicado.',
       gamepad: 'Liga, desliga ou alterna o controle.',
       setVar: 'Guarda um valor em uma variável (V1–V8).',
       addVar: 'Soma um valor a uma variável (pode ser negativo).',
@@ -924,5 +924,15 @@ export const pt: Messages = {
     encryptError: 'Não foi possível criptografar',
     doneTitle: 'Criptografia ativada',
     doneText: 'Na próxima vez que você conectar o teclado, ele pedirá a frase secreta.',
+  },
+  switch: {
+    title: 'Chave traseira',
+    aria: 'Chave traseira, em {{position}}',
+    hint: 'Movê-la para uma posição é como apertar uma tecla. É igual em todos os modos e camadas.',
+    nothing: 'Nada',
+    now: 'Posição atual',
+    pickHint: 'Escolha na paleta o que {{position}} faz.',
+    reset: 'Restaurar',
+    error: 'Não foi possível salvar a chave',
   },
 }

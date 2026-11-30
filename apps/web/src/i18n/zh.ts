@@ -67,7 +67,7 @@ export const zh: Messages = {
   sidebar: { sections: '版块' },
   topbar: {
     unsaved: '未保存',
-    modes: '模式（由拨动开关选择）',
+    modes: '模式',
     modeActive: '模式 M{{n}} 已启用',
     modeError: '无法切换模式',
     saved: '已保存',
@@ -766,7 +766,7 @@ export const zh: Messages = {
       sideColor: '设置侧边灯条的颜色。',
       speed: '设置灯效速度（0–255）。',
       layer: '开启、关闭或切换一个层。',
-      mode: '切换到指定模式（直到拨动开关）。',
+      mode: '切换到指定模式。',
       gamepad: '开启、关闭或切换手柄。',
       setVar: '将一个值存入变量（V1–V8）。',
       addVar: '给变量加上一个值（可以为负数）。',
@@ -925,5 +925,15 @@ export const zh: Messages = {
     encryptError: '无法加密',
     doneTitle: '加密已开启',
     doneText: '下次插入键盘时，它会要求输入密码短语。',
+  },
+  switch: {
+    title: '背部开关',
+    aria: '背部开关，位于 {{position}}',
+    hint: '拨到某个位置就相当于按下一个按键。所有模式和层都相同。',
+    nothing: '无',
+    now: '当前位置',
+    pickHint: '在面板中选择 {{position}} 的功能。',
+    reset: '恢复默认',
+    error: '无法保存开关设置',
   },
 }

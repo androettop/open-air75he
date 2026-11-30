@@ -1,11 +1,13 @@
 import { memo, useRef, type CSSProperties, type MouseEvent, type PointerEvent } from 'react'
 import { Box, chakra, useSlotRecipe } from '@chakra-ui/react'
+import { useTranslation } from 'react-i18next'
 import { KEY_LAYOUT, KEYBOARD_ROWS, KEYBOARD_WIDTH_U, type KeyPosition } from '@open-air75he/protocol'
 import type { LiveFeed } from '../../state/live'
 import { GamepadIcon } from '../common/GamepadIcon'
-import { RENDER } from './geometry'
 import { LedCanvas } from './LedCanvas'
 import { LiveKeyLayers, type LiveKeys } from './LiveKeyLayers'
+import { useLayerState } from '../../state/liveLayerContext'
+import { RENDER, SWITCH_KEY } from './geometry'
 
 /**
  * How a key is drawn (static state, DOM). Everything is optional; defaults to the printed legend.
@@ -46,6 +48,8 @@ export interface KeyboardViewProps {
   onKeyGesture?: (gesture: KeyGesture) => void
   /** Report `enter` events while dragging across keys (multi-select, painting). */
   drag?: boolean
+  /** The switch on the back can be picked like a key (index `SWITCH_KEY`), in this state. */
+  switchState?: 'idle' | 'selected'
   ariaLabel: string
 }
 
@@ -115,6 +119,82 @@ const KeyCap = memo(function KeyCap({ pos, visual, interactive }: KeyCapProps) {
     </chakra.button>
   )
 }, sameKey)
+
+const INSERT = KEY_LAYOUT.find((k) => k.name === 'Insert')
+/** Width of the switch's slot, in keys. */
+const SWITCH_W = 1.25
+
+/**
+ * The 3-position switch on the back wall, seen from above: its slot ends where the Insert key ends,
+ * and the knob shows where it is now (live).
+ */
+function SwitchSlot({ state }: { state?: 'idle' | 'selected' }) {
+  const { t } = useTranslation()
+  const position = useLayerState().switchPosition
+  const { plate, gapU } = RENDER
+  const right = ((INSERT?.x ?? 14) + (INSERT?.w ?? 1) - gapU / 2) / KEYBOARD_WIDTH_U
+  const width = (SWITCH_W - gapU / 2) / KEYBOARD_WIDTH_U
+  const selected = state === 'selected'
+  const labels = ['M1', 'M2', 'M3']
+  const style: CSSProperties = {
+    left: pct(plate.left + plate.width * (right - width)),
+    width: pct(plate.width * width),
+    top: pct(plate.top * 0.2),
+    height: pct(plate.top * 0.55),
+  }
+  const body = (
+    <>
+      <Box
+        position="absolute"
+        top="1px"
+        bottom="1px"
+        rounded="full"
+        bg={selected ? 'brand.solid' : 'ink.faint'}
+        transition="left 0.15s ease"
+        aria-hidden
+        style={{ left: `calc(${(position * 100) / 3}% + 1px)`, width: 'calc(33.33% - 2px)' }}
+      />
+      {labels.map((l, i) => (
+        <chakra.span
+          key={l}
+          position="relative"
+          flex="1"
+          textAlign="center"
+          fontFamily="mono"
+          fontWeight="600"
+          lineHeight="1"
+          color={i === position ? (selected ? 'white' : 'keyboard.bg') : 'ink.faint'}
+          style={{ fontSize: '0.62cqw' }}
+          aria-hidden
+        >
+          {l}
+        </chakra.span>
+      ))}
+    </>
+  )
+  const common = {
+    position: 'absolute' as const,
+    display: 'flex',
+    alignItems: 'center',
+    rounded: 'full',
+    borderWidth: '1px',
+    borderColor: selected ? 'brand.solid' : 'keyboard.frame',
+    style,
+  }
+  const label = t('switch.aria', { position: labels[position] ?? '' })
+  if (state === undefined) {
+    return (
+      <Box {...common} role="img" aria-label={label}>
+        {body}
+      </Box>
+    )
+  }
+  return (
+    <chakra.button type="button" data-key={SWITCH_KEY} cursor="pointer" _hover={{ borderColor: 'brand.fg' }} aria-label={label} aria-pressed={selected} {...common}>
+      {body}
+    </chakra.button>
+  )
+}
 
 /** Unlit side bar (lit LEDs are drawn by `LedCanvas`). */
 function LightBar({ side }: { side: 'left' | 'right' }) {
@@ -211,7 +291,7 @@ function useKeyGestures(onKeyGesture: KeyboardViewProps['onKeyGesture'], drag: b
 }
 
 /** The Air75 HE drawn as outlines: frame, 84 keys and the light bars. */
-export function KeyboardView({ visuals, leds, live, onKeyGesture, drag = false, ariaLabel, brightness = 255 }: KeyboardViewProps & { brightness?: number }) {
+export function KeyboardView({ visuals, leds, live, onKeyGesture, drag = false, switchState, ariaLabel, brightness = 255 }: KeyboardViewProps & { brightness?: number }) {
   const { plate } = RENDER
   const interactive = onKeyGesture !== undefined
   const handlers = useKeyGestures(onKeyGesture, drag)
@@ -232,6 +312,7 @@ export function KeyboardView({ visuals, leds, live, onKeyGesture, drag = false, 
     >
       <LightBar side="left" />
       <LightBar side="right" />
+      <SwitchSlot state={interactive ? switchState : undefined} />
       <LiveKeyLayers live={live}>
         <Box position="absolute" style={{ left: pct(plate.left), top: pct(plate.top), width: pct(plate.width), height: pct(plate.height) }}>
           {KEY_LAYOUT.map((pos) => (

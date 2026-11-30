@@ -66,7 +66,7 @@ export const en: Messages = {
   sidebar: { sections: 'Sections' },
   topbar: {
     unsaved: 'Unsaved',
-    modes: 'Modes (picked by the switch)',
+    modes: 'Modes',
     modeActive: 'Mode M{{n}} active',
     modeError: 'Could not switch mode',
     saved: 'Saved',
@@ -765,7 +765,7 @@ export const en: Messages = {
       sideColor: 'Sets the side bars’ color.',
       speed: 'Sets the effect speed (0–255).',
       layer: 'Turns a layer on, off, or toggles it.',
-      mode: 'Switches to the given mode (until the switch moves).',
+      mode: 'Switches to the given mode.',
       gamepad: 'Turns the gamepad on, off, or toggles it.',
       setVar: 'Stores a value in a variable (V1–V8).',
       addVar: 'Adds a value to a variable (it can be negative).',
@@ -924,5 +924,15 @@ export const en: Messages = {
     encryptError: 'Could not encrypt',
     doneTitle: 'Encryption on',
     doneText: 'The next time you plug the keyboard in, it will ask for the passphrase.',
+  },
+  switch: {
+    title: 'Switch on the back',
+    aria: 'Switch on the back, at {{position}}',
+    hint: 'Moving it to a position is like pressing a key. The same in every mode and layer.',
+    nothing: 'Nothing',
+    now: 'Current position',
+    pickHint: 'Pick in the palette what {{position}} does.',
+    reset: 'Reset',
+    error: 'Could not save the switch',
   },
 }

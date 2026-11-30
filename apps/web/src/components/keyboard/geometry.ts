@@ -1,4 +1,7 @@
-import { KEYBOARD_ROWS, KEYBOARD_WIDTH_U, type KeyPosition } from '@open-air75he/protocol'
+import { KEY_LAYOUT, KEYBOARD_ROWS, KEYBOARD_WIDTH_U, type KeyPosition } from '@open-air75he/protocol'
+
+/** Gesture index of the switch on the back (after the 84 keys). */
+export const SWITCH_KEY = KEY_LAYOUT.length
 
 /**
  * Keyboard geometry as fractions of a 1680 × 708 reference: frame, plate and light bars.

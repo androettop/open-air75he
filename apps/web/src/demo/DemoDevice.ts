@@ -27,6 +27,8 @@ import {
   type RoutineSummary,
   type SecurityStatus,
   type SocdPair,
+  type SwitchState,
+  DEFAULT_SWITCH_KEYS,
 } from '@open-air75he/protocol'
 import { keyOf } from '../app/physicalKeys'
 import { KEYS, LAYERS, LEDS, MACRO_SLOTS, MACRO_STEPS, MODES, SOCD_PAIRS, factoryMode, type ModeConfig, type Rgb } from './defaults'
@@ -80,6 +82,7 @@ type Capture = 'none' | 'unlock' | 'enroll1' | 'enroll2'
 export class DemoDevice extends Air75Device {
   private modes: ModeConfig[] = Array.from({ length: MODES }, (_, i) => factoryMode(i))
   private modeIndex = 0
+  private switchKeys: [number, number, number] = [...DEFAULT_SWITCH_KEYS]
   private colorMode: ColorMode = 'precise'
   private gamepad: GamepadSettings = { enabled: false, xinput: false, withKeyboard: true, exclusive: true, circular: false }
   private usbLayout = gamepadLayout(this.gamepad)
@@ -369,6 +372,19 @@ export class DemoDevice extends Air75Device {
   override getMode(): Promise<ModeState> {
     const m = this.mode
     return Promise.resolve({ index: this.modeIndex, name: m.name, gameMode: m.gameMode, snapTap: m.snapTap, brightness: m.brightness })
+  }
+
+  override getModeNames(): Promise<string[]> {
+    return Promise.resolve(this.modes.map((m) => m.name))
+  }
+
+  override getSwitch(): Promise<SwitchState> {
+    return Promise.resolve({ position: this.modeIndex, keys: [...this.switchKeys] })
+  }
+
+  override setSwitch(keys: readonly [number, number, number]): Promise<SwitchState> {
+    this.switchKeys = [keys[0], keys[1], keys[2]]
+    return this.getSwitch()
   }
 
   override setMode(index: number): Promise<void> {

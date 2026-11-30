@@ -218,9 +218,9 @@ export interface LayerState {
   defaultLayer: number
   /** Bitmap of active layers. */
   mask: number
-  /** 3-position switch position (0 left, 1 middle, 2 right). */
+  /** Position of the switch on the back (0 left, 1 middle, 2 right). */
   switchPosition: number
-  /** Active mode (the switch's, unless another was picked from the web or a key). */
+  /** Active mode. */
   mode: number
   /** Changes when a key changes a setting (the configuration should be re-read). */
   configRev: number
@@ -366,6 +366,8 @@ const CMD = {
   secConfirm: 0x64,
   secLock: 0x65,
   routinePeek: 0x66,
+  switchKeys: 0x67,
+  modeNames: 0x68,
 } as const
 
 const NODE_CHUNK = 4
@@ -376,6 +378,20 @@ const GAMEPAD_FLAGS = { enabled: 1, xinput: 2, withKeyboard: 4, exclusive: 8, ci
 
 const u32 = (r: Uint8Array, o: number) => (r[o] | (r[o + 1] << 8) | (r[o + 2] << 16) | (r[o + 3] << 24)) >>> 0
 const le32 = (v: number) => [v & 0xff, (v >>> 8) & 0xff, (v >>> 16) & 0xff, (v >>> 24) & 0xff]
+
+/** The switch on the back: a keycode per position (left, centre, right) and its position now. */
+export interface SwitchState {
+  position: number
+  keys: [number, number, number]
+}
+
+/** Factory switch keys: modes M1, M2, M3. */
+export const DEFAULT_SWITCH_KEYS: [number, number, number] = [0x2300, 0x2301, 0x2302]
+
+function parseSwitch(r: Uint8Array): SwitchState {
+  const k = (i: number) => r[2 + 2 * i] | (r[3 + 2 * i] << 8)
+  return { position: r[1], keys: [k(0), k(1), k(2)] }
+}
 
 function parseGamepad(r: Uint8Array): GamepadStatus {
   const f = r[1]
@@ -559,7 +575,27 @@ export class Air75Device {
     }
   }
 
-  /** Activates a mode until the switch is moved. */
+  /** Every mode's name, in order. */
+  async getModeNames(): Promise<string[]> {
+    const r = await this.channel.request([CMD.modeNames])
+    return Array.from({ length: r[1] }, (_, k) => {
+      const bytes = r.slice(2 + NAME_LEN * k, 2 + NAME_LEN * (k + 1))
+      const end = bytes.indexOf(0)
+      return decoder.decode(end >= 0 ? bytes.slice(0, end) : bytes)
+    })
+  }
+
+  /** What each position of the switch on the back does (left to right), and where it is now. */
+  async getSwitch(): Promise<SwitchState> {
+    return parseSwitch(await this.channel.request([CMD.switchKeys, 0]))
+  }
+
+  /** Sets (and saves) what each position of the switch does. */
+  async setSwitch(keys: readonly [number, number, number]): Promise<SwitchState> {
+    return parseSwitch(await this.channel.request([CMD.switchKeys, 1, ...keys.flatMap((k) => [k & 0xff, (k >> 8) & 0xff])], 2000))
+  }
+
+  /** Activates a mode. */
   async setMode(index: number): Promise<void> {
     const r = await this.channel.request([CMD.setMode, index], 3000)
     if (r[1] !== 0) throw new DeviceError(`Invalid mode: ${index}`)

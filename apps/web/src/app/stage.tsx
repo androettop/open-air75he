@@ -12,10 +12,10 @@ import { stageStore, useStageProps } from './stageStore'
  * `drag` to also get `enter` events while the pointer is dragged across keys. High-rate data
  * (`leds`, `live`) are feeds drawn on canvas: keep their identity stable.
  */
-export function KeyboardStage({ ariaLabel, visuals, leds, live, onKeyGesture, drag }: KeyboardViewProps) {
+export function KeyboardStage({ ariaLabel, visuals, leds, live, onKeyGesture, drag, switchState }: KeyboardViewProps) {
   useLayoutEffect(() => {
-    stageStore.set({ ariaLabel, visuals, leds, live, onKeyGesture, drag })
-  }, [ariaLabel, visuals, leds, live, onKeyGesture, drag])
+    stageStore.set({ ariaLabel, visuals, leds, live, onKeyGesture, drag, switchState })
+  }, [ariaLabel, visuals, leds, live, onKeyGesture, drag, switchState])
   useLayoutEffect(() => () => stageStore.reset(), [])
   return null
 }
@@ -34,7 +34,7 @@ export function StageContent({ children }: { children: ReactNode }) {
  * gestures to the active view.
  */
 export function StageHost({ width }: { width: string }) {
-  const { ariaLabel, visuals, leds, live, onKeyGesture, drag, content } = useStageProps()
+  const { ariaLabel, visuals, leds, live, onKeyGesture, drag, switchState, content } = useStageProps()
   const brightness = useKeyboardSelect((k) => k.mode?.brightness ?? 255)
   const interactive = onKeyGesture !== undefined
   // Stable callback: the view's latest handler is read at event time.
@@ -56,6 +56,7 @@ export function StageHost({ width }: { width: string }) {
       brightness={brightness}
       onKeyGesture={interactive ? forward : undefined}
       drag={drag}
+      switchState={switchState}
     />
     </Box>
   )

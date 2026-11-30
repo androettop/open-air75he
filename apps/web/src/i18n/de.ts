@@ -66,7 +66,7 @@ export const de: Messages = {
   sidebar: { sections: 'Bereiche' },
   topbar: {
     unsaved: 'Nicht gespeichert',
-    modes: 'Modi (per Schalter gewählt)',
+    modes: 'Modi',
     modeActive: 'Modus M{{n}} aktiv',
     modeError: 'Modus konnte nicht gewechselt werden',
     saved: 'Gespeichert',
@@ -765,7 +765,7 @@ export const de: Messages = {
       sideColor: 'Setzt die Farbe der Seitenleisten.',
       speed: 'Setzt die Effektgeschwindigkeit (0–255).',
       layer: 'Schaltet eine Ebene ein, aus oder um.',
-      mode: 'Wechselt in den angegebenen Modus (bis der Schalter bewegt wird).',
+      mode: 'Wechselt in den angegebenen Modus.',
       gamepad: 'Schaltet das Gamepad ein, aus oder um.',
       setVar: 'Speichert einen Wert in einer Variable (V1–V8).',
       addVar: 'Addiert einen Wert zu einer Variable (er kann negativ sein).',
@@ -924,5 +924,15 @@ export const de: Messages = {
     encryptError: 'Verschlüsseln fehlgeschlagen',
     doneTitle: 'Verschlüsselung an',
     doneText: 'Wenn du die Tastatur das nächste Mal einsteckst, fragt sie nach der Passphrase.',
+  },
+  switch: {
+    title: 'Schalter hinten',
+    aria: 'Schalter hinten, auf {{position}}',
+    hint: 'Ihn auf eine Position zu schieben ist wie ein Tastendruck. In allen Modi und Ebenen gleich.',
+    nothing: 'Nichts',
+    now: 'Aktuelle Position',
+    pickHint: 'Wähle in der Palette, was {{position}} tut.',
+    reset: 'Zurücksetzen',
+    error: 'Der Schalter konnte nicht gespeichert werden',
   },
 }

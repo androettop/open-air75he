@@ -63,7 +63,7 @@ export const mo = (n: number): number => 0x2000 | (n & 0x0f)
 export const tg = (n: number): number => 0x2010 | (n & 0x0f)
 /** Leaves only layer n active (plus the base). */
 export const to = (n: number): number => 0x2020 | (n & 0x0f)
-/** Changes the base layer until the mode switch moves. */
+/** Changes the base layer (until the mode changes). */
 export const df = (n: number): number => 0x2030 | (n & 0x0f)
 /** Tap = HID key `key`, hold = layer n. */
 export const lt = (n: number, key: number): number => 0x3000 | ((n & 0x07) << 8) | (key & 0xff)
@@ -247,14 +247,14 @@ const LAYER_CODES: KeycodeInfo[] = (['mo', 'tg', 'to', 'df'] as const).flatMap((
   }),
 )
 
-const MODE_UNTIL_SWITCH: Record<Locale, (n: number) => string> = {
-  es: (n) => `Modo M${n} (hasta mover el switch)`,
-  en: (n) => `Mode M${n} (until the switch moves)`,
-  pt: (n) => `Modo M${n} (até mover a chave seletora)`,
-  fr: (n) => `Mode M${n} (jusqu’au prochain changement du sélecteur)`,
-  de: (n) => `Modus M${n} (bis der Schalter umgelegt wird)`,
-  ja: (n) => `モード M${n}（スイッチを切り替えるまで）`,
-  zh: (n) => `模式 M${n}（直到拨动开关）`,
+const MODE_SELECT: Record<Locale, (n: number) => string> = {
+  es: (n) => `Cambiar al modo M${n}`,
+  en: (n) => `Switch to mode M${n}`,
+  pt: (n) => `Mudar para o modo M${n}`,
+  fr: (n) => `Passer au mode M${n}`,
+  de: (n) => `Zu Modus M${n} wechseln`,
+  ja: (n) => `モード M${n} に切り替え`,
+  zh: (n) => `切换到模式 M${n}`,
 }
 
 const KEY_EFFECT_MODES: Record<keyof typeof KEY_EFFECT_NAMES, number> = {
@@ -334,7 +334,7 @@ const ALL_KEYS = tr('todas las teclas', 'all keys', 'todas as teclas', 'toutes l
 
 /** Settings of the mode, changed from the keyboard. */
 const SETTINGS: KeycodeInfo[] = [
-  kc(KC_NEXT_MODE, 'M▸', tr('Siguiente modo (hasta mover el switch)', 'Next mode (until the switch moves)', 'Próximo modo (até mover a chave)', 'Mode suivant (jusqu’au prochain changement du sélecteur)', 'Nächster Modus (bis der Schalter umgelegt wird)', '次のモード（スイッチを切り替えるまで）', '下一个模式（直到拨动开关）'), 'settings'),
+  kc(KC_NEXT_MODE, 'M▸', tr('Siguiente modo', 'Next mode', 'Próximo modo', 'Mode suivant', 'Nächster Modus', '次のモード', '下一个模式'), 'settings'),
   kc(
     KC_GAME_MODE,
     tr('Juego', 'Game', 'Jogo', 'Jeu', 'Spiel', 'ゲーム', '游戏'),
@@ -563,7 +563,7 @@ export const KEYCODES: readonly KeycodeInfo[] = [
   ),
   ...COLORS.map((color, n) => kc(KC_RGB_PRESET + n, `RGB${n}`, each((l) => `${COLOR[l]}: ${color[l]}`), 'lighting')),
   ...LIGHTING_EXTRA,
-  ...Array.from({ length: 3 }, (_, n) => kc(KC_MODE + n, `M${n + 1}`, each((l) => MODE_UNTIL_SWITCH[l](n + 1)), 'settings')),
+  ...Array.from({ length: 3 }, (_, n) => kc(KC_MODE + n, `M${n + 1}`, each((l) => MODE_SELECT[l](n + 1)), 'settings')),
   ...SETTINGS,
   kc(
     KC_BOOTLOADER,

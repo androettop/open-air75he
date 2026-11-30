@@ -2,7 +2,7 @@ import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState, type
 import { Box, Button, Grid, HStack, IconButton, Input, InputGroup, Kbd, Menu, Portal, Stack, Text, chakra } from '@chakra-ui/react'
 import { useTranslation } from 'react-i18next'
 import { LuBan, LuCopy, LuEllipsis, LuEraser, LuGamepad2, LuMousePointerClick, LuSearch, LuX, LuZap } from 'react-icons/lu'
-import { CATEGORY_LABELS, KC_NO, KC_TRNS, KEY_LAYOUT, describeKeycode, isGamepadCode, macroSlot, parseLayerCode } from '@open-air75he/protocol'
+import { CATEGORY_LABELS, DEFAULT_SWITCH_KEYS, KC_NO, KC_TRNS, KEY_LAYOUT, describeKeycode, isGamepadCode, macroSlot, parseLayerCode, type SwitchState } from '@open-air75he/protocol'
 import { gamepadIdle, gamepadInput, keycodeDisplay } from '../app/keycodeDisplay'
 import { GamepadIcon } from '../components/common/GamepadIcon'
 import { HScroll } from '../components/common/HScroll'
@@ -16,6 +16,8 @@ import { KeycodePalette } from '../components/keymap/KeycodePalette'
 import { searchKeycodes } from '../components/keymap/search'
 import { Keycap } from '../components/keymap/Keycap'
 import { type KeyGesture, type KeyVisual } from '../components/keyboard/KeyboardView'
+import { SWITCH_KEY } from '../components/keyboard/geometry'
+import { SwitchCard } from '../components/keymap/SwitchCard'
 import { useTooltipScope } from '../components/ui/tooltip-scope'
 import { toaster } from '../components/ui/toaster-store'
 import { useLocale } from '../i18n'
@@ -552,6 +554,30 @@ function LayerLinks({ layer, onJump }: LayerLinksProps) {
   )
 }
 
+/** What the switch on the back does at each position (read from the keyboard), and how to change it. */
+function useSwitchKeys() {
+  const { t } = useTranslation()
+  const api = useKeyboardSelect((k) => k.api)
+  const [state, setState] = useState<SwitchState | null>(null)
+  useEffect(() => {
+    if (!api) return
+    let cancelled = false
+    void api.getSwitch().then((s) => !cancelled && setState(s), () => undefined)
+    return () => {
+      cancelled = true
+    }
+  }, [api])
+  const set = async (keys: [number, number, number]) => {
+    if (!api) return
+    try {
+      setState(await api.setSwitch(keys))
+    } catch (e) {
+      toaster.create({ type: 'error', title: t('switch.error'), description: errorText(e) })
+    }
+  }
+  return { state, set }
+}
+
 export default function KeymapPage() {
   const { t } = useTranslation()
   const locale = useLocale()
@@ -559,6 +585,11 @@ export default function KeymapPage() {
   const [layer, setLayerIndex] = useState(0)
   const [selected, setSelected] = useState<number | null>(null)
   const [query, setQuery] = useState('')
+  const switchKeys = useSwitchKeys()
+  const switchPosition = useLayerState().switchPosition
+  /** Position of the switch the palette assigns to (while the switch is selected). */
+  const [switchEdit, setSwitchEdit] = useState(0)
+  const onSwitch = selected === SWITCH_KEY
   const [tab, setTab] = useState(() => takeIntent('keymap').category ?? 'letters')
   const layers = info?.layers ?? 8
   const codes = useMemo(() => keymaps[layer] ?? [], [keymaps, layer])
@@ -586,6 +617,11 @@ export default function KeymapPage() {
 
   const assign = async (code: number) => {
     if (selected === null) return
+    if (selected === SWITCH_KEY) {
+      const keys = [...(switchKeys.state?.keys ?? DEFAULT_SWITCH_KEYS)] as [number, number, number]
+      keys[switchEdit] = code
+      return switchKeys.set(keys)
+    }
     try {
       await setKey(layer, selected, code)
     } catch (e) {
@@ -593,8 +629,15 @@ export default function KeymapPage() {
     }
   }
   // Stable: the shared keyboard isn't updated on every render of this page.
+  // Picking the switch edits the position it is in now.
+  const positionRef = useRef(switchPosition)
+  useEffect(() => {
+    positionRef.current = switchPosition
+  }, [switchPosition])
   const onKeyGesture = useCallback((g: KeyGesture) => {
-    if (g.phase === 'start') setSelected((s) => (s === g.index ? null : g.index))
+    if (g.phase !== 'start') return
+    if (g.index === SWITCH_KEY) setSwitchEdit(positionRef.current)
+    setSelected((s) => (s === g.index ? null : g.index))
   }, [])
   const tips = useTooltipScope({ openDelay: 300 })
 
@@ -603,11 +646,11 @@ export default function KeymapPage() {
   const onShortcut = useEffectEvent((e: globalThis.KeyboardEvent) => {
     if (selected === null || e.ctrlKey || e.metaKey || e.altKey || e.repeat) return
     if ((e.target as HTMLElement | null)?.closest('input, textarea, select, [contenteditable="true"], [role="dialog"], [role="menu"]')) return
-    const code = codes[selected] ?? KC_NO
+    const code = selected === SWITCH_KEY ? (switchKeys.state?.keys[switchEdit] ?? KC_NO) : (codes[selected] ?? KC_NO)
     if (e.key === 'Delete') {
       e.preventDefault()
       if (code !== KC_NO) void assign(KC_NO)
-    } else if (e.key === 'Backspace' && layer > 0) {
+    } else if (e.key === 'Backspace' && layer > 0 && selected !== SWITCH_KEY) {
       e.preventDefault()
       if (code !== KC_TRNS) void assign(KC_TRNS)
     } else if (e.key === 'Escape') {
@@ -620,9 +663,9 @@ export default function KeymapPage() {
     return () => window.removeEventListener('keydown', listener)
   }, [])
 
-  const current = selected !== null ? (codes[selected] ?? KC_NO) : null
+  const current = onSwitch ? (switchKeys.state?.keys[switchEdit] ?? null) : selected !== null ? (codes[selected] ?? KC_NO) : null
   const submitSearch = () => {
-    const best = searchKeycodes(query, locale, layer > 0)[0]
+    const best = searchKeycodes(query, locale, layer > 0 && !onSwitch)[0]
     if (best) void assign(best.code)
   }
 
@@ -632,6 +675,7 @@ export default function KeymapPage() {
         ariaLabel={t('keymap.keyboardAria', { n: layer })}
         visuals={visuals}
         onKeyGesture={onKeyGesture}
+        switchState={onSwitch ? 'selected' : 'idle'}
       />
       <Stack gap="10px" {...tips.props}>
         <HStack h="8" gap="2" justify="space-between">
@@ -646,15 +690,24 @@ export default function KeymapPage() {
           templateColumns={{ base: '1fr', lg: '248px minmax(0, 1fr)', '2xl': '272px minmax(0, 1fr) 280px' }}
           h={{ lg: PANEL_H }}
         >
-          <KeyCard
-            layer={layer}
-            selected={selected}
-            tab={tab}
-            onLayer={setLayerIndex}
-            onAssign={(c) => void assign(c)}
-          />
+          {onSwitch && switchKeys.state ? (
+            <SwitchCard
+              state={{ ...switchKeys.state, position: switchPosition }}
+              editing={switchEdit}
+              onEdit={setSwitchEdit}
+              onReset={() => void switchKeys.set([...DEFAULT_SWITCH_KEYS])}
+            />
+          ) : (
+            <KeyCard
+              layer={layer}
+              selected={onSwitch ? null : selected}
+              tab={tab}
+              onLayer={setLayerIndex}
+              onAssign={(c) => void assign(c)}
+            />
+          )}
           <Box p="3" minH="0" h="full">
-            <KeycodePalette current={current} allowTransparent={layer > 0} layers={layers} query={query} onPick={(c) => void assign(c)} tab={tab} onTab={setTab} />
+            <KeycodePalette current={current} allowTransparent={layer > 0 && !onSwitch} layers={layers} query={query} onPick={(c) => void assign(c)} tab={tab} onTab={setTab} />
           </Box>
           {tab === 'gamepad' ? (
             <GamepadContext />

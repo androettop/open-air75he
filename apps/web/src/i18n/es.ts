@@ -65,7 +65,7 @@ export const es = {
   sidebar: { sections: 'Secciones' },
   topbar: {
     unsaved: 'Sin guardar',
-    modes: 'Modos (los elige el switch)',
+    modes: 'Modos',
     modeActive: 'Modo M{{n}} activo',
     modeError: 'No se pudo cambiar de modo',
     saved: 'Guardado',
@@ -764,7 +764,7 @@ export const es = {
       sideColor: 'Cambia el color de las barras laterales.',
       speed: 'Cambia la velocidad del efecto (0–255).',
       layer: 'Activa, desactiva o alterna una capa.',
-      mode: 'Cambia al modo indicado (hasta mover el switch).',
+      mode: 'Cambia al modo indicado.',
       gamepad: 'Enciende, apaga o alterna el mando.',
       setVar: 'Guarda un valor en una variable (V1–V8).',
       addVar: 'Suma un valor a una variable (puede ser negativo).',
@@ -923,6 +923,16 @@ export const es = {
     encryptError: 'No se pudo cifrar',
     doneTitle: 'Cifrado activado',
     doneText: 'La próxima vez que conectes el teclado te pedirá la frase.',
+  },
+  switch: {
+    title: 'Interruptor trasero',
+    aria: 'Interruptor trasero, en {{position}}',
+    hint: 'Moverlo a una posición es como apretar una tecla. Es igual en todos los modos y capas.',
+    nothing: 'Nada',
+    now: 'Posición actual',
+    pickHint: 'Elige en la paleta qué hace {{position}}.',
+    reset: 'Restablecer',
+    error: 'No se pudo guardar el interruptor',
   },
 }
 

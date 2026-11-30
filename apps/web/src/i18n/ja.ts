@@ -67,7 +67,7 @@ export const ja: Messages = {
   sidebar: { sections: 'セクション' },
   topbar: {
     unsaved: '未保存',
-    modes: 'モード（切り替えスイッチで選択）',
+    modes: 'モード',
     modeActive: 'モード M{{n}} が有効',
     modeError: 'モードを切り替えられませんでした',
     saved: '保存しました',
@@ -766,7 +766,7 @@ export const ja: Messages = {
       sideColor: 'サイドライトの色を設定します。',
       speed: 'エフェクトの速度を設定します（0–255）。',
       layer: 'レイヤーをオン、オフ、または切り替えます。',
-      mode: '指定のモードに切り替えます（スイッチを動かすまで）。',
+      mode: '指定したモードに切り替えます。',
       gamepad: 'ゲームパッドをオン、オフ、または切り替えます。',
       setVar: '変数（V1–V8）に値を保存します。',
       addVar: '変数に値を加算します（負の値も可）。',
@@ -925,5 +925,15 @@ export const ja: Messages = {
     encryptError: '暗号化できませんでした',
     doneTitle: '暗号化がオンになりました',
     doneText: '次にキーボードを接続すると、パスフレーズを求められます。',
+  },
+  switch: {
+    title: '背面スイッチ',
+    aria: '背面スイッチ（{{position}}）',
+    hint: 'スイッチを動かすと、その位置に割り当てたキーを押したのと同じになります。すべてのモードとレイヤーで共通です。',
+    nothing: 'なし',
+    now: '現在の位置',
+    pickHint: '{{position}} の動作をパレットから選んでください。',
+    reset: 'リセット',
+    error: 'スイッチを保存できませんでした',
   },
 }

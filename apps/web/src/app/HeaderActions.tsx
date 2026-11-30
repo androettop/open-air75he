@@ -88,11 +88,13 @@ function RenameDialog({ open, onClose }: { open: boolean; onClose: () => void })
   )
 }
 
-/** Active mode: switch (until the hardware switch moves), rename, export, import and reset. */
+/** Active mode: switch, rename, export, import and reset. */
 export function ModeMenu() {
   const { t } = useTranslation()
-  const { info, mode, switchMode, importMode, resetDefaults } = useKeyboard()
+  const { api, info, mode, switchMode, importMode, resetDefaults } = useKeyboard()
   const [busy, setBusy] = useState(false)
+  /** Every mode's name, read when the menu opens. */
+  const [names, setNames] = useState<string[]>([])
   const [renaming, setRenaming] = useState(false)
   const fileInput = useRef<HTMLInputElement>(null)
   const exportMode = useExport()
@@ -134,7 +136,7 @@ export function ModeMenu() {
           e.currentTarget.value = ''
         }}
       />
-      <Menu.Root positioning={{ placement: 'bottom-end' }}>
+      <Menu.Root positioning={{ placement: 'bottom-end' }} onOpenChange={(e) => e.open && void api?.getModeNames().then(setNames, () => undefined)}>
         <Menu.Trigger asChild>
           <Button variant="outline" size="sm" loading={busy}>
             <Box as="span" fontFamily="mono" fontSize="xs" color="brand.fg">
@@ -158,7 +160,7 @@ export function ModeMenu() {
                     <Box as="span" fontFamily="mono" fontSize="xs" color="ink.faint" w="6">
                       {id}
                     </Box>
-                    {index === mode.index ? mode.name : t('common.mode', { n: index + 1 })}
+                    {index === mode.index ? mode.name : names[index] || t('common.mode', { n: index + 1 })}
                     {index === mode.index && (
                       <Box ms="auto" color="brand.solid">
                         <LuCheck />
