@@ -87,6 +87,10 @@ pub const SEC_ENABLE: u8 = 0x63;
 pub const SEC_CONFIRM: u8 = 0x64;
 /// `[cmd]` → `[cmd, OK]`: lock now (or try the passphrase again after giving up).
 pub const SEC_LOCK: u8 = 0x65;
+/// `[66, slot, start]` → `[66, slot, start, count, i32 × count]`: live values of the routine's
+/// sensor nodes (0 for other nodes), refreshed while asked for.
+pub const ROUTINE_PEEK: u8 = 0x66;
+const PEEK_CHUNK: usize = 15;
 /// GET_INFO status flags.
 pub const STATUS_SAFE_MODE: u8 = 1 << 0;
 /// Macros and routines are encrypted.
@@ -174,7 +178,7 @@ pub struct Ctx<'a> {
 }
 
 pub fn is_config_cmd(cmd: u8) -> bool {
-    (0x40..=0x65).contains(&cmd)
+    (0x40..=0x66).contains(&cmd)
 }
 
 /// Macro steps and routine nodes can be read or changed: available, and when encrypted, the user
@@ -544,6 +548,19 @@ pub fn handle(req: &[u8], c: Ctx) -> ([u8; 64], After) {
             let slot = arg(1);
             out[1] = OK;
             after = After::RoutineRun(if (slot as usize) < ROUTINES { Some(slot) } else { None });
+        }
+        ROUTINE_PEEK => {
+            let (slot, start) = (arg(1), arg(2) as usize);
+            out[1] = slot;
+            out[2] = start as u8;
+            if (slot as usize) < ROUTINES && start < routines::MAX_NODES && data_open(c.security) {
+                c.routines.peek(slot);
+                let count = PEEK_CHUNK.min(routines::MAX_NODES - start);
+                out[3] = count as u8;
+                for k in 0..count {
+                    out[4 + 4 * k..8 + 4 * k].copy_from_slice(&c.routines.peeked[start + k].to_le_bytes());
+                }
+            }
         }
         SEC_STATUS => put_security(&mut out, c.security),
         SEC_ENROLL => {

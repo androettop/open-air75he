@@ -6,7 +6,7 @@ selects the protocol:
 | First byte | Protocol |
 |---|---|
 | `0x01`–`0x09` | QMK OpenRGB rev. D ([OpenRGB](#openrgb)) |
-| `0x40`–`0x65` | Configuration (below) |
+| `0x40`–`0x66` | Configuration (below) |
 | `55 06 00 02 01 00 00 00 01` | Enter the bootloader ([BOOTLOADER.md](BOOTLOADER.md#entering-it)) |
 
 Each response echoes the command in byte 0. 16-bit values are little-endian. `OK = 0`, `ERR = 1`;
@@ -64,6 +64,7 @@ unknown commands reply `[cmd, ERR]`. Code: `firmware/src/confproto.rs`, `package
 | `0x63` | SEC_ENABLE | `[63, salt(16)]` | `[63, OK/ERR]` |
 | `0x64` | SEC_CONFIRM | `[64, 1 read / 2 disable / 3 wipe / 0 cancel]` | `[64, OK/ERR]` |
 | `0x65` | SEC_LOCK | — | `[65, OK]` |
+| `0x66` | ROUTINE_PEEK | `[66, slot, start]` | `[66, slot, start, count, i32 × count]`: live value of each node from `start` (sensors; 0 for the rest, and for random numbers). The keyboard evaluates them about 10 times a second for 2 s after each request. |
 
 `op`: 0 read, 1 set.
 

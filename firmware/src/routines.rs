@@ -302,6 +302,13 @@ pub struct Routines {
     flash_all: Option<([u8; 3], u32)>,
     /// Safe mode: nothing runs.
     pub disabled: bool,
+    /// Live values of one routine's sensor nodes, for the editor: the slot asked for (and until
+    /// when, refreshed by each request) and the values of its last evaluation.
+    peek_slot: u8,
+    peek_asked: bool,
+    peek_until: u32,
+    peek_at: u32,
+    pub peeked: [i32; MAX_NODES],
 }
 
 impl Routines {
@@ -325,6 +332,11 @@ impl Routines {
             flashes: [Flash { led: 0, rgb: [0; 3], until: 0 }; FLASHES],
             flash_all: None,
             disabled: false,
+            peek_slot: 0xFF,
+            peek_asked: false,
+            peek_until: 0,
+            peek_at: 0,
+            peeked: [0; MAX_NODES],
         }
     }
 
@@ -349,6 +361,34 @@ impl Routines {
         self.cache[slot] = Cached { valid: h.is_some(), enabled: h.is_some_and(|h| h.enabled && h.nodes > 0), trigger: node(slot, 0) };
         self.run[slot] = Run::default();
         was
+    }
+
+    /// The editor shows routine `slot`: evaluate its sensor nodes for a while (see `peeked`).
+    pub fn peek(&mut self, slot: u8) {
+        if slot != self.peek_slot {
+            self.peeked = [0; MAX_NODES];
+        }
+        self.peek_slot = slot;
+        self.peek_asked = true;
+    }
+
+    /// Evaluates the peeked routine's sensors ~10 times a second while the editor keeps asking
+    /// (never random ones: that would change what the routines draw).
+    fn update_peek(&mut self, io: &Inputs) {
+        if self.peek_asked {
+            self.peek_asked = false;
+            self.peek_until = io.ms.wrapping_add(2000);
+        }
+        let slot = self.peek_slot as usize;
+        if slot >= ROUTINES || (io.ms.wrapping_sub(self.peek_until) as i32) >= 0 || io.ms.wrapping_sub(self.peek_at) < 100 {
+            return;
+        }
+        self.peek_at = io.ms;
+        let count = header(slot).map_or(0, |h| (h.nodes as usize).min(MAX_NODES));
+        for i in 0..count {
+            let n = node(slot, i);
+            self.peeked[i] = if (S_KEY_DEPTH..=S_MATH).contains(&n.kind) && n.kind != S_RANDOM { self.sensor(slot, &n, io, 4) } else { 0 };
+        }
     }
 
     pub fn running_mask(&self) -> u8 {
@@ -533,6 +573,7 @@ impl Routines {
     /// One loop: fires triggers, advances running routines, keeps typing statistics.
     /// `report_free`: the previous report was sent (a key change may happen now).
     pub fn step(&mut self, io: &Inputs, report_free: bool, out: &mut Outputs) {
+        self.update_peek(io);
         let mut pressed_now = [false; N];
         let mut new_presses = 0u16;
         for (i, p) in pressed_now.iter_mut().enumerate() {
