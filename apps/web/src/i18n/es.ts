@@ -82,7 +82,8 @@ export const es = {
     tryTyping: 'Prueba a escribir o haz clic en las teclas.',
     tryTapping: 'Toca las teclas para escucharlas.',
     flashedHint: 'Conectalo de nuevo para seguir configurándolo.',
-    unsupported: 'Hace falta Chrome, Edge o Brave de escritorio (WebHID).',
+    unsupported: 'Hace falta Chrome, Edge o Brave de escritorio (WebHID), o Firefox con la extensión',
+    firefoxAddon: 'WebHID for Firefox',
   },
   notice: {
     readError: 'No se pudo leer el teclado',

@@ -83,7 +83,8 @@ export const pt: Messages = {
     tryTyping: 'Experimente digitar, ou clique nas teclas.',
     tryTapping: 'Toque nas teclas para ouvi-las.',
     flashedHint: 'Conecte-o de novo para continuar configurando.',
-    unsupported: 'Requer Chrome, Edge ou Brave para desktop (WebHID).',
+    unsupported: 'Requer Chrome, Edge ou Brave para desktop (WebHID), ou Firefox com a extensão',
+    firefoxAddon: 'WebHID for Firefox',
   },
   notice: {
     readError: 'Não foi possível ler o teclado',

@@ -83,7 +83,8 @@ export const fr: Messages = {
     tryTyping: 'Essayez de taper, ou cliquez sur les touches.',
     tryTapping: 'Touchez les touches pour les entendre.',
     flashedHint: 'Reconnectez-le pour continuer à le configurer.',
-    unsupported: 'Nécessite Chrome, Edge ou Brave sur ordinateur (WebHID).',
+    unsupported: 'Nécessite Chrome, Edge ou Brave sur ordinateur (WebHID), ou Firefox avec l’extension',
+    firefoxAddon: 'WebHID for Firefox',
   },
   notice: {
     readError: 'Impossible de lire le clavier',

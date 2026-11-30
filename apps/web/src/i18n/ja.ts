@@ -84,7 +84,8 @@ export const ja: Messages = {
     tryTyping: '入力してみてください。キーをクリックしても鳴ります。',
     tryTapping: 'キーをタップして音を聞いてみてください。',
     flashedHint: '設定を続けるには、もう一度接続してください。',
-    unsupported: 'デスクトップ版の Chrome、Edge、Brave（WebHID）が必要です。',
+    unsupported: 'デスクトップ版の Chrome、Edge、Brave（WebHID）、または拡張機能を入れた Firefox が必要です：',
+    firefoxAddon: 'WebHID for Firefox',
   },
   notice: {
     readError: 'キーボードを読み取れませんでした',

@@ -83,7 +83,8 @@ export const de: Messages = {
     tryTyping: 'Tippe einfach los oder klicke auf die Tasten.',
     tryTapping: 'Tippe auf die Tasten, um sie zu hören.',
     flashedHint: 'Verbinde sie erneut, um sie weiter zu konfigurieren.',
-    unsupported: 'Erfordert Chrome, Edge oder Brave für Desktop (WebHID).',
+    unsupported: 'Erfordert Chrome, Edge oder Brave für Desktop (WebHID) oder Firefox mit dem Add-on',
+    firefoxAddon: 'WebHID for Firefox',
   },
   notice: {
     readError: 'Tastatur konnte nicht gelesen werden',

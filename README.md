@@ -17,7 +17,7 @@ Open-source firmware and web configurator for the **NuPhy Air75 HE** Hall-effect
 
 ## Getting started
 
-1. Open **[75he.androetto.dev](https://75he.androetto.dev)** in Chrome or Edge (WebHID).
+1. Open **[75he.androetto.dev](https://75he.androetto.dev)** in Chrome, Edge or Brave (WebHID), or in Firefox with the [WebHID for Firefox](https://addons.mozilla.org/firefox/addon/webhid-for-firefox/) add-on.
 2. Connect the keyboard, go to **Firmware** and install.
 3. You can go back to NuPhy's firmware at any time from the same page.
 

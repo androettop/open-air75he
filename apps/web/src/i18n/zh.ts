@@ -84,7 +84,8 @@ export const zh: Messages = {
     tryTyping: '试着打字，或点击按键。',
     tryTapping: '轻触按键，听听它们的声音。',
     flashedHint: '请重新连接键盘以继续配置。',
-    unsupported: '需要桌面版 Chrome、Edge 或 Brave（WebHID）。',
+    unsupported: '需要桌面版 Chrome、Edge 或 Brave（WebHID），或安装了扩展的 Firefox：',
+    firefoxAddon: 'WebHID for Firefox',
   },
   notice: {
     readError: '无法读取键盘',

@@ -80,7 +80,7 @@ cargo build --release -p open-air75he-flash
 
 It needs read/write access to `/dev/hidraw*` (udev rule or `sudo`).
 
-Web (Node ≥ 22, Chromium-based browser for WebHID):
+Web (Node ≥ 22; a Chromium-based browser, or Firefox with the [WebHID for Firefox](https://addons.mozilla.org/firefox/addon/webhid-for-firefox/) add-on):
 
 ```sh
 npm ci

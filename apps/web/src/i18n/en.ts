@@ -83,7 +83,8 @@ export const en: Messages = {
     tryTyping: 'Try typing, or click the keys.',
     tryTapping: 'Tap the keys to hear them.',
     flashedHint: 'Connect it again to keep configuring it.',
-    unsupported: 'Requires desktop Chrome, Edge or Brave (WebHID).',
+    unsupported: 'Requires desktop Chrome, Edge or Brave (WebHID), or Firefox with the add-on',
+    firefoxAddon: 'WebHID for Firefox',
   },
   notice: {
     readError: 'Could not read the keyboard',

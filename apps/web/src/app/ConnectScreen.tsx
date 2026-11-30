@@ -1,5 +1,5 @@
 import { lazy, Suspense, useCallback, useState } from 'react'
-import { Alert, Box, Button, Flex, HStack, Heading, Stack, Text } from '@chakra-ui/react'
+import { Alert, Box, Button, Flex, HStack, Heading, Link, Stack, Text } from '@chakra-ui/react'
 import { useTranslation } from 'react-i18next'
 import { LuPlug, LuUsb } from 'react-icons/lu'
 import { isWebHidAvailable } from '@open-air75he/protocol'
@@ -86,6 +86,9 @@ function FlashNotice() {
   )
 }
 
+/** Firefox add-on that provides WebHID. */
+const FIREFOX_ADDON = 'https://addons.mozilla.org/firefox/addon/webhid-for-firefox/'
+
 export function ConnectScreen() {
   const { t } = useTranslation()
   const { status, connect } = useKeyboard()
@@ -132,7 +135,16 @@ export function ConnectScreen() {
               <LuPlug /> {t('connect.button')}
             </Button>
             <Text color="ink.faint" style={{ fontSize: SIZE.hint }}>
-              {supported ? t('connect.hint') : t('connect.unsupported')}
+              {supported ? (
+                t('connect.hint')
+              ) : (
+                <>
+                  {t('connect.unsupported')}{' '}
+                  <Link href={FIREFOX_ADDON} target="_blank" rel="noopener noreferrer" color="brand.fg" textDecoration="underline">
+                    {t('connect.firefoxAddon')}
+                  </Link>
+                </>
+              )}
             </Text>
           </Stack>
         </Stack>
