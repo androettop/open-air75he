@@ -93,6 +93,7 @@ struct Kdf {
     u: [u8; 32],
     t: [u8; 32],
     left: u32,
+    total: u32,
 }
 
 impl Kdf {
@@ -102,7 +103,12 @@ impl Kdf {
         m.update(salt);
         m.update(&1u32.to_be_bytes());
         let u: [u8; 32] = m.finalize().into_bytes().into();
-        Self { mac, u, t: u, left: iterations.max(1) - 1 }
+        Self { mac, u, t: u, left: iterations.max(1) - 1, total: iterations.max(1) }
+    }
+
+    /// Progress, 0..=224 (the LED layout's width).
+    fn progress(&self) -> u32 {
+        (self.total - self.left) * 224 / self.total
     }
 
     /// Runs up to `n` iterations; the derived key once done.
@@ -540,12 +546,17 @@ impl Security {
             }
             self.flash = None;
         }
-        if self.kdf.is_some() {
-            // Deriving: amber breathing.
-            let v = ((ms / 4) % 256) as u8;
-            let v = if v > 127 { 255 - v } else { v };
+        if let Some((kdf, _)) = &self.kdf {
+            // Checking the passphrase: a blue progress bar sweeping left to right (never red or
+            // green, which mean wrong and right).
+            let done = kdf.progress();
             for i in 0..crate::leds::NUM_LEDS {
-                leds.set(i, 40 + v, (20 + v / 2) / 2, 0);
+                let x = crate::led_layout::LED_LAYOUT[i].0 as u32;
+                if x <= done {
+                    leds.set(i, 0, 90, 255);
+                } else {
+                    leds.set(i, 0, 8, 30);
+                }
             }
             return;
         }
