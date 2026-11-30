@@ -8,7 +8,6 @@ export function gamepadInput(code: number): number | null {
 }
 
 /** Outline colors of gamepad and macro keys, on the keyboard and in the palette. */
-export const GAMEPAD_TINT = '#3e8ed0'
 export const MACRO_TINT = '#d97706'
 
 export interface KeycodeDisplay {
@@ -30,7 +29,7 @@ export function keycodeDisplay(code: number, locale: Locale, macros: readonly (M
     const named = m.name.trim()
     return { label: named || info.label[locale], name: i18n.t('macros.keyName', { n, name: named || info.label[locale], lng: locale }), empty: false, tint: MACRO_TINT }
   }
-  return { label: info.label[locale], name: info.name[locale], empty: false, tint: isGamepadCode(code) ? GAMEPAD_TINT : undefined }
+  return { label: info.label[locale], name: info.name[locale], empty: false }
 }
 
 /** The gamepad keys do nothing now: disabled, or enabled but waiting for a restart. */

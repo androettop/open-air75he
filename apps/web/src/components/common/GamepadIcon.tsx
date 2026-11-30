@@ -23,10 +23,22 @@ const STICK_DIR: [number, number][] = [
   [0, 1],
 ]
 
-const label = (x: number, y: number, text: string, size = 7, weight = 700) => (
-  <text x={x} y={y} textAnchor="middle" dominantBaseline="central" fontSize={size} fontWeight={weight} fontFamily="system-ui, sans-serif" fill="currentColor" stroke="none">
+/** Text styles go inline: the app's global styles would override SVG font attributes. */
+const textStyle = (size: number, weight = 800) => ({ fontSize: `${size}px`, fontWeight: weight, fontFamily: 'inherit', letterSpacing: '-0.02em' })
+
+const label = (x: number, y: number, text: string, size: number) => (
+  <text x={x} y={y} textAnchor="middle" dominantBaseline="central" style={textStyle(size)} fill="currentColor" stroke="none">
     {text}
   </text>
+)
+
+/** A stick seen from above (smaller, so the L / R fits under it without touching). */
+const stick = (cap: ReactNode, side: 'L' | 'R') => (
+  <>
+    <circle cx="12" cy="8.2" r="6" />
+    {cap}
+    {label(12, 20.2, side, 9)}
+  </>
 )
 
 function shape(input: number): ReactNode {
@@ -35,7 +47,7 @@ function shape(input: number): ReactNode {
     return (
       <>
         <circle cx="12" cy="12" r="9.5" fill={face.fill} stroke="none" />
-        <text x="12" y="12.5" textAnchor="middle" dominantBaseline="central" fontSize="11" fontWeight="800" fontFamily="system-ui, sans-serif" fill={face.ink} stroke="none">
+        <text x="12" y="12.5" textAnchor="middle" dominantBaseline="central" style={textStyle(11)} fill={face.ink} stroke="none">
           {face.letter}
         </text>
       </>
@@ -54,32 +66,20 @@ function shape(input: number): ReactNode {
   if (input >= 0x10 && input <= 0x17) {
     // Stick moved in a direction: the stick on top with its cap pushed that way, L or R below.
     const [dx, dy] = STICK_DIR[(input - 0x10) % 4]
-    return (
-      <>
-        <circle cx="12" cy="8.5" r="7" />
-        <circle cx={12 + dx * 3.5} cy={8.5 + dy * 3.5} r="3.2" fill="currentColor" stroke="none" />
-        {label(12, 20.5, input < 0x14 ? 'L' : 'R', 7.5, 800)}
-      </>
-    )
+    return stick(<circle cx={12 + dx * 2.9} cy={8.2 + dy * 2.9} r="2.5" fill="currentColor" stroke="none" />, input < 0x14 ? 'L' : 'R')
   }
   switch (input) {
     case 6:
     case 7:
       // Stick click: the stick pressed in (filled cap), L or R below.
-      return (
-        <>
-          <circle cx="12" cy="8.5" r="7" />
-          <circle cx="12" cy="8.5" r="3.6" fill="currentColor" stroke="none" />
-          {label(12, 20.5, input === 6 ? 'L' : 'R', 7.5, 800)}
-        </>
-      )
+      return stick(<circle cx="12" cy="8.2" r="3.4" fill="currentColor" stroke="none" />, input === 6 ? 'L' : 'R')
     case 8:
     case 9:
       // Bumper.
       return (
         <>
-          <path d="M1.5 18v-5.5A6.5 6.5 0 0 1 8 6h8a6.5 6.5 0 0 1 6.5 6.5V18z" />
-          {label(12, 12.5, input === 8 ? 'LB' : 'RB', 9)}
+          <path d="M1.5 18.5v-5A6.5 6.5 0 0 1 8 7h8a6.5 6.5 0 0 1 6.5 6.5v5z" />
+          {label(12, 13.3, input === 8 ? 'LB' : 'RB', 9)}
         </>
       )
     case 0x18:
@@ -87,8 +87,8 @@ function shape(input: number): ReactNode {
       // Trigger.
       return (
         <>
-          <path d="M4.5 22.5V10a7.5 7.5 0 0 1 15 0v12.5z" />
-          {label(12, 14.5, input === 0x18 ? 'LT' : 'RT', 9)}
+          <path d="M4 22.5V9.5a8 8 0 0 1 16 0v13z" />
+          {label(12, 14.6, input === 0x18 ? 'LT' : 'RT', 9)}
         </>
       )
     case 4:
