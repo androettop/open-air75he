@@ -1,3 +1,31 @@
+## [1.4.0](https://github.com/androettop/open-air75he/compare/v1.3.0...v1.4.0) (2026-11-30)
+
+### Features
+
+* **firmware:** mouse keys, gamepad, macros, safe mode and keys for every setting ([01869ed](https://github.com/androettop/open-air75he/commit/01869edacf511578321dedb829d6c0ab4e90ac87))
+* **firmware:** passphrase encryption of macros and routines, and a hardened config interface ([2fbe358](https://github.com/androettop/open-air75he/commit/2fbe3585799c377ee16ef96a2f74704d5aee497d))
+* **firmware:** routines ([75dd45a](https://github.com/androettop/open-air75he/commit/75dd45a8c65f984c35fc30d1ffc0010cff713485))
+* **web:** icons for the gamepad keys ([1e5c3b2](https://github.com/androettop/open-air75he/commit/1e5c3b26df2c6bf88f789eac0b878b6bb92431b4))
+* **web:** live variable values on routine nodes, and only templates that make sense ([282f322](https://github.com/androettop/open-air75he/commit/282f322b280ede74354e2e8ea16cc0f792719fe2))
+* **web:** macros, gamepad and mouse keys, keys for every setting ([610337d](https://github.com/androettop/open-air75he/commit/610337d5cb515c2fa8ccf083b34619649cc87694))
+* **web:** point Firefox users to the WebHID for Firefox add-on ([d8b9246](https://github.com/androettop/open-air75he/commit/d8b92464464b02b29e4f1a6613fa162cf0405c02))
+* **web:** routine template gallery with 36 templates ([e937ff1](https://github.com/androettop/open-air75he/commit/e937ff1cba1a2935b819f45d85c3e77411304003))
+* **web:** routines editor ([5019f9e](https://github.com/androettop/open-air75he/commit/5019f9efcef1eb05f9198ac7461c92abb9a2f35d))
+* **web:** Security page to encrypt macros and routines with a passphrase ([ddf5886](https://github.com/androettop/open-air75he/commit/ddf5886b655525b6171a70bd7ec60aed6e4be924))
+
+### Bug Fixes
+
+* **firmware:** never overwrite the bootloader's marker sector ([d73b88e](https://github.com/androettop/open-air75he/commit/d73b88e79cad394daecc5c3b00bd769ceb8b40a9))
+* **firmware:** saving a routine no longer stops the others ([c721415](https://github.com/androettop/open-air75he/commit/c721415e5205f46b612dc199e66ebdad2e1acb4b))
+* **firmware:** show a blue progress bar while checking the passphrase ([3d766db](https://github.com/androettop/open-air75he/commit/3d766db057cb5fda2bcc5ab9bb4b892560c0e172))
+* **firmware:** USB product and serial carry the project name ([5157036](https://github.com/androettop/open-air75he/commit/515703631659211c6dffdd1891db03f23f128c93))
+* **firmware:** use all 96 KB of RAM ([308afaf](https://github.com/androettop/open-air75he/commit/308afafdfa1cc49929a43171401775a551074c6c))
+* **web:** close the keyboard before it restarts ([d8fc523](https://github.com/androettop/open-air75he/commit/d8fc5231c5fc7fcd5f7e78a983437181a054e04a))
+* **web:** only the macro list, steps and inspector scroll ([febfb5d](https://github.com/androettop/open-air75he/commit/febfb5d47e2005a820bb7f87d695f66d9c0ed110))
+* **web:** routine nodes can be moved left of and above where they start ([84a4d76](https://github.com/androettop/open-air75he/commit/84a4d76e0d7fcd1150d286c71a383b41ef5427c5))
+* **web:** show a routine created from a template right away ([ea6ceab](https://github.com/androettop/open-air75he/commit/ea6ceab09d23a21184e5da31f2176305c0955178))
+* **web:** show the passphrase check as a blue progress bar in the demo ([89777d5](https://github.com/androettop/open-air75he/commit/89777d517b3de7ccd9d6804d9b5f29fcca2a21d4))
+
 ## [1.3.0](https://github.com/androettop/open-air75he/compare/v1.2.0...v1.3.0) (2026-11-29)
 
 ### Features
