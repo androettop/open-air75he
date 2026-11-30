@@ -1,0 +1,35 @@
+import { describeKeycode, gamepadLayout, isGamepadCode, macroSlot, type GamepadStatus, type Locale, type MacroSummary } from '@open-air75he/protocol'
+import i18n from '../i18n'
+
+/** Outline colors of gamepad and macro keys, on the keyboard and in the palette. */
+export const GAMEPAD_TINT = '#3e8ed0'
+export const MACRO_TINT = '#d97706'
+
+export interface KeycodeDisplay {
+  label: string
+  name: string
+  /** A macro key whose slot has no macro. */
+  empty: boolean
+  tint?: string
+}
+
+/** How a keycode is shown: like `describeKeycode`, with macro keys named after their macro. */
+export function keycodeDisplay(code: number, locale: Locale, macros: readonly (MacroSummary | null)[]): KeycodeDisplay {
+  const info = describeKeycode(code)
+  const slot = macroSlot(code)
+  if (slot !== null) {
+    const m = macros[slot] ?? null
+    const n = slot + 1
+    if (!m) return { label: info.label[locale], name: i18n.t('macros.keyEmpty', { n, lng: locale }), empty: true, tint: MACRO_TINT }
+    const named = m.name.trim()
+    return { label: named || info.label[locale], name: i18n.t('macros.keyName', { n, name: named || info.label[locale], lng: locale }), empty: false, tint: MACRO_TINT }
+  }
+  return { label: info.label[locale], name: info.name[locale], empty: false, tint: isGamepadCode(code) ? GAMEPAD_TINT : undefined }
+}
+
+/** The gamepad keys do nothing now: disabled, or enabled but waiting for a restart. */
+export function gamepadIdle(g: GamepadStatus | null): 'disabled' | 'restart' | null {
+  if (!g) return null
+  if (!g.settings.enabled) return 'disabled'
+  return g.usbLayout !== gamepadLayout(g.settings) ? 'restart' : null
+}

@@ -2,7 +2,7 @@ import { createContext, useContext, useSyncExternalStore } from 'react'
 import type { ModeFile } from '../app/modeFile'
 import type { History } from './history'
 import type { Patch } from './patch'
-import type { Air75Device, ColorMode, DeviceInfo, DeviceKind, KeySettings, Lighting, ModeState, SocdPair } from '@open-air75he/protocol'
+import type { Air75Device, ColorMode, DeviceInfo, DeviceKind, GamepadSettings, GamepadStatus, KeySettings, Lighting, Macro, MacroSummary, ModeState, SocdPair } from '@open-air75he/protocol'
 
 type ConnectionStatus = 'idle' | 'connecting' | 'ready' | 'error'
 
@@ -30,10 +30,17 @@ export interface KeyboardState {
   unsaved: boolean
   /** The firmware speaks a different protocol version and needs updating. */
   outdated: boolean
+  /** Macro slots (null = empty); shared by all modes. */
+  macros: (MacroSummary | null)[]
+  /** Gamepad settings (shared by all modes). */
+  gamepad: GamepadStatus | null
+  /** The keyboard is restarting (to change its USB interfaces) and will reconnect by itself. */
+  restarting: boolean
 }
 
 export interface ModeOptions {
   gameMode: boolean
+  snapTap: boolean
   brightness: number
   name?: string
 }
@@ -58,7 +65,8 @@ interface KeyboardActions {
   setLighting: (l: Lighting, opts?: ChangeOptions) => Promise<void>
   setCustomColors: (changes: ReadonlyMap<number, readonly [number, number, number]>, opts?: ChangeOptions) => Promise<void>
   setColorMode: (m: ColorMode, opts?: ChangeOptions) => Promise<void>
-  setOptions: (o: ModeOptions, opts?: ChangeOptions) => Promise<void>
+  /** Changes some of the mode options (the rest keep their value). */
+  setOptions: (o: Partial<ModeOptions>, opts?: ChangeOptions) => Promise<void>
   switchMode: (index: number) => Promise<void>
   /** Re-reads the mode if the keyboard switched to another one (e.g. the switch moved). */
   syncMode: (index: number) => Promise<void>
@@ -67,6 +75,15 @@ interface KeyboardActions {
   /** Applies a mode imported from a file. */
   importMode: (p: ModeFile) => Promise<void>
   resetDefaults: () => Promise<void>
+  /** Re-reads the active mode (after a key changed a setting). */
+  refreshMode: () => Promise<void>
+  /** Stores a macro in a slot. */
+  saveMacro: (slot: number, macro: Macro) => Promise<void>
+  deleteMacro: (slot: number) => Promise<void>
+  /** Applies and saves the gamepad settings (interface changes wait for `restartKeyboard`). */
+  setGamepad: (s: GamepadSettings) => Promise<void>
+  /** Restarts the keyboard to apply new USB interfaces; reconnects when it comes back. */
+  restartKeyboard: () => Promise<void>
   /** Drops the current device (e.g. when entering update mode). */
   release: () => Promise<void>
   /** Applies any combination of edits as one change (and one undo step). */

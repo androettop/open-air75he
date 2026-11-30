@@ -1,11 +1,16 @@
 import { useCallback, useEffect, useRef, type Dispatch, type RefObject, type SetStateAction } from 'react'
 import { Air75Device, HID_FILTERS, PROTOCOL_VERSION, deviceKind, isWebHidAvailable } from '@open-air75he/protocol'
 import type { KeyboardState } from './keyboardContext'
-import { INITIAL, message, readMode } from './keyboardData'
+import { INITIAL, message, readMode, readShared } from './keyboardData'
 
 /** WebHID connection: pick (on request only), open and read the keyboard, and track unplugging. */
+/** How long to wait for the keyboard to come back after a restart. */
+const RESTART_TIMEOUT_MS = 12_000
+
 export function useConnection(setState: Dispatch<SetStateAction<KeyboardState>>, modeIndexRef: RefObject<number | null>) {
   const deviceRef = useRef<HIDDevice | null>(null)
+  /** Deadline while waiting for the keyboard to come back from a restart. */
+  const restartUntil = useRef(0)
 
   const attach = useCallback(async (device: HIDDevice) => {
     deviceRef.current = device
@@ -25,9 +30,9 @@ export function useConnection(setState: Dispatch<SetStateAction<KeyboardState>>,
         return
       }
       const all = await readMode(api, info.keys, info.layers)
-      const colorMode = await api.getColorMode()
+      const [colorMode, shared] = await Promise.all([api.getColorMode(), readShared(api, info.macros)])
       modeIndexRef.current = all.mode.index
-      setState({ ...INITIAL, status: 'ready', device, kind, api, info, colorMode, ...all })
+      setState({ ...INITIAL, status: 'ready', device, kind, api, info, colorMode, ...all, ...shared })
     } catch (e) {
       setState({ ...INITIAL, status: 'error', device, kind, error: message(e) })
     }
@@ -56,19 +61,45 @@ export function useConnection(setState: Dispatch<SetStateAction<KeyboardState>>,
     if (deviceRef.current) await attach(deviceRef.current)
   }, [attach])
 
+  /** The keyboard is about to restart: keep the session and reattach when it reappears. */
+  const expectRestart = useCallback(() => {
+    restartUntil.current = Date.now() + RESTART_TIMEOUT_MS
+    setState((s) => ({ ...s, restarting: true }))
+  }, [setState])
+
   // Never connects by itself (only `connect`, from a click). Unplugging the connected keyboard
   // goes back to the connect screen.
   useEffect(() => {
     if (!isWebHidAvailable()) return
+    let timer: ReturnType<typeof setTimeout> | undefined
     const onDisconnect = (e: HIDConnectionEvent) => {
-      if (e.device === deviceRef.current) {
-        deviceRef.current = null
+      if (e.device !== deviceRef.current) return
+      deviceRef.current = null
+      if (Date.now() < restartUntil.current) {
+        // Restarting on purpose: wait for it (the connect screen shows "connecting").
+        setState({ ...INITIAL, status: 'connecting', restarting: true })
+        clearTimeout(timer)
+        timer = setTimeout(() => {
+          if (!deviceRef.current) setState(INITIAL)
+        }, restartUntil.current - Date.now())
+      } else {
         setState(INITIAL)
       }
     }
+    const onConnect = (e: HIDConnectionEvent) => {
+      if (deviceRef.current || Date.now() >= restartUntil.current || deviceKind(e.device) !== 'custom') return
+      restartUntil.current = 0
+      clearTimeout(timer)
+      void attach(e.device)
+    }
     navigator.hid.addEventListener('disconnect', onDisconnect)
-    return () => navigator.hid.removeEventListener('disconnect', onDisconnect)
-  }, [setState])
+    navigator.hid.addEventListener('connect', onConnect)
+    return () => {
+      clearTimeout(timer)
+      navigator.hid.removeEventListener('disconnect', onDisconnect)
+      navigator.hid.removeEventListener('connect', onConnect)
+    }
+  }, [setState, attach])
 
-  return { attach, release, connect, disconnect, reload }
+  return { attach, release, connect, disconnect, reload, expectRestart }
 }

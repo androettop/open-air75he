@@ -14,6 +14,8 @@ export interface KeycapProps {
   /** The key's current assignment. */
   active?: boolean
   dim?: boolean
+  /** Nothing assigned to it yet (dashed outline), e.g. an empty macro slot. */
+  empty?: boolean
   disabled?: boolean
   /** Full description: the accessible name and, inside a `useTooltipScope` container, the tooltip. */
   description?: string
@@ -84,14 +86,15 @@ function CapFace({ legend, sublegend, size, tint, swatch }: FaceProps) {
   )
 }
 
-function skirt(active: boolean, dim: boolean) {
+function skirt(active: boolean, dim: boolean, empty: boolean) {
   return {
     position: 'relative',
     flexShrink: 0,
     rounded: '6px',
     borderWidth: active ? '2px' : '1px',
+    borderStyle: empty && !active ? 'dashed' : 'solid',
     borderColor: active ? 'brand.solid' : 'keycap.border',
-    color: active ? 'brand.fg' : dim ? 'ink.faint' : 'keycap.legend',
+    color: active ? 'brand.fg' : dim || empty ? 'ink.faint' : 'keycap.legend',
     bg: active ? 'brand.subtle' : 'transparent',
   } as const
 }
@@ -100,13 +103,13 @@ function skirt(active: boolean, dim: boolean) {
  * A keycap seen from above, in the same outline style as the keyboard drawing: the skirt and the
  * smaller top surface, legend at the top left. Clickable when `onClick` is set.
  */
-export function Keycap({ size, tint, active = false, dim = false, disabled, description, onClick, ...face }: KeycapProps) {
+export function Keycap({ size, tint, active = false, dim = false, empty = false, disabled, description, onClick, ...face }: KeycapProps) {
   const style: CSSProperties = { width: size, height: size, ...(tint && !active ? { borderColor: tint, color: tint } : null) }
   const inner = <CapFace size={size} tint={tint} {...face} />
 
   if (!onClick) {
     return (
-      <Box {...skirt(active, dim)} style={style} aria-label={description} role={description ? 'img' : undefined}>
+      <Box {...skirt(active, dim, empty)} style={style} aria-label={description} role={description ? 'img' : undefined}>
         {inner}
       </Box>
     )
@@ -115,7 +118,7 @@ export function Keycap({ size, tint, active = false, dim = false, disabled, desc
     <chakra.button
       type="button"
       data-tip={description}
-      {...skirt(active, dim)}
+      {...skirt(active, dim, empty)}
       style={style}
       aria-label={description ?? face.legend}
       aria-pressed={active}

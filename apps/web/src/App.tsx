@@ -10,7 +10,9 @@ import { StageHost } from './app/stage'
 import CalibrationPage from './pages/CalibrationPage'
 import FirmwarePage from './pages/FirmwarePage'
 import KeymapPage from './pages/KeymapPage'
+import GamepadPage from './pages/GamepadPage'
 import LightingPage from './pages/LightingPage'
+import MacrosPage from './pages/MacrosPage'
 import PerformancePage from './pages/PerformancePage'
 import SnapTapPage from './pages/SnapTapPage'
 import TesterPage from './pages/TesterPage'
@@ -23,6 +25,10 @@ const PAGES: Record<RouteId, ComponentType> = {
   performance: PerformancePage,
   snaptap: SnapTapPage,
   lighting: LightingPage,
+  macros: MacrosPage,
+  gamepad: GamepadPage,
+  // Not available yet (the tab is disabled).
+  routines: KeymapPage,
   tester: TesterPage,
   calibration: CalibrationPage,
   firmware: FirmwarePage,
@@ -36,7 +42,7 @@ const STAGE_WIDTH = 'min(1600px, calc(100cqw - 48px), calc((100cqh - 40px) * 168
 
 function Notice() {
   const { t } = useTranslation()
-  const { kind, outdated, error, status, reload } = useKeyboard()
+  const { kind, outdated, error, status, info, reload } = useKeyboard()
   if (status === 'error') {
     return (
       <Alert.Root status="error" rounded="lg">
@@ -51,7 +57,18 @@ function Notice() {
       </Alert.Root>
     )
   }
-  if (kind === 'custom' && !outdated) return null
+  if (kind === 'custom' && !outdated) {
+    if (!info?.safeMode) return null
+    return (
+      <Alert.Root status="warning" rounded="lg" size="sm">
+        <Alert.Indicator />
+        <Alert.Content>
+          <Alert.Title>{t('notice.safeModeTitle')}</Alert.Title>
+          <Alert.Description>{t('notice.safeModeText')}</Alert.Description>
+        </Alert.Content>
+      </Alert.Root>
+    )
+  }
   const which = outdated ? 'outdated' : kind === 'bootloader' ? 'bootloader' : 'stock'
   return (
     <Alert.Root status="info" rounded="lg" bg="transparent" borderWidth="1px" borderColor="brand.border">

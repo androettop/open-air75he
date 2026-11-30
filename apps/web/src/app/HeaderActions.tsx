@@ -21,6 +21,7 @@ function useExport() {
       version: 2,
       name: mode.name,
       gameMode: mode.gameMode,
+      snapTap: mode.snapTap,
       brightness: mode.brightness,
       keymaps,
       keySettings,
@@ -45,7 +46,7 @@ function RenameDialog({ open, onClose }: { open: boolean; onClose: () => void })
     onClose()
     if (!name || name === mode.name) return
     try {
-      await setOptions({ gameMode: mode.gameMode, brightness: mode.brightness, name })
+      await setOptions({ name })
     } catch (err) {
       toaster.create({ type: 'error', title: t('topbar.renameError'), description: errorText(err) })
     }

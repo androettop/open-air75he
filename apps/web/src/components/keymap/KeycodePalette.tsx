@@ -1,9 +1,10 @@
 import { memo, useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { Box, Grid, HStack, NativeSelect, Stack, Tabs, Text } from '@chakra-ui/react'
+import { Box, Button, Grid, HStack, NativeSelect, Stack, Tabs, Text } from '@chakra-ui/react'
 import { useTranslation } from 'react-i18next'
 import {
   CATEGORY_LABELS,
   KC_RGB_PRESET,
+  KC_RGB_SIDE_EFFECT,
   KC_TRNS,
   KEYCODES,
   LAYER_ACTION_LABELS,
@@ -18,15 +19,23 @@ import {
   type KeycodeInfo,
   type LayerAction,
   type Locale,
+  type MacroSummary,
 } from '@open-air75he/protocol'
+import { LuZap } from 'react-icons/lu'
+import { keycodeDisplay } from '../../app/keycodeDisplay'
 import { layerColor } from '../../app/layers'
+import { navigate } from '../../app/routes'
+import { useKeyboardSelect } from '../../state/keyboardContext'
 import { useLocale } from '../../i18n'
 import { Hint } from '../common/Panel'
 import { useTooltipScope } from '../ui/tooltip-scope'
 import { Keycap } from './Keycap'
 import { searchKeycodes } from './search'
 
-const ORDER: KeycodeCategory[] = ['letters', 'numbers', 'basic', 'modifiers', 'symbols', 'navigation', 'function', 'numpad', 'media', 'lighting', 'special']
+const ORDER: KeycodeCategory[] = ['letters', 'numbers', 'basic', 'modifiers', 'symbols', 'navigation', 'function', 'numpad', 'media', 'mouse', 'lighting', 'settings', 'gamepad', 'macros', 'special']
+
+/** Side bar lighting keys (effects and controls), marked as such in the palette. */
+const isSideKey = (code: number) => (code >= KC_RGB_SIDE_EFFECT && code < KC_RGB_SIDE_EFFECT + 5) || (code >= 0x2160 && code <= 0x2167) || code === 0x2109
 
 /** Side of a palette keycap (px). Three rows fit the bottom panel. */
 const CAP = 54
@@ -40,36 +49,38 @@ const TAP_KEYS = KEYCODES.filter((k) => k.code >= 0x04 && k.code <= 0xe7)
 interface CapCtx {
   current: number | null
   locale: Locale
+  macros: readonly (MacroSummary | null)[]
   /** Stable across renders (memoized keycaps don't re-render for it). */
   onPick: (code: number) => void
 }
 
 interface PaletteCapProps {
-  info: KeycodeInfo
-  locale: Locale
+  code: number
+  legend: string
+  description: string
+  sublegend?: string
+  swatch?: string
+  tint?: string
+  empty: boolean
   active: boolean
   disabled: boolean
-  left: string
-  right: string
   onPick: (code: number) => void
 }
 
 /** Only the keycaps whose state changed re-render (e.g. the old and new assignment). */
-const PaletteCap = memo(function PaletteCap({ info, locale, active, disabled, left, right, onPick }: PaletteCapProps) {
-  const layer = parseLayerCode(info.code)
-  const modifierSide = info.code >= 0xe0 && info.code <= 0xe7 ? (info.code < 0xe4 ? left : right) : undefined
-  const preset = info.code >= KC_RGB_PRESET && info.code < KC_RGB_PRESET + PRESET_SWATCHES.length ? PRESET_SWATCHES[info.code - KC_RGB_PRESET] : undefined
+const PaletteCap = memo(function PaletteCap({ code, legend, description, sublegend, swatch, tint, empty, active, disabled, onPick }: PaletteCapProps) {
   return (
     <Keycap
       size={CAP}
-      legend={info.label[locale] || '∅'}
-      sublegend={modifierSide}
-      swatch={preset}
-      tint={layer ? layerColor(layer.layer) : undefined}
-      description={info.name[locale]}
+      legend={legend || '∅'}
+      sublegend={sublegend}
+      swatch={swatch}
+      tint={tint}
+      empty={empty}
+      description={description}
       active={active}
       disabled={disabled}
-      onClick={() => onPick(info.code)}
+      onClick={() => onPick(code)}
     />
   )
 })
@@ -78,21 +89,60 @@ function CapGrid({ items, ctx }: { items: readonly KeycodeInfo[]; ctx: CapCtx })
   const { t } = useTranslation()
   const left = t('palette.left')
   const right = t('palette.right')
+  const bar = t('palette.bar')
   return (
     <Grid templateColumns={`repeat(auto-fill, ${CAP}px)`} gap={`${GAP}px`} alignContent="start">
-      {items.map((k) => (
-        <PaletteCap
-          key={k.code}
-          info={k}
-          locale={ctx.locale}
-          active={k.code === ctx.current}
-          disabled={ctx.current === null}
-          left={left}
-          right={right}
-          onPick={ctx.onPick}
-        />
-      ))}
+      {items.map((k) => {
+        const d = keycodeDisplay(k.code, ctx.locale, ctx.macros)
+        const layer = parseLayerCode(k.code)
+        const modifierSide = k.code >= 0xe0 && k.code <= 0xe7 ? (k.code < 0xe4 ? left : right) : undefined
+        const preset = k.code >= KC_RGB_PRESET && k.code < KC_RGB_PRESET + PRESET_SWATCHES.length ? PRESET_SWATCHES[k.code - KC_RGB_PRESET] : undefined
+        return (
+          <PaletteCap
+            key={k.code}
+            code={k.code}
+            legend={d.empty ? '+' : d.label}
+            description={d.name}
+            sublegend={modifierSide ?? (isSideKey(k.code) ? bar : d.empty ? String(k.code - 0x2800 + 1) : undefined)}
+            swatch={preset}
+            tint={layer ? layerColor(layer.layer) : d.empty ? undefined : d.tint}
+            empty={d.empty}
+            active={k.code === ctx.current}
+            disabled={ctx.current === null}
+            onPick={ctx.onPick}
+          />
+        )
+      })}
     </Grid>
+  )
+}
+
+/** Macros tab: the 32 macro keys, and a way to create one when there are none. */
+function MacroGrid({ items, ctx }: { items: readonly KeycodeInfo[]; ctx: CapCtx }) {
+  const { t } = useTranslation()
+  const none = ctx.macros.every((m) => m === null)
+  return (
+    <Stack gap="3">
+      {none && (
+        <HStack gap="3" p="2.5" rounded="md" borderWidth="1px" borderStyle="dashed" borderColor="line.strong">
+          <Box color="ink.muted" flexShrink={0}>
+            <LuZap />
+          </Box>
+          <Stack gap="0" flex="1" minW="0">
+            <Text fontSize="sm" color="ink.text">
+              {t('palette.noMacros')}
+            </Text>
+            <Text fontSize="xs" color="ink.faint">
+              {t('palette.noMacrosHint')}
+            </Text>
+          </Stack>
+          <Button size="xs" colorPalette="brand" onClick={() => navigate('macros', { macroSlot: 0 })}>
+            {t('palette.createMacro')}
+          </Button>
+        </HStack>
+      )}
+      <CapGrid items={items} ctx={ctx} />
+    </Stack>
   )
 }
 
@@ -183,13 +233,16 @@ export interface KeycodePaletteProps {
   /** Search text (the input lives in the page toolbar). */
   query: string
   onPick: (code: number) => void
+  /** Category shown (controlled: the page shows notices for it). */
+  tab: string
+  onTab: (tab: string) => void
 }
 
 /** All assignable keycodes as keycaps: by category or by search, plus the layer keys. One click assigns. */
-export function KeycodePalette({ current, allowTransparent, layers, query, onPick }: KeycodePaletteProps) {
+export function KeycodePalette({ current, allowTransparent, layers, query, onPick, tab, onTab }: KeycodePaletteProps) {
   const { t } = useTranslation()
   const locale = useLocale()
-  const [tab, setTab] = useState<string>('letters')
+  const macros = useKeyboardSelect((k) => k.macros)
   const groups = useMemo(() => {
     const map = new Map<KeycodeCategory, KeycodeInfo[]>()
     for (const k of KEYCODES) {
@@ -206,7 +259,7 @@ export function KeycodePalette({ current, allowTransparent, layers, query, onPic
     latestPick.current = onPick
   }, [onPick])
   const pick = useCallback((code: number) => latestPick.current(code), [])
-  const ctx: CapCtx = { current, locale, onPick: pick }
+  const ctx: CapCtx = { current, locale, macros, onPick: pick }
   // One tooltip for all keycaps (instead of one per keycap).
   const tips = useTooltipScope({ openDelay: 250 })
 
@@ -235,7 +288,7 @@ export function KeycodePalette({ current, allowTransparent, layers, query, onPic
 
   return (
     // Categories mount on first visit (not all ~300 keycaps up front) and stay mounted.
-    <Tabs.Root value={tab} onValueChange={(e) => setTab(e.value)} lazyMount variant="line" size="sm" display="flex" flexDirection="column" h="full" minH="0" gap="3" {...tips.props}>
+    <Tabs.Root value={tab} onValueChange={(e) => onTab(e.value)} lazyMount variant="line" size="sm" display="flex" flexDirection="column" h="full" minH="0" gap="3" {...tips.props}>
       <Box overflowX="auto" flexShrink={0} css={{ scrollbarWidth: 'none' }}>
         <Tabs.List flexWrap="nowrap" minW="max-content">
           {groups.map((g) => (
@@ -250,7 +303,7 @@ export function KeycodePalette({ current, allowTransparent, layers, query, onPic
       </Box>
       {groups.map((g) => (
         <Tabs.Content key={g.category} value={g.category} flex="1" minH="0" overflowY="auto" p="0.5" m="-0.5">
-          <CapGrid items={g.items} ctx={ctx} />
+          {g.category === 'macros' ? <MacroGrid items={g.items} ctx={ctx} /> : <CapGrid items={g.items} ctx={ctx} />}
         </Tabs.Content>
       ))}
       <Tabs.Content value="layers" flex="1" minH="0" overflowY="auto" p="0.5" m="-0.5">

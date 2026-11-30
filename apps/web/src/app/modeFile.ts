@@ -6,6 +6,8 @@ export interface ModeFile {
   version: 2
   name: string
   gameMode: boolean
+  /** Missing in files from before Snap Tap could be switched off (= on). */
+  snapTap?: boolean
   brightness: number
   keymaps: number[][]
   keySettings: KeySettings[]
@@ -64,6 +66,7 @@ export function parseModeFile(text: string, keys: number, layers: number): ModeF
     p.version === 2 &&
     typeof p.name === 'string' &&
     typeof p.gameMode === 'boolean' &&
+    (p.snapTap === undefined || typeof p.snapTap === 'boolean') &&
     byte(p.brightness) &&
     Array.isArray(p.keymaps) &&
     p.keymaps.length === layers &&

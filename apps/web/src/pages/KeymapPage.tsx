@@ -1,8 +1,11 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { Box, Button, Grid, HStack, IconButton, Input, InputGroup, Kbd, Menu, Portal, Stack, Text, chakra } from '@chakra-ui/react'
 import { useTranslation } from 'react-i18next'
-import { LuCopy, LuEllipsis, LuEraser, LuMousePointerClick, LuSearch, LuX } from 'react-icons/lu'
-import { CATEGORY_LABELS, KC_NO, KC_TRNS, KEY_LAYOUT, describeKeycode, parseLayerCode } from '@open-air75he/protocol'
+import { LuCopy, LuEllipsis, LuEraser, LuGamepad2, LuMousePointerClick, LuSearch, LuX, LuZap } from 'react-icons/lu'
+import { CATEGORY_LABELS, KC_NO, KC_TRNS, KEY_LAYOUT, describeKeycode, isGamepadCode, macroSlot, parseLayerCode } from '@open-air75he/protocol'
+import { gamepadIdle, keycodeDisplay } from '../app/keycodeDisplay'
+import { navigate, takeIntent } from '../app/routes'
+import { GamepadNotice, MacroNotice } from '../components/keymap/FeatureNotice'
 import { layerColor, layerNameKey } from '../app/layers'
 import { keyName, resolveKey } from '../app/keys'
 import { KeyboardStage } from '../app/stage'
@@ -14,7 +17,7 @@ import { type KeyGesture, type KeyVisual } from '../components/keyboard/Keyboard
 import { useTooltipScope } from '../components/ui/tooltip-scope'
 import { toaster } from '../components/ui/toaster-store'
 import { useLocale } from '../i18n'
-import { useKeyboard } from '../state/keyboardContext'
+import { useKeyboard, useKeyboardSelect } from '../state/keyboardContext'
 import { useLayerState } from '../state/liveLayerContext'
 
 const errorText = (e: unknown) => (e instanceof Error ? e.message : String(e))
@@ -218,32 +221,136 @@ function KeycodeSearch({ query, onQuery, onSubmit }: SearchProps) {
 interface KeyCardProps {
   layer: number
   selected: number | null
+  /** Palette category on screen (its notice shows when no key needs one). */
+  tab: string
   onLayer: (l: number) => void
   onAssign: (code: number) => void
 }
 
-/** The key being edited: its current assignment, quick actions and what it does on every layer. */
-function KeyCard({ layer, selected, onLayer, onAssign }: KeyCardProps) {
+/** Warning for the key's assignment or the palette category: gamepad off, or macro missing. */
+function useNotice(code: number | null, tab: string) {
+  const gamepad = useKeyboardSelect((k) => k.gamepad)
+  const macros = useKeyboardSelect((k) => k.macros)
+  const idle = gamepadIdle(gamepad)
+  if (code !== null) {
+    if (idle && isGamepadCode(code)) return <GamepadNotice reason={idle} />
+    const slot = macroSlot(code)
+    if (slot !== null && !macros[slot]) return <MacroNotice slot={slot} />
+  }
+  if (tab === 'gamepad' && idle) return <GamepadNotice reason={idle} />
+  if (tab === 'macros' && macros.every((m) => m === null)) return <MacroNotice slot={null} />
+  return null
+}
+
+/** No key selected: what to do, or the notice of the palette category. */
+function NoKey({ layer, notice }: { layer: number; notice: ReactNode }) {
   const { t } = useTranslation()
-  const locale = useLocale()
-  const { keymaps } = useKeyboard()
-  if (selected === null) {
+  if (notice) {
     return (
-      <Stack gap="3" p="3" justify="center" align="center" textAlign="center" h="full" color="ink.muted">
-        <LuMousePointerClick size="20" />
-        <Text fontSize="sm" color="ink.text">
-          {t('keymap.empty')}
-        </Text>
-        <Hint>{layer === 0 ? t('keymap.baseHint') : t('keymap.upperHint')}</Hint>
+      <Stack gap="3" p="3" justify="center" h="full">
+        {notice}
       </Stack>
     )
   }
-  const pos = KEY_LAYOUT[selected]
-  const current = keymaps[layer]?.[selected] ?? KC_NO
-  const info = describeKeycode(current)
-  const below = current === KC_TRNS && layer > 0 ? describeKeycode(resolveKey(keymaps, (1 << layer) - 1, selected).code) : null
-  const target = parseLayerCode(current)?.layer
+  return (
+    <Stack gap="3" p="3" justify="center" align="center" textAlign="center" h="full" color="ink.muted">
+      <LuMousePointerClick size="20" />
+      <Text fontSize="sm" color="ink.text">
+        {t('keymap.empty')}
+      </Text>
+      <Hint>{layer === 0 ? t('keymap.baseHint') : t('keymap.upperHint')}</Hint>
+    </Stack>
+  )
+}
+
+/** What the key does on every layer; clicking one goes to that layer. */
+function AcrossLayers({ layer, selected, onLayer }: { layer: number; selected: number; onLayer: (l: number) => void }) {
+  const { t } = useTranslation()
+  const locale = useLocale()
+  const { keymaps, macros } = useKeyboard()
   const layers = keymaps.length || 8
+  return (
+    <Stack gap="1.5" mt="auto">
+      <Text fontSize="xs" color="ink.faint">
+        {t('keymap.acrossLayers')}
+      </Text>
+      <Grid templateColumns="repeat(4, minmax(0, 1fr))" gap="1">
+        {Array.from({ length: layers }, (_, l) => {
+          const code = keymaps[l]?.[selected] ?? KC_TRNS
+          const d = keycodeDisplay(code, locale, macros)
+          const blank = code === KC_TRNS || code === KC_NO
+          const on = l === layer
+          return (
+            <chakra.button
+              key={l}
+              type="button"
+              data-tip={`${t(layerNameKey(l))}: ${d.name}`}
+              onClick={() => onLayer(l)}
+              aria-pressed={on}
+              display="flex"
+              alignItems="center"
+              gap="1.5"
+              h="6"
+              px="1.5"
+              rounded="sm"
+              borderWidth="1px"
+              borderColor={on ? undefined : 'line.subtle'}
+              cursor="pointer"
+              _hover={{ bg: 'surface.hover' }}
+              _focusVisible={{ outline: '2px solid {colors.brand.solid}' }}
+              style={on ? { borderColor: layerColor(l) } : undefined}
+            >
+              <Box w="2px" h="3" rounded="full" flexShrink={0} style={{ background: layerColor(l) }} />
+              <Text fontSize="xs" truncate color={blank ? 'ink.faint' : 'ink.text'}>
+                {code === KC_TRNS ? '▽' : code === KC_NO ? '—' : d.label}
+              </Text>
+            </chakra.button>
+          )
+        })}
+      </Grid>
+    </Stack>
+  )
+}
+
+/** The key's current assignment: keycap, name, and what it falls to or its category. */
+function Assignment({ layer, selected, code }: { layer: number; selected: number; code: number }) {
+  const { t } = useTranslation()
+  const locale = useLocale()
+  const { keymaps, macros } = useKeyboard()
+  const shown = keycodeDisplay(code, locale, macros)
+  const below = code === KC_TRNS && layer > 0 ? keycodeDisplay(resolveKey(keymaps, (1 << layer) - 1, selected).code, locale, macros) : null
+  const target = parseLayerCode(code)?.layer
+  return (
+    <HStack gap="3" align="center">
+      <Keycap
+        size={60}
+        legend={code === KC_TRNS ? '▽' : shown.label}
+        sublegend={target !== undefined ? `L${target}` : undefined}
+        tint={target !== undefined ? layerColor(target) : shown.tint}
+        dim={code === KC_TRNS || code === KC_NO}
+        empty={shown.empty}
+      />
+      <Stack gap="0.5" minW="0">
+        <Text fontSize="sm" fontWeight="600" color="ink.strong" lineClamp={2} lineHeight="1.3">
+          {shown.name}
+        </Text>
+        <Text fontSize="xs" color="ink.muted" lineClamp={2}>
+          {below ? t('keymap.fallsTo', { name: below.name }) : CATEGORY_LABELS[describeKeycode(code).category][locale]}
+        </Text>
+      </Stack>
+    </HStack>
+  )
+}
+
+/** The key being edited: its current assignment, quick actions and what it does on every layer. */
+function KeyCard({ layer, selected, tab, onLayer, onAssign }: KeyCardProps) {
+  const { t } = useTranslation()
+  const locale = useLocale()
+  const { keymaps } = useKeyboard()
+  const code = selected === null ? null : (keymaps[layer]?.[selected] ?? KC_NO)
+  const notice = useNotice(code, tab)
+  if (selected === null || code === null) return <NoKey layer={layer} notice={notice} />
+  const pos = KEY_LAYOUT[selected]
   return (
     <Stack gap="2.5" p="3" h="full" minH="0">
       <HStack justify="space-between" gap="2" minH="5">
@@ -255,71 +362,18 @@ function KeyCard({ layer, selected, onLayer, onAssign }: KeyCardProps) {
           </Text>
         </HStack>
       </HStack>
-      <HStack gap="3" align="center">
-        <Keycap
-          size={60}
-          legend={current === KC_TRNS ? '▽' : info.label[locale]}
-          sublegend={target !== undefined ? `L${target}` : undefined}
-          tint={target !== undefined ? layerColor(target) : undefined}
-          dim={current === KC_TRNS || current === KC_NO}
-        />
-        <Stack gap="0.5" minW="0">
-          <Text fontSize="sm" fontWeight="600" color="ink.strong" lineClamp={2} lineHeight="1.3">
-            {info.name[locale]}
-          </Text>
-          <Text fontSize="xs" color="ink.muted" lineClamp={2}>
-            {below ? t('keymap.fallsTo', { name: below.name[locale] }) : CATEGORY_LABELS[info.category][locale]}
-          </Text>
-        </Stack>
-      </HStack>
+      <Assignment layer={layer} selected={selected} code={code} />
       <HStack gap="1.5">
         {layer > 0 && (
-          <Button size="2xs" variant="outline" onClick={() => onAssign(KC_TRNS)} disabled={current === KC_TRNS}>
+          <Button size="2xs" variant="outline" onClick={() => onAssign(KC_TRNS)} disabled={code === KC_TRNS}>
             {t('keymap.transparent')}
           </Button>
         )}
-        <Button size="2xs" variant="outline" onClick={() => onAssign(KC_NO)} disabled={current === KC_NO}>
+        <Button size="2xs" variant="outline" onClick={() => onAssign(KC_NO)} disabled={code === KC_NO}>
           {t('keymap.disable')}
         </Button>
       </HStack>
-      <Stack gap="1.5" mt="auto">
-        <Text fontSize="xs" color="ink.faint">
-          {t('keymap.acrossLayers')}
-        </Text>
-        <Grid templateColumns="repeat(4, minmax(0, 1fr))" gap="1">
-          {Array.from({ length: layers }, (_, l) => {
-            const code = keymaps[l]?.[selected] ?? KC_TRNS
-            const legend = code === KC_TRNS ? '▽' : code === KC_NO ? '—' : describeKeycode(code).label[locale]
-            const on = l === layer
-            return (
-              <chakra.button
-                key={l}
-                type="button"
-                data-tip={`${t(layerNameKey(l))}: ${describeKeycode(code).name[locale]}`}
-                onClick={() => onLayer(l)}
-                aria-pressed={on}
-                display="flex"
-                alignItems="center"
-                gap="1.5"
-                h="6"
-                px="1.5"
-                rounded="sm"
-                borderWidth="1px"
-                borderColor={on ? undefined : 'line.subtle'}
-                cursor="pointer"
-                _hover={{ bg: 'surface.hover' }}
-                _focusVisible={{ outline: '2px solid {colors.brand.solid}' }}
-                style={on ? { borderColor: layerColor(l) } : undefined}
-              >
-                <Box w="2px" h="3" rounded="full" flexShrink={0} style={{ background: layerColor(l) }} />
-                <Text fontSize="xs" truncate color={code === KC_TRNS || code === KC_NO ? 'ink.faint' : 'ink.text'}>
-                  {legend}
-                </Text>
-              </chakra.button>
-            )
-          })}
-        </Grid>
-      </Stack>
+      {notice ? <Box mt="auto">{notice}</Box> : <AcrossLayers layer={layer} selected={selected} onLayer={onLayer} />}
     </Stack>
   )
 }
@@ -370,6 +424,75 @@ function LinkItem({ item, dot, onJump }: { item: LayerRef; dot: number; onJump: 
   )
 }
 
+/** Wide screens, gamepad category: whether the gamepad works and where to set it up. */
+function GamepadContext() {
+  const { t } = useTranslation()
+  const gamepad = useKeyboardSelect((k) => k.gamepad)
+  const idle = gamepadIdle(gamepad)
+  return (
+    <Stack gap="2.5" p="3" h="full" minH="0" display={{ base: 'none', '2xl': 'flex' }}>
+      <ColumnTitle>{t('keymap.gamepadTitle')}</ColumnTitle>
+      <HStack gap="2" color={idle ? 'ink.muted' : 'brand.fg'} fontSize="sm">
+        <LuGamepad2 />
+        <Text>{idle ? t(`keymap.gamepad_${idle}`) : t('keymap.gamepadReady', { kind: gamepad?.settings.xinput ? 'XInput' : 'HID' })}</Text>
+      </HStack>
+      <Hint>{t('keymap.gamepadHint')}</Hint>
+      <Button size="xs" variant="outline" alignSelf="flex-start" mt="auto" onClick={() => navigate('gamepad')}>
+        {t('keymap.gamepadSetup')}
+      </Button>
+    </Stack>
+  )
+}
+
+/** Wide screens, macros category: the macros that exist, each opens in the editor. */
+function MacroContext() {
+  const { t } = useTranslation()
+  const macros = useKeyboardSelect((k) => k.macros)
+  const defined = macros.flatMap((m, slot) => (m ? [{ slot, name: m.name || t('macros.unnamed', { n: slot + 1 }), steps: m.stepCount }] : []))
+  return (
+    <Stack gap="2" p="3" h="full" minH="0" display={{ base: 'none', '2xl': 'flex' }}>
+      <ColumnTitle>{t('keymap.macrosTitle', { count: defined.length, max: macros.length })}</ColumnTitle>
+      <Stack gap="0.5" flex="1" minH="0" overflowY="auto" mx="-1.5">
+        {defined.length === 0 ? (
+          <Hint>{t('keymap.noMacrosText')}</Hint>
+        ) : (
+          defined.map((m) => (
+            <chakra.button
+              key={m.slot}
+              type="button"
+              onClick={() => navigate('macros', { macroSlot: m.slot })}
+              display="flex"
+              alignItems="center"
+              gap="2"
+              px="1.5"
+              py="1"
+              rounded="md"
+              textAlign="left"
+              cursor="pointer"
+              flexShrink={0}
+              _hover={{ bg: 'surface.hover' }}
+              _focusVisible={{ outline: '2px solid {colors.brand.solid}' }}
+            >
+              <Box color="ink.faint" flexShrink={0}>
+                <LuZap size="12" />
+              </Box>
+              <Text fontSize="sm" color="ink.text" flex="1" truncate>
+                {m.name}
+              </Text>
+              <Text fontSize="xs" fontFamily="mono" color="ink.faint">
+                {m.steps}
+              </Text>
+            </chakra.button>
+          ))
+        )}
+      </Stack>
+      <Button size="xs" variant="outline" alignSelf="flex-start" onClick={() => navigate('macros')}>
+        {t('keymap.manageMacros')}
+      </Button>
+    </Stack>
+  )
+}
+
 /** Wide screens: how the layer is reached and which layer keys it holds. Clicking one selects it. */
 function LayerLinks({ layer, onJump }: LayerLinksProps) {
   const { t } = useTranslation()
@@ -413,10 +536,11 @@ function LayerLinks({ layer, onJump }: LayerLinksProps) {
 export default function KeymapPage() {
   const { t } = useTranslation()
   const locale = useLocale()
-  const { info, keymaps, setKey } = useKeyboard()
+  const { info, keymaps, macros, setKey } = useKeyboard()
   const [layer, setLayerIndex] = useState(0)
   const [selected, setSelected] = useState<number | null>(null)
   const [query, setQuery] = useState('')
+  const [tab, setTab] = useState(() => takeIntent('keymap').category ?? 'letters')
   const layers = info?.layers ?? 8
   const codes = useMemo(() => keymaps[layer] ?? [], [keymaps, layer])
 
@@ -426,17 +550,18 @@ export default function KeymapPage() {
         // Transparent keys show the underlying layers' keycode, dimmed.
         if (code === KC_TRNS && layer > 0) {
           const below = resolveKey(keymaps, (1 << layer) - 1, i)
-          return { legend: describeKeycode(below.code).label[locale], sublegend: '▽', state: i === selected ? 'selected' : 'dim' }
+          return { legend: keycodeDisplay(below.code, locale, macros).label, sublegend: '▽', state: i === selected ? 'selected' : 'dim' }
         }
         const target = parseLayerCode(code)?.layer
+        const d = keycodeDisplay(code, locale, macros)
         return {
-          legend: code === KC_NO ? '' : describeKeycode(code).label[locale],
-          sublegend: target !== undefined ? `L${target}` : undefined,
-          tint: target !== undefined ? layerColor(target) : undefined,
-          state: i === selected ? 'selected' : 'idle',
+          legend: code === KC_NO ? '' : d.label,
+          sublegend: target !== undefined ? `L${target}` : d.empty ? '∅' : undefined,
+          tint: target !== undefined ? layerColor(target) : d.tint,
+          state: i === selected ? 'selected' : d.empty ? 'dim' : 'idle',
         }
       }),
-    [codes, keymaps, layer, selected, locale],
+    [codes, keymaps, layer, selected, locale, macros],
   )
 
   const assign = async (code: number) => {
@@ -482,19 +607,26 @@ export default function KeymapPage() {
           <KeyCard
             layer={layer}
             selected={selected}
+            tab={tab}
             onLayer={setLayerIndex}
             onAssign={(c) => void assign(c)}
           />
           <Box p="3" minH="0" h="full">
-            <KeycodePalette current={current} allowTransparent={layer > 0} layers={layers} query={query} onPick={(c) => void assign(c)} />
+            <KeycodePalette current={current} allowTransparent={layer > 0} layers={layers} query={query} onPick={(c) => void assign(c)} tab={tab} onTab={setTab} />
           </Box>
-          <LayerLinks
-            layer={layer}
-            onJump={(l, key) => {
-              setLayerIndex(l)
-              setSelected(key)
-            }}
-          />
+          {tab === 'gamepad' ? (
+            <GamepadContext />
+          ) : tab === 'macros' ? (
+            <MacroContext />
+          ) : (
+            <LayerLinks
+              layer={layer}
+              onJump={(l, key) => {
+                setLayerIndex(l)
+                setSelected(key)
+              }}
+            />
+          )}
         </Panel>
         {tips.tooltip}
       </Stack>

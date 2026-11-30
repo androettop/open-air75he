@@ -38,7 +38,7 @@ export function capture(s: KeyboardState, patch: Patch): Patch {
   if (patch.socd) out.socd = s.socd
   if (patch.lighting && s.lighting) out.lighting = s.lighting
   if (patch.colorMode && s.colorMode) out.colorMode = s.colorMode
-  if (patch.options && s.mode) out.options = { gameMode: s.mode.gameMode, brightness: s.mode.brightness, name: s.mode.name }
+  if (patch.options && s.mode) out.options = { gameMode: s.mode.gameMode, snapTap: s.mode.snapTap, brightness: s.mode.brightness, name: s.mode.name }
   return out
 }
 
@@ -170,6 +170,6 @@ export function fullPatch(s: KeyboardState): Patch {
     customColors: new Map(s.customColors.map((c, i) => [i, c])),
     socd: s.socd,
     lighting: s.lighting ?? undefined,
-    options: s.mode ? { gameMode: s.mode.gameMode, brightness: s.mode.brightness, name: s.mode.name } : undefined,
+    options: s.mode ? { gameMode: s.mode.gameMode, snapTap: s.mode.snapTap, brightness: s.mode.brightness, name: s.mode.name } : undefined,
   }
 }

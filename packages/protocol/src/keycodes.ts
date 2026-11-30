@@ -14,7 +14,46 @@ export const KC_RGB_NEXT_EFFECT = 0x2105
 export const KC_RGB_SPEED_UP = 0x2106
 export const KC_RGB_SPEED_DOWN = 0x2107
 export const KC_RGB_COLOR_MODE = 0x2108
+export const KC_RGB_NEXT_SIDE = 0x2109
+export const KC_RGB_SAT_UP = 0x210a
+export const KC_RGB_SAT_DOWN = 0x210b
+export const KC_RGB_PREV_EFFECT = 0x210c
+export const KC_RGB_DIRECTION = 0x210d
+export const KC_RGB_MULTICOLOR = 0x210e
 export const KC_RGB_PRESET = 0x2110
+/** `KC_RGB_KEY_EFFECT + mode`: select a key effect. */
+export const KC_RGB_KEY_EFFECT = 0x2120
+/** `KC_RGB_SIDE_EFFECT + mode`: select a side bar effect. */
+export const KC_RGB_SIDE_EFFECT = 0x2140
+export const KC_RGB_SIDE_BRIGHTER = 0x2160
+export const KC_RGB_SIDE_DIMMER = 0x2161
+export const KC_RGB_SIDE_HUE_UP = 0x2162
+export const KC_RGB_SIDE_HUE_DOWN = 0x2163
+export const KC_RGB_SIDE_SPEED_UP = 0x2164
+export const KC_RGB_SIDE_SPEED_DOWN = 0x2165
+export const KC_RGB_SIDE_MULTICOLOR = 0x2166
+export const KC_RGB_PREV_SIDE = 0x2167
+export const KC_NEXT_MODE = 0x2303
+export const KC_SNAP_TAP = 0x2401
+export const KC_PERF_RT = 0x2500
+export const KC_PERF_RT_CONTINUOUS = 0x2501
+export const KC_PERF_ACTUATION_UP = 0x2502
+export const KC_PERF_ACTUATION_DOWN = 0x2503
+export const KC_PERF_RT_FINER = 0x2504
+export const KC_PERF_RT_COARSER = 0x2505
+/** `KC_GAMEPAD + n`: gamepad input n (buttons in XInput bit order, then sticks and triggers). */
+export const KC_GAMEPAD = 0x2600
+export const KC_GAMEPAD_TOGGLE = 0x2620
+/** `KC_MOUSE + n`: mouse buttons (0..4), movement (0x10..0x13), wheel (0x14..0x17), slow, fast. */
+export const KC_MOUSE = 0x2700
+/** `KC_MACRO + n`: play macro n. */
+export const KC_MACRO = 0x2800
+export const MACRO_SLOTS = 32
+
+export const isGamepadCode = (code: number) => code >= KC_GAMEPAD && code <= 0x2619 && code !== KC_GAMEPAD + 11
+export const isMouseCode = (code: number) => (code >= KC_MOUSE && code <= KC_MOUSE + 4) || (code >= KC_MOUSE + 0x10 && code <= KC_MOUSE + 0x19)
+/** Macro slot of a macro keycode, or null. */
+export const macroSlot = (code: number): number | null => (code >= KC_MACRO && code < KC_MACRO + MACRO_SLOTS ? code - KC_MACRO : null)
 
 /** Layer n while held. */
 export const mo = (n: number): number => 0x2000 | (n & 0x0f)
@@ -44,15 +83,8 @@ export function parseLayerCode(code: number): { action: LayerAction; layer: numb
 }
 
 
-export const LOCALES = ['es', 'en', 'pt', 'fr', 'de', 'ja', 'zh'] as const
-export type Locale = (typeof LOCALES)[number]
-/** Text in every configurator language. */
-export type Localized = Record<Locale, string>
-
-/** Same text in every language. */
-const same = (text: string): Localized => ({ es: text, en: text, pt: text, fr: text, de: text, ja: text, zh: text })
-/** Builds a Localized from a per-locale function. */
-const each = (f: (locale: Locale) => string): Localized => Object.fromEntries(LOCALES.map((l) => [l, f(l)])) as Localized
+import { KEY_EFFECT_NAMES, SIDE_EFFECT_NAMES } from './effectNames'
+import { each, same, tr, type Locale, type Localized } from './locales'
 
 export const LAYER_ACTION_LABELS: Record<LayerAction, { short: string; name: Localized; description: Localized }> = {
   mo: {
@@ -135,6 +167,10 @@ export type KeycodeCategory =
   | 'numpad'
   | 'media'
   | 'lighting'
+  | 'settings'
+  | 'mouse'
+  | 'gamepad'
+  | 'macros'
   | 'layers'
   | 'special'
 
@@ -218,6 +254,175 @@ const MODE_UNTIL_SWITCH: Record<Locale, (n: number) => string> = {
   ja: (n) => `モード M${n}（スイッチを切り替えるまで）`,
   zh: (n) => `模式 M${n}（直到拨动开关）`,
 }
+
+const KEY_EFFECT_MODES: Record<keyof typeof KEY_EFFECT_NAMES, number> = {
+  spectrum: 1,
+  staircase: 2,
+  static: 3,
+  breathing: 4,
+  hundredFlowers: 5,
+  custom: 0,
+  wave: 6,
+  upDownWave: 7,
+  fountain: 8,
+  galaxy: 9,
+  rotation: 10,
+  tide: 11,
+  seaWave: 12,
+  ripple: 13,
+  constantRipple: 14,
+  singlePoint: 15,
+  grid: 16,
+  piano: 17,
+  flowingLight: 18,
+  fallingRain: 19,
+  waveBand: 22,
+  starry: 20,
+  firework: 21,
+}
+const SIDE_EFFECT_MODES: Record<keyof typeof SIDE_EFFECT_NAMES, number> = { flowingLight: 0, neon: 1, static: 2, breathe: 3, off: 4 }
+
+const KEY_EFFECT = tr('Efecto de las teclas', 'Key effect', 'Efeito das teclas', 'Effet des touches', 'Tasteneffekt', 'キーの効果', '按键灯效')
+const SIDE = tr('Barras laterales', 'Side bars', 'Barras laterais', 'Barres latérales', 'Seitenleisten', 'サイドバー', '侧边灯条')
+
+/** Lighting keys beyond the basic ones: every effect, saturation, direction and the side bars. */
+const LIGHTING_EXTRA: KeycodeInfo[] = [
+  kc(KC_RGB_SAT_UP, tr('Sat+', 'Sat+', 'Sat+', 'Sat+', 'Sätt+', '彩度+', '饱和+'), tr('Saturación +', 'Saturation +', 'Saturação +', 'Saturation +', 'Sättigung +', '彩度 +', '饱和度 +'), 'lighting'),
+  kc(KC_RGB_SAT_DOWN, tr('Sat−', 'Sat−', 'Sat−', 'Sat−', 'Sätt−', '彩度−', '饱和−'), tr('Saturación −', 'Saturation −', 'Saturação −', 'Saturation −', 'Sättigung −', '彩度 −', '饱和度 −'), 'lighting'),
+  kc(
+    KC_RGB_PREV_EFFECT,
+    tr('◂Efecto', '◂Effect', '◂Efeito', '◂Effet', '◂Effekt', '◂効果', '◂灯效'),
+    tr('Efecto de luz anterior', 'Previous light effect', 'Efeito de luz anterior', 'Effet lumineux précédent', 'Vorheriger Lichteffekt', '前のライト効果', '上一个灯效'),
+    'lighting',
+  ),
+  kc(
+    KC_RGB_DIRECTION,
+    '⇄',
+    tr('Invertir la dirección del efecto', 'Reverse the effect direction', 'Inverter a direção do efeito', 'Inverser le sens de l’effet', 'Effektrichtung umkehren', '効果の向きを反転', '反转灯效方向'),
+    'lighting',
+  ),
+  kc(
+    KC_RGB_MULTICOLOR,
+    'Multi',
+    tr('Multicolor del efecto (sí / no)', 'Effect multicolor (on / off)', 'Multicor do efeito (sim / não)', 'Multicolore de l’effet (oui / non)', 'Mehrfarbiger Effekt (an / aus)', '効果のマルチカラー（オン / オフ）', '灯效多彩（开 / 关）'),
+    'lighting',
+  ),
+  ...(Object.keys(KEY_EFFECT_MODES) as (keyof typeof KEY_EFFECT_MODES)[]).map((id) =>
+    kc(KC_RGB_KEY_EFFECT + KEY_EFFECT_MODES[id], KEY_EFFECT_NAMES[id], each((l) => `${KEY_EFFECT[l]}: ${KEY_EFFECT_NAMES[id][l]}`), 'lighting'),
+  ),
+  kc(KC_RGB_NEXT_SIDE, tr('Barra▸', 'Bar▸', 'Barra▸', 'Barre▸', 'Leiste▸', 'バー▸', '灯条▸'), each((l) => `${SIDE[l]}: ${tr('siguiente efecto', 'next effect', 'próximo efeito', 'effet suivant', 'nächster Effekt', '次の効果', '下一个灯效')[l]}`), 'lighting'),
+  kc(KC_RGB_PREV_SIDE, tr('◂Barra', '◂Bar', '◂Barra', '◂Barre', '◂Leiste', '◂バー', '◂灯条'), each((l) => `${SIDE[l]}: ${tr('efecto anterior', 'previous effect', 'efeito anterior', 'effet précédent', 'vorheriger Effekt', '前の効果', '上一个灯效')[l]}`), 'lighting'),
+  ...(Object.keys(SIDE_EFFECT_MODES) as (keyof typeof SIDE_EFFECT_MODES)[]).map((id) =>
+    kc(KC_RGB_SIDE_EFFECT + SIDE_EFFECT_MODES[id], SIDE_EFFECT_NAMES[id], each((l) => `${SIDE[l]}: ${SIDE_EFFECT_NAMES[id][l]}`), 'lighting'),
+  ),
+  ...(
+    [
+      [KC_RGB_SIDE_BRIGHTER, 'RGB+', tr('brillo +', 'brightness +', 'brilho +', 'luminosité +', 'Helligkeit +', '明るさ +', '亮度 +')],
+      [KC_RGB_SIDE_DIMMER, 'RGB−', tr('brillo −', 'brightness −', 'brilho −', 'luminosité −', 'Helligkeit −', '明るさ −', '亮度 −')],
+      [KC_RGB_SIDE_HUE_UP, tr('Tono+', 'Hue+', 'Tom+', 'Teinte+', 'Ton+', '色相+', '色调+'), tr('tono +', 'hue +', 'tom +', 'teinte +', 'Farbton +', '色相 +', '色调 +')],
+      [KC_RGB_SIDE_HUE_DOWN, tr('Tono−', 'Hue−', 'Tom−', 'Teinte−', 'Ton−', '色相−', '色调−'), tr('tono −', 'hue −', 'tom −', 'teinte −', 'Farbton −', '色相 −', '色调 −')],
+      [KC_RGB_SIDE_SPEED_UP, tr('Vel+', 'Spd+', 'Vel+', 'Vit+', 'Tempo+', '速度+', '速度+'), tr('velocidad +', 'speed +', 'velocidade +', 'vitesse +', 'Tempo +', '速度 +', '速度 +')],
+      [KC_RGB_SIDE_SPEED_DOWN, tr('Vel−', 'Spd−', 'Vel−', 'Vit−', 'Tempo−', '速度−', '速度−'), tr('velocidad −', 'speed −', 'velocidade −', 'vitesse −', 'Tempo −', '速度 −', '速度 −')],
+      [KC_RGB_SIDE_MULTICOLOR, 'Multi', tr('multicolor (sí / no)', 'multicolor (on / off)', 'multicor (sim / não)', 'multicolore (oui / non)', 'mehrfarbig (an / aus)', 'マルチカラー（オン / オフ）', '多彩（开 / 关）')],
+    ] as const
+  ).map(([code, label, what]) => kc(code, label, each((l) => `${SIDE[l]}: ${what[l]}`), 'lighting')),
+]
+
+const ALL_KEYS = tr('todas las teclas', 'all keys', 'todas as teclas', 'toutes les touches', 'alle Tasten', '全キー', '所有按键')
+
+/** Settings of the mode, changed from the keyboard. */
+const SETTINGS: KeycodeInfo[] = [
+  kc(KC_NEXT_MODE, 'M▸', tr('Siguiente modo (hasta mover el switch)', 'Next mode (until the switch moves)', 'Próximo modo (até mover a chave)', 'Mode suivant (jusqu’au prochain changement du sélecteur)', 'Nächster Modus (bis der Schalter umgelegt wird)', '次のモード（スイッチを切り替えるまで）', '下一个模式（直到拨动开关）'), 'settings'),
+  kc(
+    KC_GAME_MODE,
+    tr('Juego', 'Game', 'Jogo', 'Jeu', 'Spiel', 'ゲーム', '游戏'),
+    tr(
+      'Modo juego (bloquea la tecla Windows)',
+      'Game mode (locks the Windows key)',
+      'Modo jogo (bloqueia a tecla Windows)',
+      'Mode jeu (verrouille la touche Windows)',
+      'Spielmodus (sperrt die Windows-Taste)',
+      'ゲームモード（Windows キーを無効化）',
+      '游戏模式（锁定 Windows 键）',
+    ),
+    'settings',
+  ),
+  kc(KC_SNAP_TAP, 'Snap', tr('Snap Tap (activar / desactivar)', 'Snap Tap (on / off)', 'Snap Tap (ligar / desligar)', 'Snap Tap (activer / désactiver)', 'Snap Tap (an / aus)', 'Snap Tap（オン / オフ）', 'Snap Tap（开 / 关）'), 'settings'),
+  kc(KC_PERF_RT, 'RT', each((l) => `Rapid Trigger (${tr('sí / no', 'on / off', 'sim / não', 'oui / non', 'an / aus', 'オン / オフ', '开 / 关')[l]}) · ${ALL_KEYS[l]}`), 'settings'),
+  kc(KC_PERF_RT_CONTINUOUS, 'RT∞', each((l) => `${tr('Rapid Trigger continuo', 'Continuous Rapid Trigger', 'Rapid Trigger contínuo', 'Rapid Trigger continu', 'Kontinuierlicher Rapid Trigger', '連続 Rapid Trigger', '连续 Rapid Trigger')[l]} · ${ALL_KEYS[l]}`), 'settings'),
+  kc(
+    KC_PERF_ACTUATION_UP,
+    tr('Act↑', 'Act↑', 'Acio↑', 'Act↑', 'Ausl↑', '作動↑', '触发↑'),
+    each((l) => `${tr('Actuación 0,1 mm más arriba', 'Actuation 0.1 mm higher', 'Acionamento 0,1 mm mais acima', 'Déclenchement 0,1 mm plus haut', 'Auslösung 0,1 mm höher', 'アクチュエーションを 0.1 mm 浅く', '触发点上移 0.1 mm')[l]} · ${ALL_KEYS[l]}`),
+    'settings',
+  ),
+  kc(
+    KC_PERF_ACTUATION_DOWN,
+    tr('Act↓', 'Act↓', 'Acio↓', 'Act↓', 'Ausl↓', '作動↓', '触发↓'),
+    each((l) => `${tr('Actuación 0,1 mm más abajo', 'Actuation 0.1 mm deeper', 'Acionamento 0,1 mm mais abaixo', 'Déclenchement 0,1 mm plus bas', 'Auslösung 0,1 mm tiefer', 'アクチュエーションを 0.1 mm 深く', '触发点下移 0.1 mm')[l]} · ${ALL_KEYS[l]}`),
+    'settings',
+  ),
+  kc(KC_PERF_RT_FINER, 'RT−', each((l) => `${tr('Rapid Trigger más sensible', 'More sensitive Rapid Trigger', 'Rapid Trigger mais sensível', 'Rapid Trigger plus sensible', 'Empfindlicherer Rapid Trigger', 'Rapid Trigger の感度を上げる', 'Rapid Trigger 更灵敏')[l]} · ${ALL_KEYS[l]}`), 'settings'),
+  kc(KC_PERF_RT_COARSER, 'RT+', each((l) => `${tr('Rapid Trigger menos sensible', 'Less sensitive Rapid Trigger', 'Rapid Trigger menos sensível', 'Rapid Trigger moins sensible', 'Weniger empfindlicher Rapid Trigger', 'Rapid Trigger の感度を下げる', 'Rapid Trigger 更迟钝')[l]} · ${ALL_KEYS[l]}`), 'settings'),
+]
+
+const MOUSE_WORD = tr('Ratón', 'Mouse', 'Mouse', 'Souris', 'Maus', 'マウス', '鼠标')
+const mouse = (n: number, label: string | Localized, what: Localized) => kc(KC_MOUSE + n, label, each((l) => `${MOUSE_WORD[l]}: ${what[l]}`), 'mouse')
+
+const MOUSE: KeycodeInfo[] = [
+  mouse(0, tr('Clic I', 'L click', 'Clique E', 'Clic G', 'Klick L', '左クリック', '左键'), tr('clic izquierdo', 'left click', 'clique esquerdo', 'clic gauche', 'Linksklick', '左クリック', '左键单击')),
+  mouse(1, tr('Clic D', 'R click', 'Clique D', 'Clic D', 'Klick R', '右クリック', '右键'), tr('clic derecho', 'right click', 'clique direito', 'clic droit', 'Rechtsklick', '右クリック', '右键单击')),
+  mouse(2, tr('Clic M', 'M click', 'Clique M', 'Clic M', 'Klick M', '中クリック', '中键'), tr('clic central (rueda)', 'middle click (wheel)', 'clique do meio (roda)', 'clic central (molette)', 'Mittelklick (Rad)', '中クリック（ホイール）', '中键单击（滚轮）')),
+  mouse(3, tr('Atrás', 'Back', 'Voltar', 'Préc.', 'Zurück', '戻る', '后退'), tr('botón atrás', 'back button', 'botão voltar', 'bouton précédent', 'Zurück-Taste', '戻るボタン', '后退键')),
+  mouse(4, tr('Adel.', 'Fwd', 'Avançar', 'Suiv.', 'Vor', '進む', '前进'), tr('botón adelante', 'forward button', 'botão avançar', 'bouton suivant', 'Vorwärts-Taste', '進むボタン', '前进键')),
+  ...(
+    [
+      [0x10, 'Ms↑', tr('mover arriba', 'move up', 'mover para cima', 'déplacer vers le haut', 'nach oben', '上へ移動', '向上移动')],
+      [0x11, 'Ms↓', tr('mover abajo', 'move down', 'mover para baixo', 'déplacer vers le bas', 'nach unten', '下へ移動', '向下移动')],
+      [0x12, 'Ms←', tr('mover a la izquierda', 'move left', 'mover para a esquerda', 'déplacer à gauche', 'nach links', '左へ移動', '向左移动')],
+      [0x13, 'Ms→', tr('mover a la derecha', 'move right', 'mover para a direita', 'déplacer à droite', 'nach rechts', '右へ移動', '向右移动')],
+      [0x14, 'Wh↑', tr('rueda arriba', 'wheel up', 'roda para cima', 'molette vers le haut', 'Rad nach oben', 'ホイール上', '滚轮向上')],
+      [0x15, 'Wh↓', tr('rueda abajo', 'wheel down', 'roda para baixo', 'molette vers le bas', 'Rad nach unten', 'ホイール下', '滚轮向下')],
+      [0x16, 'Wh←', tr('rueda a la izquierda', 'wheel left', 'roda para a esquerda', 'molette à gauche', 'Rad nach links', 'ホイール左', '滚轮向左')],
+      [0x17, 'Wh→', tr('rueda a la derecha', 'wheel right', 'roda para a direita', 'molette à droite', 'Rad nach rechts', 'ホイール右', '滚轮向右')],
+    ] as const
+  ).map(([n, label, what]) => mouse(n, label, what)),
+  mouse(0x18, tr('Lento', 'Slow', 'Lento', 'Lent', 'Langsam', '低速', '慢速'), tr('más lento mientras se mantiene', 'slower while held', 'mais lento enquanto segurar', 'plus lent tant que maintenu', 'langsamer, solange gehalten', '押している間は低速', '按住时减速')),
+  mouse(0x19, tr('Rápido', 'Fast', 'Rápido', 'Rapide', 'Schnell', '高速', '快速'), tr('más rápido mientras se mantiene', 'faster while held', 'mais rápido enquanto segurar', 'plus rapide tant que maintenu', 'schneller, solange gehalten', '押している間は高速', '按住时加速')),
+]
+
+const PAD = tr('Mando', 'Gamepad', 'Controle', 'Manette', 'Gamepad', 'パッド', '手柄')
+const BUTTON = tr('botón', 'button', 'botão', 'bouton', 'Taste', 'ボタン', '按钮')
+const pad = (n: number, label: string, what: Localized) => kc(KC_GAMEPAD + n, label, each((l) => `${PAD[l]}: ${what[l]}`), 'gamepad')
+const padButton = (n: number, label: string) => pad(n, label, each((l) => `${BUTTON[l]} ${label}`))
+const LEFT_STICK = tr('stick izquierdo', 'left stick', 'analógico esquerdo', 'stick gauche', 'linker Stick', '左スティック', '左摇杆')
+const RIGHT_STICK = tr('stick derecho', 'right stick', 'analógico direito', 'stick droit', 'rechter Stick', '右スティック', '右摇杆')
+const DPAD = tr('cruceta', 'D-pad', 'direcional', 'croix', 'Steuerkreuz', '十字キー', '十字键')
+const TRIGGER = tr('gatillo', 'trigger', 'gatilho', 'gâchette', 'Trigger', 'トリガー', '扳机')
+
+/** Gamepad inputs, in the order a gamepad is usually described. */
+const GAMEPAD: KeycodeInfo[] = [
+  padButton(12, 'A'),
+  padButton(13, 'B'),
+  padButton(14, 'X'),
+  padButton(15, 'Y'),
+  padButton(8, 'LB'),
+  padButton(9, 'RB'),
+  pad(0x18, 'LT', each((l) => `${TRIGGER[l]} LT`)),
+  pad(0x19, 'RT', each((l) => `${TRIGGER[l]} RT`)),
+  padButton(5, 'Back'),
+  padButton(4, 'Start'),
+  padButton(10, 'Guide'),
+  pad(6, 'LS', each((l) => `${LEFT_STICK[l]} (${tr('clic', 'click', 'clique', 'clic', 'Klick', '押し込み', '按下')[l]})`)),
+  pad(7, 'RS', each((l) => `${RIGHT_STICK[l]} (${tr('clic', 'click', 'clique', 'clic', 'Klick', '押し込み', '按下')[l]})`)),
+  ...(['↑', '↓', '←', '→'] as const).map((arrow, n) => pad(n, `D${arrow}`, each((l) => `${DPAD[l]} ${arrow}`))),
+  ...(['←', '→', '↑', '↓'] as const).map((arrow, n) => pad(0x10 + n, `LS${arrow}`, each((l) => `${LEFT_STICK[l]} ${arrow}`))),
+  ...(['←', '→', '↑', '↓'] as const).map((arrow, n) => pad(0x14 + n, `RS${arrow}`, each((l) => `${RIGHT_STICK[l]} ${arrow}`))),
+  kc(KC_GAMEPAD_TOGGLE, PAD, each((l) => `${PAD[l]}: ${tr('encendido / apagado', 'on / off', 'ligado / desligado', 'activée / désactivée', 'an / aus', 'オン / オフ', '开 / 关')[l]}`), 'gamepad'),
+]
+
+const MACRO_WORD = tr('Macro', 'Macro', 'Macro', 'Macro', 'Makro', 'マクロ', '宏')
+const MACROS: KeycodeInfo[] = Array.from({ length: MACRO_SLOTS }, (_, n) => kc(KC_MACRO + n, each((l) => `${MACRO_WORD[l]} ${n + 1}`), each((l) => `${MACRO_WORD[l]} ${n + 1}`), 'macros'))
 
 export const KEYCODES: readonly KeycodeInfo[] = [
   kc(KC_NO, '', { es: 'Nada', en: 'None', pt: 'Nenhuma', fr: 'Aucune', de: 'Keine', ja: 'なし', zh: '无' }, 'special'),
@@ -341,21 +546,9 @@ export const KEYCODES: readonly KeycodeInfo[] = [
     'lighting',
   ),
   ...COLORS.map((color, n) => kc(KC_RGB_PRESET + n, `RGB${n}`, each((l) => `${COLOR[l]}: ${color[l]}`), 'lighting')),
-  ...Array.from({ length: 3 }, (_, n) => kc(KC_MODE + n, `M${n + 1}`, each((l) => MODE_UNTIL_SWITCH[l](n + 1)), 'special')),
-  kc(
-    KC_GAME_MODE,
-    { es: 'Juego', en: 'Game', pt: 'Jogo', fr: 'Jeu', de: 'Spiel', ja: 'ゲーム', zh: '游戏' },
-    {
-      es: 'Modo juego (bloquea la tecla Windows)',
-      en: 'Game mode (locks the Windows key)',
-      pt: 'Modo jogo (bloqueia a tecla Windows)',
-      fr: 'Mode jeu (verrouille la touche Windows)',
-      de: 'Spielmodus (sperrt die Windows-Taste)',
-      ja: 'ゲームモード（Windows キーを無効化）',
-      zh: '游戏模式（锁定 Windows 键）',
-    },
-    'special',
-  ),
+  ...LIGHTING_EXTRA,
+  ...Array.from({ length: 3 }, (_, n) => kc(KC_MODE + n, `M${n + 1}`, each((l) => MODE_UNTIL_SWITCH[l](n + 1)), 'settings')),
+  ...SETTINGS,
   kc(
     KC_BOOTLOADER,
     'Boot',
@@ -368,8 +561,11 @@ export const KEYCODES: readonly KeycodeInfo[] = [
       ja: 'アップデートモード（ブートローダー）',
       zh: '升级模式（Bootloader）',
     },
-    'special',
+    'settings',
   ),
+  ...MOUSE,
+  ...GAMEPAD,
+  ...MACROS,
   ...LAYER_CODES,
 ]
 
@@ -403,6 +599,10 @@ export const CATEGORY_LABELS: Record<KeycodeCategory, Localized> = {
   numpad: { es: 'Numérico', en: 'Numpad', pt: 'Teclado numérico', fr: 'Pavé numérique', de: 'Ziffernblock', ja: 'テンキー', zh: '小键盘' },
   media: { es: 'Multimedia', en: 'Media', pt: 'Mídia', fr: 'Multimédia', de: 'Medien', ja: 'メディア', zh: '多媒体' },
   lighting: { es: 'Luces', en: 'Lighting', pt: 'Iluminação', fr: 'Éclairage', de: 'Beleuchtung', ja: 'ライティング', zh: '灯光' },
+  settings: { es: 'Ajustes', en: 'Settings', pt: 'Ajustes', fr: 'Réglages', de: 'Einstellungen', ja: '設定', zh: '设置' },
+  mouse: { es: 'Ratón', en: 'Mouse', pt: 'Mouse', fr: 'Souris', de: 'Maus', ja: 'マウス', zh: '鼠标' },
+  gamepad: { es: 'Mando', en: 'Gamepad', pt: 'Controle', fr: 'Manette', de: 'Gamepad', ja: 'ゲームパッド', zh: '手柄' },
+  macros: { es: 'Macros', en: 'Macros', pt: 'Macros', fr: 'Macros', de: 'Makros', ja: 'マクロ', zh: '宏' },
   layers: { es: 'Capas', en: 'Layers', pt: 'Camadas', fr: 'Couches', de: 'Ebenen', ja: 'レイヤー', zh: '层' },
   special: { es: 'Especiales', en: 'Special', pt: 'Especiais', fr: 'Spéciales', de: 'Spezial', ja: '特殊', zh: '特殊' },
 }

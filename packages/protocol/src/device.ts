@@ -28,7 +28,7 @@ export function deviceKind(device: HIDDevice): DeviceKind {
 }
 
 /** Configuration protocol version this client speaks. */
-export const PROTOCOL_VERSION = 2
+export const PROTOCOL_VERSION = 3
 
 export interface DeviceInfo {
   protocol: number
@@ -38,6 +38,77 @@ export interface DeviceInfo {
   leds: number
   modes: number
   socdPairs: number
+  /** Started with Esc held: no gamepad interface (and, later, no routines). */
+  safeMode: boolean
+  macros: number
+  macroSteps: number
+  /** Gamepad interface present since boot. */
+  usbLayout: GamepadLayout
+}
+
+export type GamepadLayout = 'none' | 'hid' | 'xinput'
+const LAYOUTS: GamepadLayout[] = ['none', 'hid', 'xinput']
+
+export interface GamepadSettings {
+  enabled: boolean
+  /** XInput (Xbox controller, Windows) instead of a standard HID gamepad. */
+  xinput: boolean
+  /** Keys not bound to the gamepad keep typing while it is on. */
+  withKeyboard: boolean
+  /** Keys bound to the gamepad send only gamepad input (else also the key on the layers below). */
+  exclusive: boolean
+}
+
+export interface GamepadStatus {
+  settings: GamepadSettings
+  /** Switched on (a key can switch it off). */
+  on: boolean
+  /** Interface in use since boot; if it no longer matches the settings, a restart applies them. */
+  usbLayout: GamepadLayout
+}
+
+/** Interface the settings ask for. */
+export const gamepadLayout = (s: GamepadSettings): GamepadLayout => (!s.enabled ? 'none' : s.xinput ? 'xinput' : 'hid')
+
+export type MacroStep = { kind: 'down' | 'up' | 'tap'; code: number } | { kind: 'wait'; ms: number }
+
+/** Play once, repeat while the key is held, or repeat until pressed again. */
+export type MacroRepeat = 'once' | 'hold' | 'toggle'
+export const MACRO_REPEATS: readonly MacroRepeat[] = ['once', 'hold', 'toggle']
+
+export interface Macro {
+  name: string
+  repeat: MacroRepeat
+  /** Fixed delay after every key step (ms); 0 = the recorded waits. */
+  fixedDelay: number
+  steps: MacroStep[]
+}
+
+/** A stored macro without its steps. */
+export interface MacroSummary {
+  name: string
+  repeat: MacroRepeat
+  fixedDelay: number
+  stepCount: number
+}
+
+export const MACRO_NAME_LEN = 12
+
+const STEP_KINDS = { down: 1, up: 2, tap: 3, wait: 4 } as const
+
+export function encodeStep(s: MacroStep): number {
+  const arg = s.kind === 'wait' ? Math.min(Math.max(0, Math.round(s.ms)), 0xffffff) : s.code & 0xffff
+  return ((STEP_KINDS[s.kind] << 24) | arg) >>> 0
+}
+
+export function decodeStep(w: number): MacroStep | null {
+  const kind = w >>> 24
+  const arg = w & 0xffffff
+  if (kind === 4) return { kind: 'wait', ms: arg }
+  if (kind === 1) return { kind: 'down', code: arg & 0xffff }
+  if (kind === 2) return { kind: 'up', code: arg & 0xffff }
+  if (kind === 3) return { kind: 'tap', code: arg & 0xffff }
+  return null
 }
 
 /** Firmware depth scale: 0 = at rest, 250 = bottomed out. */
@@ -76,6 +147,8 @@ export interface ModeState {
   index: number
   name: string
   gameMode: boolean
+  /** Snap Tap pairs apply (they are kept while off). */
+  snapTap: boolean
   /** Global lighting brightness, 0..255. */
   brightness: number
 }
@@ -89,6 +162,12 @@ export interface LayerState {
   switchPosition: number
   /** Active mode (the switch's, unless another was picked from the web or a key). */
   mode: number
+  /** Changes when a key changes a setting (the configuration should be re-read). */
+  configRev: number
+  gamepadOn: boolean
+  recording: boolean
+  /** Macro playing now. */
+  playingMacro: number | null
 }
 
 export interface CalibrationState {
@@ -202,7 +281,28 @@ const CMD = {
   lighting: 0x52,
   customColors: 0x53,
   ledFrame: 0x55,
+  macroHeader: 0x56,
+  macroSteps: 0x57,
+  macroCommit: 0x58,
+  macroRecord: 0x59,
+  gamepad: 0x5a,
+  macroPlay: 0x5b,
 } as const
+
+const MACRO_CHUNK = 14
+const GAMEPAD_FLAGS = { enabled: 1, xinput: 2, withKeyboard: 4, exclusive: 8 } as const
+
+const u32 = (r: Uint8Array, o: number) => (r[o] | (r[o + 1] << 8) | (r[o + 2] << 16) | (r[o + 3] << 24)) >>> 0
+const le32 = (v: number) => [v & 0xff, (v >>> 8) & 0xff, (v >>> 16) & 0xff, (v >>> 24) & 0xff]
+
+function parseGamepad(r: Uint8Array): GamepadStatus {
+  const f = r[1]
+  return {
+    settings: { enabled: (f & 1) !== 0, xinput: (f & 2) !== 0, withKeyboard: (f & 4) !== 0, exclusive: (f & 8) !== 0 },
+    on: r[2] !== 0,
+    usbLayout: LAYOUTS[r[3]] ?? 'none',
+  }
+}
 
 const KEYMAP_CHUNK = 29
 const DEPTH_CHUNK = 30
@@ -263,6 +363,10 @@ export class Air75Device {
       leds: r[7],
       modes: r[8],
       socdPairs: r[9],
+      safeMode: (r[10] & 1) !== 0,
+      macros: r[11],
+      macroSteps: r[12],
+      usbLayout: LAYOUTS[r[13]] ?? 'none',
     }
   }
 
@@ -364,7 +468,8 @@ export class Air75Device {
     const end = nameBytes.indexOf(0)
     return {
       index: r[1],
-      gameMode: r[2] !== 0,
+      gameMode: (r[2] & 1) !== 0,
+      snapTap: (r[2] & 2) === 0,
       brightness: r[3],
       name: decoder.decode(end >= 0 ? nameBytes.slice(0, end) : nameBytes),
     }
@@ -376,8 +481,8 @@ export class Air75Device {
     if (r[1] !== 0) throw new DeviceError(`Invalid mode: ${index}`)
   }
 
-  async setOptions(o: { gameMode: boolean; brightness: number; name?: string }): Promise<void> {
-    const payload = [CMD.setOptions, o.gameMode ? 1 : 0, o.brightness]
+  async setOptions(o: { gameMode: boolean; snapTap: boolean; brightness: number; name?: string }): Promise<void> {
+    const payload = [CMD.setOptions, (o.gameMode ? 1 : 0) | (o.snapTap ? 0 : 2), o.brightness]
     if (o.name !== undefined) {
       const name = new Uint8Array(NAME_LEN)
       name.set(encoder.encode(o.name.trim() || ' ').slice(0, NAME_LEN))
@@ -398,7 +503,115 @@ export class Air75Device {
 
   async getLayerState(): Promise<LayerState> {
     const r = await this.channel.request([CMD.getLayerState], 300)
-    return { defaultLayer: r[1], mask: r[2], switchPosition: r[3], mode: r[4] }
+    return {
+      defaultLayer: r[1],
+      mask: r[2],
+      switchPosition: r[3],
+      mode: r[4],
+      configRev: r[5],
+      gamepadOn: (r[6] & 1) !== 0,
+      recording: (r[6] & 4) !== 0,
+      playingMacro: (r[6] & 2) !== 0 ? r[7] : null,
+    }
+  }
+
+  /** Header of a stored macro, or null if the slot is empty. */
+  async getMacroSummary(slot: number): Promise<MacroSummary | null> {
+    const r = await this.channel.request([CMD.macroHeader, 0, slot])
+    if (r[2] !== 1) return null
+    const nameBytes = r.slice(7, 7 + MACRO_NAME_LEN)
+    const end = nameBytes.indexOf(0)
+    return {
+      name: decoder.decode(end >= 0 ? nameBytes.slice(0, end) : nameBytes),
+      stepCount: r[3],
+      repeat: MACRO_REPEATS[r[4]] ?? 'once',
+      fixedDelay: r[5] | (r[6] << 8),
+    }
+  }
+
+  /** Every slot's header (null = empty). */
+  async getMacroSummaries(slots: number): Promise<(MacroSummary | null)[]> {
+    return Promise.all(Array.from({ length: slots }, (_, i) => this.getMacroSummary(i)))
+  }
+
+  async getMacro(slot: number): Promise<Macro | null> {
+    const h = await this.getMacroSummary(slot)
+    if (!h) return null
+    const steps: MacroStep[] = []
+    for (let start = 0; start < h.stepCount; start += MACRO_CHUNK) {
+      const r = await this.channel.request([CMD.macroSteps, 0, slot, start, Math.min(MACRO_CHUNK, h.stepCount - start)])
+      for (let k = 0; k < r[3]; k++) {
+        const s = decodeStep(u32(r, 4 + 4 * k))
+        if (s) steps.push(s)
+      }
+    }
+    return { name: h.name, repeat: h.repeat, fixedDelay: h.fixedDelay, steps }
+  }
+
+  /** Stores a macro (rewrites one flash sector). */
+  async setMacro(slot: number, m: Macro, maxSteps: number): Promise<void> {
+    const steps = m.steps.slice(0, maxSteps).map(encodeStep)
+    const name = new Uint8Array(MACRO_NAME_LEN)
+    name.set(encoder.encode(m.name.trim()).slice(0, MACRO_NAME_LEN))
+    const delay = Math.min(Math.max(0, Math.round(m.fixedDelay)), 0xffff)
+    await this.channel.request([CMD.macroHeader, 1, slot, steps.length, MACRO_REPEATS.indexOf(m.repeat), delay & 0xff, delay >> 8, ...name])
+    for (let start = 0; start < steps.length; start += MACRO_CHUNK) {
+      const chunk = steps.slice(start, start + MACRO_CHUNK)
+      await this.channel.request([CMD.macroSteps, 1, slot, start, chunk.length, ...chunk.flatMap(le32)])
+    }
+    const r = await this.channel.request([CMD.macroCommit, slot, 1], 2000)
+    if (r[1] !== 0) throw new DeviceError(`The keyboard rejected macro ${slot + 1}`)
+  }
+
+  async eraseMacro(slot: number): Promise<void> {
+    const r = await this.channel.request([CMD.macroCommit, slot, 2], 2000)
+    if (r[1] !== 0) throw new DeviceError(`The keyboard rejected macro ${slot + 1}`)
+  }
+
+  /** Starts recording key presses on the keyboard (mute its output meanwhile). */
+  async startRecording(): Promise<void> {
+    await this.channel.request([CMD.macroRecord, 1, 0])
+  }
+
+  async stopRecording(): Promise<void> {
+    await this.channel.request([CMD.macroRecord, 2, 0])
+  }
+
+  /** Recording state and the steps recorded so far. */
+  async getRecording(): Promise<{ recording: boolean; steps: MacroStep[] }> {
+    const steps: MacroStep[] = []
+    let recording = false
+    for (let start = 0; ; start += MACRO_CHUNK) {
+      const r = await this.channel.request([CMD.macroRecord, 3, start], 300)
+      recording = r[1] !== 0
+      const total = r[2]
+      for (let k = 0; k < r[4]; k++) {
+        const s = decodeStep(u32(r, 5 + 4 * k))
+        if (s) steps.push(s)
+      }
+      if (start + MACRO_CHUNK >= total || r[4] === 0) break
+    }
+    return { recording, steps }
+  }
+
+  /** Plays a stored macro (null stops it). */
+  async playMacro(slot: number | null): Promise<void> {
+    await this.channel.request([CMD.macroPlay, slot ?? 0xff])
+  }
+
+  async getGamepad(): Promise<GamepadStatus> {
+    return parseGamepad(await this.channel.request([CMD.gamepad, 0, 0]))
+  }
+
+  /** Applies and saves the gamepad settings; interface changes need `restart`. */
+  async setGamepad(s: GamepadSettings): Promise<GamepadStatus> {
+    const flags = (Object.keys(GAMEPAD_FLAGS) as (keyof GamepadSettings)[]).reduce((f, k) => (s[k] ? f | GAMEPAD_FLAGS[k] : f), 0)
+    return parseGamepad(await this.channel.request([CMD.gamepad, 1, flags], 2000))
+  }
+
+  /** Restarts the keyboard (it disconnects and comes back with the new USB interfaces). */
+  async restart(): Promise<void> {
+    await this.channel.request([CMD.gamepad, 2, 0])
   }
 
   async getColorMode(): Promise<ColorMode> {

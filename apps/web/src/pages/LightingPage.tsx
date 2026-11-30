@@ -170,7 +170,7 @@ function BrightnessControl() {
   const { mode, colorMode, setOptions, setColorMode } = useKeyboard()
   if (!mode) return null
   const brightness = (b: number) =>
-    void setOptions({ gameMode: mode.gameMode, brightness: b }).catch((e: unknown) => toaster.create({ type: 'error', title: t('lighting.brightnessError'), description: errorText(e) }))
+    void setOptions({ brightness: b }).catch((e: unknown) => toaster.create({ type: 'error', title: t('lighting.brightnessError'), description: errorText(e) }))
   const changeMode = (m: ColorMode) => void setColorMode(m).catch((e: unknown) => toaster.create({ type: 'error', title: t('lighting.error'), description: errorText(e) }))
   const modes = colorMode && (
     <Tooltip openDelay={350} content={<Box maxW="64">{t(`lighting.colorModes.${colorMode}Hint`)}</Box>}>

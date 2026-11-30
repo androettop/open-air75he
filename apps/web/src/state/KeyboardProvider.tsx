@@ -6,6 +6,7 @@ import { AUTOSAVE_MS, INITIAL, readMode } from './keyboardData'
 import { LatestQueue } from './latestQueue'
 import { applyPatch, capture, fullPatch, groupOf, keyId, laneOf, sendPatch, type Patch } from './patch'
 import { useConnection } from './useConnection'
+import { useSharedActions } from './useSharedActions'
 import { KeyboardContext, KeyboardStore, type ChangeOptions, type KeyboardContextValue, type KeyboardState, type ModeOptions } from './keyboardContext'
 
 /**
@@ -38,7 +39,7 @@ export function KeyboardProvider({ children }: { children: ReactNode }) {
     [history],
   )
 
-  const { release, connect, disconnect, reload } = useConnection(setState, modeIndexRef)
+  const { release, connect, disconnect, reload, expectRestart } = useConnection(setState, modeIndexRef)
 
   const { api, info } = state
 
@@ -117,7 +118,7 @@ export function KeyboardProvider({ children }: { children: ReactNode }) {
         customColors: new Map(p.customColors.map((c, i) => [i, c])),
         socd: p.socd,
         lighting: p.lighting,
-        options: { gameMode: p.gameMode, brightness: p.brightness, name: p.name },
+        options: { gameMode: p.gameMode, snapTap: p.snapTap ?? true, brightness: p.brightness, name: p.name },
       }),
     [change],
   )
@@ -150,8 +151,14 @@ export function KeyboardProvider({ children }: { children: ReactNode }) {
   const setColorMode = useCallback((m: ColorMode, opts?: ChangeOptions) => change({ colorMode: m }, opts), [change])
 
   const setOptions = useCallback(
-    (o: ModeOptions, opts?: ChangeOptions) =>
-      change({ options: { gameMode: o.gameMode, brightness: o.brightness, name: o.name ?? stateRef.current.mode?.name ?? '' } }, opts),
+    (o: Partial<ModeOptions>, opts?: ChangeOptions) => {
+      const m = stateRef.current.mode
+      if (!m) return Promise.resolve()
+      return change(
+        { options: { gameMode: o.gameMode ?? m.gameMode, snapTap: o.snapTap ?? m.snapTap, brightness: o.brightness ?? m.brightness, name: o.name ?? m.name } },
+        opts,
+      )
+    },
     [change],
   )
 
@@ -181,6 +188,16 @@ export function KeyboardProvider({ children }: { children: ReactNode }) {
     clearTimeout(saveTimer.current)
     await autoSave()
   }, [autoSave])
+
+  const { refreshMode, saveMacro, deleteMacro, setGamepad, restartKeyboard } = useSharedActions({
+    api,
+    info,
+    queue,
+    setState,
+    modeIndexRef,
+    flushSave: save,
+    expectRestart,
+  })
 
   /** Factory reset of the mode; undoable (undo writes the previous configuration back). */
   const resetDefaults = useCallback(async () => {
@@ -217,8 +234,18 @@ export function KeyboardProvider({ children }: { children: ReactNode }) {
       undo,
       redo,
       history,
+      refreshMode,
+      saveMacro,
+      deleteMacro,
+      setGamepad,
+      restartKeyboard,
     }),
     [
+      refreshMode,
+      saveMacro,
+      deleteMacro,
+      setGamepad,
+      restartKeyboard,
       state,
       connect,
       disconnect,

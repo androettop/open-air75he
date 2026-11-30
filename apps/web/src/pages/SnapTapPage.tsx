@@ -92,7 +92,7 @@ function GameModeSection() {
   const { mode, setOptions } = useKeyboard()
   if (!mode) return null
   const change = (gameMode: boolean) =>
-    setOptions({ gameMode, brightness: mode.brightness }).catch((err: unknown) => toaster.create({ type: 'error', title: t('snaptap.gameModeError'), description: errorText(err) }))
+    setOptions({ gameMode }).catch((err: unknown) => toaster.create({ type: 'error', title: t('snaptap.gameModeError'), description: errorText(err) }))
   return (
     <Section
       title={t('snaptap.gameMode')}
@@ -131,7 +131,10 @@ function GameModeSection() {
 
 export default function SnapTapPage() {
   const { t } = useTranslation()
-  const { info, socd, setSocd } = useKeyboard()
+  const { info, socd, mode, setSocd, setOptions } = useKeyboard()
+  const enabled = mode?.snapTap ?? true
+  const setEnabled = (snapTap: boolean) =>
+    setOptions({ snapTap }).catch((err: unknown) => toaster.create({ type: 'error', title: t('snaptap.saveError'), description: errorText(err) }))
   const [pending, setPending] = useState<number | null>(null)
   /** Key under the pointer while dragging from the pending key (preview of the pair). */
   const [target, setTarget] = useState<number | null>(null)
@@ -209,6 +212,15 @@ export default function SnapTapPage() {
           title={t('snaptap.title')}
           aside={
             <HStack gap="3">
+              <Switch.Root size="sm" colorPalette="brand" checked={enabled} onCheckedChange={(e) => void setEnabled(e.checked)}>
+                <Switch.HiddenInput />
+                <Switch.Control>
+                  <Switch.Thumb />
+                </Switch.Control>
+                <Switch.Label fontSize="xs" color={enabled ? 'brand.fg' : 'ink.muted'}>
+                  {enabled ? t('snaptap.on') : t('snaptap.off')}
+                </Switch.Label>
+              </Switch.Root>
               <Text fontSize="xs" fontFamily="mono" color="ink.faint">
                 {t('snaptap.of', { count: socd.length, max })}
               </Text>
@@ -233,7 +245,7 @@ export default function SnapTapPage() {
               </Button>
             )}
           </HStack>
-          <Grid templateColumns="repeat(4, minmax(0, 1fr))" gap="2">
+          <Grid templateColumns="repeat(4, minmax(0, 1fr))" gap="2" opacity={enabled ? 1 : 0.5} title={enabled ? undefined : t('snaptap.offHint')}>
             {slots.map((i) => {
               const pair = socd[i]
               if (pair) return <PairSlot key={`${pair[0]}-${pair[1]}`} a={pair[0]} b={pair[1]} index={i} onRemove={() => void save(socd.filter((_, j) => j !== i))} />
@@ -254,7 +266,7 @@ export default function SnapTapPage() {
               )
             })}
           </Grid>
-          <Hint>{t('snaptap.description')}</Hint>
+          <Hint>{enabled ? t('snaptap.description') : t('snaptap.offHint')}</Hint>
         </Section>
         <GameModeSection />
       </Panel>

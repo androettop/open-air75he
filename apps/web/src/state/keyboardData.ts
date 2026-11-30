@@ -17,6 +17,9 @@ export const INITIAL: KeyboardState = {
   colorMode: null,
   unsaved: false,
   outdated: false,
+  macros: [],
+  gamepad: null,
+  restarting: false,
 }
 
 /** Delay after the last change before persisting to the keyboard's flash. */
@@ -36,5 +39,11 @@ export async function readMode(api: Air75Device, keys: number, layers: number) {
     ...Array.from({ length: layers }, (_, layer) => api.getKeymap(layer, keys)),
   ])
   return { mode, keymaps: keymaps as number[][], keySettings, socd, lighting, customColors }
+}
+
+/** Reads what all modes share: macros and gamepad settings. */
+export async function readShared(api: Air75Device, macroSlots: number) {
+  const [macros, gamepad] = await Promise.all([api.getMacroSummaries(macroSlots), api.getGamepad()])
+  return { macros, gamepad }
 }
 

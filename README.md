@@ -12,6 +12,10 @@ Open-source firmware and web configurator for the **NuPhy Air75 HE** Hall-effect
 - 8 layers and 3 modes (M1 Gaming, M2 Windows, M3 Mac), selected with the side switch.
 - 23 key lighting effects, independent side bars, per-key colours and OpenRGB support.
 - Colour-calibrated LEDs (precise or bright mode).
+- Macros: record them on the keyboard, edit every step, set a fixed delay, import and export JSON.
+- Analog gamepad (standard HID or XInput): sticks and triggers follow how deep each key is pressed.
+- Mouse keys, and a key for every setting (each lighting effect, Snap Tap, Rapid Trigger…).
+- Safe mode: hold Esc while plugging the keyboard in to start without the gamepad.
 - Live key tester and travel calibration.
 - Everything is configured from the browser and saved on the keyboard.
 
