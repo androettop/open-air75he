@@ -458,13 +458,12 @@ fn main() -> ! {
                             }
                         }
                         confproto::After::RoutineCommit { slot, erase } => {
-                            st.routines.stop_all();
-                            if st.routines.release_all() {
+                            let _ = st.rstaging.commit(slot as usize, erase);
+                            // Keys it was holding are released (they aren't tracked per routine).
+                            if st.routines.reload_slot(slot as usize) && st.routines.release_all() {
                                 pending_report = true;
                                 pending_consumer = true;
                             }
-                            let _ = st.rstaging.commit(slot as usize, erase);
-                            st.routines.reload();
                         }
                         confproto::After::RoutineRun(slot) => match slot {
                             Some(s) => st.routines.start(s as usize),

@@ -337,6 +337,20 @@ impl Routines {
         }
     }
 
+    /// Re-reads one slot after it was saved: only that routine restarts, the others keep running
+    /// (stopping them could leave a half-done change, e.g. lights dimmed waiting to come back).
+    /// Returns whether it was running.
+    pub fn reload_slot(&mut self, slot: usize) -> bool {
+        if slot >= ROUTINES {
+            return false;
+        }
+        let was = self.run[slot].running;
+        let h = header(slot);
+        self.cache[slot] = Cached { valid: h.is_some(), enabled: h.is_some_and(|h| h.enabled && h.nodes > 0), trigger: node(slot, 0) };
+        self.run[slot] = Run::default();
+        was
+    }
+
     pub fn running_mask(&self) -> u8 {
         self.run.iter().enumerate().fold(0, |m, (i, r)| if r.running { m | 1 << i } else { m })
     }
