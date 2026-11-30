@@ -100,7 +100,6 @@ export function factoryMode(index: number): ModeConfig {
     customColors: Array.from({ length: KEYS }, (): Rgb => [255, 255, 255]),
     gameMode: gaming,
     snapTap: true,
-    // The factory value is 60; the demo shows the lighting brighter.
-    brightness: 200,
+    brightness: 60,
   }
 }

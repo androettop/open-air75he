@@ -30,7 +30,8 @@ import {
 } from '@open-air75he/protocol'
 import { keyOf } from '../app/physicalKeys'
 import { KEYS, LAYERS, LEDS, MACRO_SLOTS, MACRO_STEPS, MODES, SOCD_PAIRS, factoryMode, type ModeConfig, type Rgb } from './defaults'
-import { ledFrame, passphraseFrame } from './leds'
+import { Effects } from './effects'
+import { securityOverlay } from './overlay'
 
 /** Version the simulated keyboard reports (same as the web). */
 const DEMO_VERSION = '1.4.0'
@@ -111,6 +112,8 @@ export class DemoDevice extends Air75Device {
   private workingUntil = 0
   /** The key being derived is a new one (turning encryption on): not encrypted until it ends. */
   private enabling = false
+  /** The keyboard's green (right) or red (wrong) flash, from `from` until `until`. */
+  private flash: { from: number; until: number; rgb: Rgb } | null = null
   private confirming: { purpose: ConfirmPurpose; until: number } | null = null
 
   private readonly start = performance.now()
@@ -207,7 +210,10 @@ export class DemoDevice extends Air75Device {
   private captureKey(e: KeyboardEvent) {
     e.preventDefault()
     if (this.confirming) {
-      if (e.key === 'Enter') this.confirmed(this.confirming.purpose)
+      if (e.key === 'Enter') {
+        this.confirmed(this.confirming.purpose)
+        this.flashAt(performance.now(), 400, [0, 255, 80])
+      }
       if (e.key === 'Enter' || e.key === 'Escape') this.confirming = null
       return
     }
@@ -229,24 +235,35 @@ export class DemoDevice extends Air75Device {
     if (e.key.length === 1 && this.typed.length < 64) this.typed += e.key
   }
 
+  private flashAt(from: number, ms: number, rgb: Rgb) {
+    this.flash = { from, until: from + ms, rgb }
+  }
+
   private submit() {
     const typed = this.typed
+    const now = performance.now()
     this.typed = ''
     if (this.capture === 'enroll1') {
       if (typed.length < PASSPHRASE_MIN) {
         this.enroll = 'tooShort'
+        this.flashAt(now, 500, [255, 0, 0])
         return
       }
       this.first = typed
       this.enroll = 'confirm'
       this.capture = 'enroll2'
     } else if (this.capture === 'enroll2') {
-      this.capture = typed === this.first ? 'none' : 'enroll1'
-      this.enroll = typed === this.first ? 'match' : 'mismatch'
+      const same = typed === this.first
+      this.capture = same ? 'none' : 'enroll1'
+      this.enroll = same ? 'match' : 'mismatch'
+      this.flashAt(now, same ? 500 : 600, same ? [0, 255, 80] : [255, 0, 0])
     } else if (this.capture === 'unlock') {
-      this.workingUntil = performance.now() + KDF_MS
+      this.workingUntil = now + KDF_MS
       this.enabling = false
-      if (typed === this.passphrase) {
+      const right = typed === this.passphrase
+      // The result shows when the key has been derived.
+      this.flashAt(this.workingUntil, right ? 500 : 700, right ? [0, 255, 80] : [255, 0, 0])
+      if (right) {
         this.capture = 'none'
         this.unlocked = true
         this.attempts = ATTEMPTS
@@ -446,6 +463,7 @@ export class DemoDevice extends Air75Device {
     this.readGranted = true
     this.enabling = true
     this.workingUntil = performance.now() + KDF_MS
+    this.flashAt(this.workingUntil, 500, [0, 255, 80])
     return Promise.resolve()
   }
 
@@ -667,16 +685,40 @@ export class DemoDevice extends Air75Device {
     return Promise.resolve()
   }
 
+  private readonly effects = new Effects()
+  private effectsMs = 0
+
+  /** Runs the firmware's effects up to now, one call per millisecond like its main loop. */
+  private renderEffects(now: number) {
+    const m = this.mode
+    const k = m.lighting.key
+    const sd = m.lighting.side
+    const light = {
+      key: { mode: k.mode, hue: k.hue, sat: k.saturation, val: k.value, speed: k.speed, dir: (k.reverse ? 1 : 0) | (k.rainbow ? 2 : 0) },
+      side: { mode: sd.mode, hue: sd.hue, sat: sd.saturation, val: sd.value, speed: sd.speed, rainbow: sd.rainbow },
+      custom: m.customColors,
+    }
+    const ms = Math.floor(now)
+    // After a long pause (another page), catch up only the last couple of seconds.
+    let t = Math.max(this.effectsMs + 1, ms - 2000)
+    this.effects.observe(this.keys.map((key) => key.down), light)
+    for (; t <= ms; t++) this.effects.render(light, t)
+    this.effectsMs = ms
+  }
+
   override getLedColors(leds: number): Promise<[number, number, number][]> {
     const now = performance.now()
-    const pressed = new Set<number>()
-    this.keys.forEach((k, i) => k.down && pressed.add(i))
+    this.renderEffects(now)
     const working = this.workingUntil - now
-    if (this.capture !== 'none' || working > 0) {
-      const progress = working > 0 ? 1 - working / KDF_MS : null
-      return Promise.resolve(passphraseFrame(this.typed.length, this.capture === 'enroll2', progress, now / 1000).slice(0, leds))
-    }
-    const m = this.mode
-    return Promise.resolve(ledFrame((now - this.start) / 1000, m.lighting, m.customColors, m.brightness, pressed).slice(0, leds))
+    securityOverlay(this.effects.leds, {
+      flash: this.flash,
+      progress: working > 0 ? Math.floor((1 - working / KDF_MS) * 224) : null,
+      capture: this.capture,
+      confirm: this.confirming !== null,
+      len: this.typed.length,
+    }, now)
+    return Promise.resolve(this.effects.leds.slice(0, leds).map((c): [number, number, number] => [c[0], c[1], c[2]]))
   }
+
+
 }
