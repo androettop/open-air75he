@@ -1,3 +1,19 @@
+## [1.7.0](https://github.com/androettop/open-air75he/compare/v1.6.0...v1.7.0) (2026-11-30)
+
+### Features
+
+* **firmware:** assignable switch on the back, and every mode's name ([1c9a6aa](https://github.com/androettop/open-air75he/commit/1c9a6aa7255279548c6afef7eabeb474309f114b))
+* **firmware:** circular sticks option for the gamepad ([3c5e79f](https://github.com/androettop/open-air75he/commit/3c5e79f4a1785e74356d7f4a5fe438c8defe5b64))
+* **web:** circular sticks switch in the gamepad behaviour ([671f796](https://github.com/androettop/open-air75he/commit/671f7963bfdc34eabcfe4b857661023952c7c7ed))
+* **web:** Delete disables the selected key, Backspace makes it transparent ([89f059f](https://github.com/androettop/open-air75he/commit/89f059f09676754fa990658fd6fb4d9d5f0c4a74))
+* **web:** picking a key shows its assignment in the palette ([59d9fbb](https://github.com/androettop/open-air75he/commit/59d9fbb38e7f4563e8a329818fb8ce000aec95b9))
+* **web:** the switch on the back is assignable like a key, and the mode menu names every mode ([d439802](https://github.com/androettop/open-air75he/commit/d43980260ff8fa87cd7972c4c11d1bc456a0e4d9))
+
+### Bug Fixes
+
+* **web:** category and layer tabs scroll when they don't fit ([63110c6](https://github.com/androettop/open-air75he/commit/63110c6b09b33707ccadcd850aa036e964a050d8))
+* **web:** readable gamepad icons, without the blue tint ([8136b67](https://github.com/androettop/open-air75he/commit/8136b6735de2c91833d25a9d2a580bf85fce3e2f))
+
 ## [1.6.0](https://github.com/androettop/open-air75he/compare/v1.5.0...v1.6.0) (2026-11-30)
 
 ### Features
