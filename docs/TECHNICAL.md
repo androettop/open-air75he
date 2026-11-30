@@ -30,7 +30,7 @@ it. Hardware facts were found by trial and error and with an SWD debug probe.
 | `0x08039800` | 8 × 2 KB | Macros: 32 slots of 512 B ([CONFIG_PROTOCOL.md](CONFIG_PROTOCOL.md#macros)). |
 | `0x0803D800 + n·0x800` | 3 × 2 KB | Mode M(n+1): keymap, key settings, Snap Tap, lighting, game mode, name. |
 | `0x0803F800` | 2 KB | Bootloader's "application valid" marker ([BOOTLOADER.md](BOOTLOADER.md#marker-sector)). The firmware never writes it; up to 1.3 it held the global block, which is still read from there once. |
-| `0x20000000` | 32 KB | RAM used. |
+| `0x20000000` | 96 KB | RAM. |
 
 Each stored block has a magic, version, length and CRC32. A bad block loads factory defaults.
 
