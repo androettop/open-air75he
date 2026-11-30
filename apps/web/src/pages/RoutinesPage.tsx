@@ -8,7 +8,7 @@ import { TEMPLATES, emptyRoutine, fromRoutine, makeNode, toRoutine, updateNode, 
 import { StageContent } from '../app/stage'
 import { Panel } from '../components/common/Panel'
 import { NodeInspector } from '../components/routines/NodeInspector'
-import { FormatContext, LiveVarsContext } from '../components/routines/formatContext'
+import { FormatContext, LiveSensorsContext, LiveVarsContext } from '../components/routines/formatContext'
 import { NodePalette } from '../components/routines/NodePalette'
 import { RoutineCanvas, type Selection } from '../components/routines/RoutineCanvas'
 import { RoutineList } from '../components/routines/RoutineList'
@@ -108,6 +108,16 @@ function Variables({ vars }: { vars: number[] }) {
   )
 }
 
+const NO_SENSORS: number[] = []
+
+/** Live values of the shown routine's sensor nodes (node id → value), polled twice a second. */
+function useLiveSensors(slot: number, routine: EdRoutine | null): ReadonlyMap<string, number> | null {
+  const hasSensors = routine?.nodes.some((n) => n.type >= 96 && n.type <= 108) ?? false
+  const count = routine?.nodes.length ?? 0
+  const values = usePoll((a) => a.getRoutineSensors(slot, count), 500, NO_SENSORS, hasSensors)
+  return useMemo(() => (routine && values.length ? new Map(routine.nodes.map((n, i) => [n.id, values[i] ?? 0])) : null), [routine, values])
+}
+
 export default function RoutinesPage() {
   const { t } = useTranslation()
   const locale = useLocale()
@@ -142,6 +152,7 @@ export default function RoutinesPage() {
   const varsKey = status.vars.join(',')
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const liveVars = useMemo(() => status.vars, [varsKey])
+  const sensors = useLiveSensors(slot, summaries[slot] !== null ? routine : null)
   const fmt = useMemo<FormatCtx>(() => ({ t, locale, macros, routines: summaries }), [t, locale, macros, summaries])
 
   const select = (s: number) => {
@@ -224,6 +235,7 @@ export default function RoutinesPage() {
           {routine && stored ? (
             <>
               <LiveVarsContext.Provider value={liveVars}>
+              <LiveSensorsContext.Provider value={sensors}>
               <RoutineCanvas
                 routine={routine}
                 selection={selection}
@@ -232,6 +244,7 @@ export default function RoutinesPage() {
                 onSelect={setSelection}
                 onFull={() => toaster.create({ type: 'warning', title: t('routines.full', { max: ROUTINE_MAX_NODES }) })}
               />
+              </LiveSensorsContext.Provider>
               </LiveVarsContext.Provider>
               <Toolbar routine={routine} slot={slot} running={running} status={saveText} onChange={draft.update} onRun={() => void run()} onImport={(f) => void importFile(f)} onDelete={() => void remove()} />
               <Variables vars={status.vars} />

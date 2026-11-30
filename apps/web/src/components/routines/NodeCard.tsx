@@ -5,7 +5,7 @@ import { LuBolt, LuGitBranch, LuPlay, LuRadar } from 'react-icons/lu'
 import { nodeType, type NodeCategory } from '@open-air75he/protocol'
 import type { EdNode } from '../../app/routineModel'
 import { formatArg, hueColor } from './format'
-import { FormatContext, LiveVarsContext } from './formatContext'
+import { FormatContext, LiveSensorsContext, LiveVarsContext } from './formatContext'
 import { CATEGORY_COLORS, HEAD_H, NODE_W, PAD, ROW_H, nodeHeight } from './layout'
 
 
@@ -25,7 +25,22 @@ function LiveVar({ index }: { index: number }) {
   )
 }
 
-/** Title bar (drag handle), with the live value on variable nodes. */
+/** A sensor's value right now, in the node's header. */
+function LiveSensor({ id }: { id: string }) {
+  const { t } = useTranslation()
+  const v = useContext(LiveSensorsContext)?.get(id)
+  if (v === undefined) return null
+  return (
+    <Text ml="auto" px="1.5" rounded="sm" bg="blackAlpha.300" fontSize="2xs" fontFamily="mono" fontWeight="600" flexShrink={0} title={t('routines.liveValue')}>
+      = {v}
+    </Text>
+  )
+}
+
+/** Sensors whose value is worth showing (a random number changes on every read). */
+const PEEKABLE = (type: number) => type >= 96 && type <= 108 && type !== 105 && type !== 106
+
+/** Title bar (drag handle), with the live value on variable and sensor nodes. */
 function NodeHeader({ node, color, Icon, label }: { node: EdNode; color: string; Icon: typeof LuBolt; label: string }) {
   const variable = VAR_NODES.has(node.type) && typeof node.args[0] === 'number' ? node.args[0] : null
   return (
@@ -35,6 +50,7 @@ function NodeHeader({ node, color, Icon, label }: { node: EdNode; color: string;
         {label}
       </Text>
       {variable !== null && <LiveVar index={variable} />}
+      {PEEKABLE(node.type) && <LiveSensor id={node.id} />}
     </HStack>
   )
 }

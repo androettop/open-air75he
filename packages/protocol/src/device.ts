@@ -363,9 +363,11 @@ const CMD = {
   secEnable: 0x63,
   secConfirm: 0x64,
   secLock: 0x65,
+  routinePeek: 0x66,
 } as const
 
 const NODE_CHUNK = 4
+const PEEK_CHUNK = 15
 
 const MACRO_CHUNK = 14
 const GAMEPAD_FLAGS = { enabled: 1, xinput: 2, withKeyboard: 4, exclusive: 8 } as const
@@ -772,6 +774,21 @@ export class Air75Device {
     const r = await this.channel.request([CMD.routineStatus], 300)
     const view = new DataView(r.buffer, r.byteOffset, r.byteLength)
     return { running: r[1], disabled: r[2] !== 0, vars: Array.from({ length: 8 }, (_, k) => view.getInt32(5 + 4 * k, true)) }
+  }
+
+  /**
+   * Live values of routine `slot`'s sensor nodes (0 for the other nodes), in node order. The
+   * keyboard evaluates them while asked for (a couple of seconds after each call).
+   */
+  async getRoutineSensors(slot: number, count: number): Promise<number[]> {
+    const values: number[] = []
+    for (let start = 0; start < count; start += PEEK_CHUNK) {
+      const r = await this.channel.request([CMD.routinePeek, slot, start], 300)
+      const view = new DataView(r.buffer, r.byteOffset, r.byteLength)
+      for (let k = 0; k < r[3] && start + k < count; k++) values.push(view.getInt32(4 + 4 * k, true))
+      if (r[3] === 0) break
+    }
+    return values
   }
 
   /** Runs a routine now (null stops them all). */
