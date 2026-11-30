@@ -22,7 +22,8 @@ import {
   type MacroSummary,
 } from '@open-air75he/protocol'
 import { LuZap } from 'react-icons/lu'
-import { keycodeDisplay } from '../../app/keycodeDisplay'
+import { gamepadInput, keycodeDisplay } from '../../app/keycodeDisplay'
+import { GamepadIcon } from '../common/GamepadIcon'
 import { layerColor } from '../../app/layers'
 import { navigate } from '../../app/routes'
 import { useKeyboardSelect } from '../../state/keyboardContext'
@@ -61,6 +62,8 @@ interface PaletteCapProps {
   sublegend?: string
   swatch?: string
   tint?: string
+  /** Gamepad input, drawn as its icon. */
+  padInput?: number
   empty: boolean
   active: boolean
   disabled: boolean
@@ -68,7 +71,7 @@ interface PaletteCapProps {
 }
 
 /** Only the keycaps whose state changed re-render (e.g. the old and new assignment). */
-const PaletteCap = memo(function PaletteCap({ code, legend, description, sublegend, swatch, tint, empty, active, disabled, onPick }: PaletteCapProps) {
+const PaletteCap = memo(function PaletteCap({ code, legend, description, sublegend, swatch, tint, padInput, empty, active, disabled, onPick }: PaletteCapProps) {
   return (
     <Keycap
       size={CAP}
@@ -76,6 +79,7 @@ const PaletteCap = memo(function PaletteCap({ code, legend, description, sublege
       sublegend={sublegend}
       swatch={swatch}
       tint={tint}
+      icon={padInput !== undefined ? <GamepadIcon input={padInput} /> : undefined}
       empty={empty}
       description={description}
       active={active}
@@ -106,6 +110,7 @@ function CapGrid({ items, ctx }: { items: readonly KeycodeInfo[]; ctx: CapCtx })
             sublegend={modifierSide ?? (isSideKey(k.code) ? bar : d.empty ? String(k.code - 0x2800 + 1) : undefined)}
             swatch={preset}
             tint={layer ? layerColor(layer.layer) : d.empty ? undefined : d.tint}
+            padInput={gamepadInput(k.code) ?? undefined}
             empty={d.empty}
             active={k.code === ctx.current}
             disabled={ctx.current === null}

@@ -1,4 +1,4 @@
-import type { CSSProperties } from 'react'
+import type { CSSProperties, ReactNode } from 'react'
 import { Box, chakra } from '@chakra-ui/react'
 
 export interface KeycapProps {
@@ -11,6 +11,8 @@ export interface KeycapProps {
   tint?: string
   /** Small color sample at the bottom left (lighting presets). */
   swatch?: string
+  /** Drawn centered instead of the legend (e.g. a gamepad button). */
+  icon?: ReactNode
   /** The key's current assignment. */
   active?: boolean
   dim?: boolean
@@ -31,10 +33,10 @@ function legendSize(legend: string, size: number) {
   return Math.round(size * ratio)
 }
 
-type FaceProps = Pick<KeycapProps, 'legend' | 'sublegend' | 'size' | 'tint' | 'swatch'>
+type FaceProps = Pick<KeycapProps, 'legend' | 'sublegend' | 'size' | 'tint' | 'swatch' | 'icon'>
 
 /** What's drawn inside the skirt: the top surface (set back like a real cap), legends and swatch. */
-function CapFace({ legend, sublegend, size, tint, swatch }: FaceProps) {
+function CapFace({ legend, sublegend, size, tint, swatch, icon }: FaceProps) {
   const inset = Math.max(2, Math.round(size * 0.06))
   const pad = inset + 4
   return (
@@ -49,6 +51,11 @@ function CapFace({ legend, sublegend, size, tint, swatch }: FaceProps) {
         pointerEvents="none"
         style={{ left: inset, right: inset, top: Math.max(1, inset / 2), bottom: inset * 2 }}
       />
+      {icon ? (
+        <Box position="absolute" display="grid" placeItems="center" style={{ left: inset, right: inset, top: Math.max(1, inset / 2), bottom: inset * 2, fontSize: Math.round(size * 0.27) }}>
+          {icon}
+        </Box>
+      ) : (
       <chakra.span
         position="absolute"
         fontWeight="500"
@@ -60,6 +67,7 @@ function CapFace({ legend, sublegend, size, tint, swatch }: FaceProps) {
       >
         {legend}
       </chakra.span>
+      )}
       {sublegend && (
         <chakra.span
           position="absolute"

@@ -3,7 +3,8 @@ import { Box, Button, Grid, HStack, IconButton, Input, InputGroup, Kbd, Menu, Po
 import { useTranslation } from 'react-i18next'
 import { LuCopy, LuEllipsis, LuEraser, LuGamepad2, LuMousePointerClick, LuSearch, LuX, LuZap } from 'react-icons/lu'
 import { CATEGORY_LABELS, KC_NO, KC_TRNS, KEY_LAYOUT, describeKeycode, isGamepadCode, macroSlot, parseLayerCode } from '@open-air75he/protocol'
-import { gamepadIdle, keycodeDisplay } from '../app/keycodeDisplay'
+import { gamepadIdle, gamepadInput, keycodeDisplay } from '../app/keycodeDisplay'
+import { GamepadIcon } from '../components/common/GamepadIcon'
 import { navigate, takeIntent } from '../app/routes'
 import { GamepadNotice, MacroNotice } from '../components/keymap/FeatureNotice'
 import { layerColor, layerNameKey } from '../app/layers'
@@ -320,10 +321,12 @@ function Assignment({ layer, selected, code }: { layer: number; selected: number
   const shown = keycodeDisplay(code, locale, macros)
   const below = code === KC_TRNS && layer > 0 ? keycodeDisplay(resolveKey(keymaps, (1 << layer) - 1, selected).code, locale, macros) : null
   const target = parseLayerCode(code)?.layer
+  const pad = gamepadInput(code)
   return (
     <HStack gap="3" align="center">
       <Keycap
         size={60}
+        icon={pad !== null ? <GamepadIcon input={pad} /> : undefined}
         legend={code === KC_TRNS ? '▽' : shown.label}
         sublegend={target !== undefined ? `L${target}` : undefined}
         tint={target !== undefined ? layerColor(target) : shown.tint}
@@ -556,6 +559,7 @@ export default function KeymapPage() {
         const d = keycodeDisplay(code, locale, macros)
         return {
           legend: code === KC_NO ? '' : d.label,
+          padInput: gamepadInput(code) ?? undefined,
           sublegend: target !== undefined ? `L${target}` : d.empty ? '∅' : undefined,
           tint: target !== undefined ? layerColor(target) : d.tint,
           state: i === selected ? 'selected' : d.empty ? 'dim' : 'idle',

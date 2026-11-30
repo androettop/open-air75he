@@ -7,6 +7,7 @@ import { keyName, resolveKey } from '../app/keys'
 import { layerColor, layerNameKey } from '../app/layers'
 import { navigate } from '../app/routes'
 import { KeyboardStage } from '../app/stage'
+import { GamepadIcon } from '../components/common/GamepadIcon'
 import { Hint, Panel, Section } from '../components/common/Panel'
 import { ToggleCard } from '../components/common/ToggleCard'
 import type { KeyVisual } from '../components/keyboard/KeyboardView'
@@ -110,7 +111,7 @@ function useGamepadStage(enabled: boolean) {
   )
   const feed = useDepthFeed(info?.keys ?? KEY_LAYOUT.length, enabled && binds.some((c) => c !== null))
   const visuals = useMemo<KeyVisual[]>(
-    () => binds.map((code) => (code === null ? { state: 'dim' } : { legend: describeKeycode(code).label[locale], tint: PAD_COLOR, state: 'idle' })),
+    () => binds.map((code) => (code === null ? { state: 'dim' } : { legend: describeKeycode(code).label[locale], padInput: code - 0x2600, tint: PAD_COLOR, state: 'idle' })),
     [binds, locale],
   )
   const liveKeys = useMemo<LiveKeys>(
@@ -154,6 +155,9 @@ function BoundKeys() {
             return (
               <HStack key={`${b.layer}-${b.key}`} gap="2.5" px="2" py="1" rounded="md">
                 <Box w="2px" h="6" rounded="full" flexShrink={0} style={{ background: layerColor(b.layer) }} />
+                <Box color={PAD_COLOR}>
+                  <GamepadIcon input={b.code - 0x2600} size="22px" />
+                </Box>
                 <Stack gap="0" minW="0">
                   <Text fontSize="sm" color="ink.text" truncate>
                     {describeKeycode(b.code).name[locale]}

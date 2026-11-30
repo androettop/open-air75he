@@ -1,6 +1,12 @@
 import { describeKeycode, gamepadLayout, isGamepadCode, macroSlot, type GamepadStatus, type Locale, type MacroSummary } from '@open-air75he/protocol'
 import i18n from '../i18n'
 
+/** Gamepad input of a keycode, for `GamepadIcon` (the on / off key gets the controller icon). */
+export function gamepadInput(code: number): number | null {
+  if (isGamepadCode(code)) return code - 0x2600
+  return code === 0x2620 ? 0x20 : null
+}
+
 /** Outline colors of gamepad and macro keys, on the keyboard and in the palette. */
 export const GAMEPAD_TINT = '#3e8ed0'
 export const MACRO_TINT = '#d97706'

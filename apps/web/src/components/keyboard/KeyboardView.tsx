@@ -2,6 +2,7 @@ import { memo, useRef, type CSSProperties, type MouseEvent, type PointerEvent } 
 import { Box, chakra, useSlotRecipe } from '@chakra-ui/react'
 import { KEY_LAYOUT, KEYBOARD_ROWS, KEYBOARD_WIDTH_U, type KeyPosition } from '@open-air75he/protocol'
 import type { LiveFeed } from '../../state/live'
+import { GamepadIcon } from '../common/GamepadIcon'
 import { RENDER } from './geometry'
 import { LedCanvas } from './LedCanvas'
 import { LiveKeyLayers, type LiveKeys } from './LiveKeyLayers'
@@ -20,6 +21,8 @@ export interface KeyVisual {
   marker?: number
   /** Faint whole-key wash in this color (a persistent mark, e.g. a key already tested). */
   wash?: string
+  /** Gamepad input: drawn as its icon instead of the legend. */
+  padInput?: number
 }
 
 export type RGB = readonly [number, number, number]
@@ -58,7 +61,7 @@ function geometry(pos: KeyPosition): CSSProperties {
   }
 }
 
-const VISUAL_FIELDS = ['legend', 'sublegend', 'state', 'tint', 'marker', 'wash'] as const
+const VISUAL_FIELDS = ['legend', 'sublegend', 'state', 'tint', 'marker', 'wash', 'padInput'] as const
 
 /** Views recreate visuals when any key changes, so compare by content. */
 function sameVisual(a: KeyVisual | undefined, b: KeyVisual | undefined) {
@@ -88,7 +91,7 @@ const KeyCap = memo(function KeyCap({ pos, visual, interactive }: KeyCapProps) {
       {visual?.wash && <Box position="absolute" inset="0" opacity={0.14} pointerEvents="none" aria-hidden style={{ background: visual.wash }} />}
       <Box css={styles.top} aria-hidden />
       {visual?.marker !== undefined && <Box css={styles.marker} aria-hidden style={{ bottom: pct(visual.marker) }} />}
-      <chakra.span css={styles.legend}>{legend}</chakra.span>
+      <chakra.span css={styles.legend}>{visual?.padInput !== undefined ? <GamepadIcon input={visual.padInput} size="1.7em" /> : legend}</chakra.span>
       {visual?.sublegend && <chakra.span css={styles.sublegend}>{visual.sublegend}</chakra.span>}
     </>
   )
