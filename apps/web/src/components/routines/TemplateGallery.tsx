@@ -1,5 +1,5 @@
 import { useMemo, useState, type ReactNode } from 'react'
-import { Box, Grid, HStack, Input, InputGroup, Stack, Text, chakra } from '@chakra-ui/react'
+import { Box, Flex, Grid, HStack, Input, InputGroup, Stack, Text, chakra } from '@chakra-ui/react'
 import { useTranslation } from 'react-i18next'
 import type { IconType } from 'react-icons'
 import {
@@ -118,7 +118,7 @@ function Card({ icon: Icon, tint, title, text, footer, dashed, onClick }: { icon
       borderWidth="1px"
       borderStyle={dashed ? 'dashed' : 'solid'}
       borderColor="line.subtle"
-      bg="surface.raised"
+      bg="surface.canvas"
       cursor="pointer"
       transitionProperty="border-color, transform, box-shadow"
       transitionDuration="120ms"
@@ -141,6 +141,40 @@ function Card({ icon: Icon, tint, title, text, footer, dashed, onClick }: { icon
   )
 }
 
+const countOf = (c: TemplateCategory | 'all') => (c === 'all' ? TEMPLATE_IDS.length : TEMPLATE_IDS.filter((id) => TEMPLATES[id].category === c).length)
+
+function CategoryChip({ category, on, onClick }: { category: TemplateCategory | 'all'; on: boolean; onClick: () => void }) {
+  const { t } = useTranslation()
+  return (
+    <chakra.button
+      type="button"
+      role="tab"
+      aria-selected={on}
+      onClick={onClick}
+      display="inline-flex"
+      alignItems="center"
+      gap="1.5"
+      h="7"
+      px="3"
+      rounded="full"
+      fontSize="xs"
+      fontWeight="500"
+      borderWidth="1px"
+      borderColor={on ? 'brand.solid' : 'line.subtle'}
+      bg={on ? 'brand.subtle' : 'transparent'}
+      color={on ? 'brand.fg' : 'ink.text'}
+      cursor="pointer"
+      _hover={{ bg: on ? 'brand.subtle' : 'surface.hover' }}
+    >
+      {category !== 'all' && <Box boxSize="1.5" rounded="full" style={{ background: CATEGORY_TINT[category] }} />}
+      {t(`routines.templateCategories.${category}`)}
+      <Text as="span" color="ink.faint" fontFamily="mono">
+        {countOf(category)}
+      </Text>
+    </chakra.button>
+  )
+}
+
 /**
  * Shown for an empty slot: start from scratch or from one of the templates, filtered by category
  * or searched by name.
@@ -157,76 +191,51 @@ export function TemplateGallery({ slot, onCreate }: { slot: number; onCreate: (i
   })
   const chips: (TemplateCategory | 'all')[] = ['all', ...TEMPLATE_CATEGORIES]
   return (
-    <Box position="absolute" inset="0" overflowY="auto">
-      <Stack gap="4" maxW="6xl" mx="auto" px={{ base: '4', md: '8' }} py="6">
-        <Stack gap="1">
-          <Text fontSize="xl" fontWeight="600" color="ink.strong" letterSpacing="-0.01em">
-            {t('routines.galleryTitle', { n: slot + 1 })}
-          </Text>
-          <Text fontSize="sm" color="ink.muted" maxW="3xl">
-            {t('routines.emptyText')}
-          </Text>
-        </Stack>
-        <HStack gap="2" flexWrap="wrap" justify="space-between">
-          <HStack gap="1.5" flexWrap="wrap" role="tablist" aria-label={t('routines.templates')}>
-            {chips.map((c) => {
-              const on = c === category
-              const count = c === 'all' ? TEMPLATE_IDS.length : TEMPLATE_IDS.filter((id) => TEMPLATES[id].category === c).length
-              return (
-                <chakra.button
-                  key={c}
-                  type="button"
-                  role="tab"
-                  aria-selected={on}
-                  onClick={() => setCategory(c)}
-                  display="inline-flex"
-                  alignItems="center"
-                  gap="1.5"
-                  h="7"
-                  px="3"
-                  rounded="full"
-                  fontSize="xs"
-                  fontWeight="500"
-                  borderWidth="1px"
-                  borderColor={on ? 'brand.solid' : 'line.subtle'}
-                  bg={on ? 'brand.subtle' : 'transparent'}
-                  color={on ? 'brand.fg' : 'ink.text'}
-                  cursor="pointer"
-                  _hover={{ bg: on ? 'brand.subtle' : 'surface.hover' }}
-                >
-                  {c !== 'all' && <Box boxSize="1.5" rounded="full" style={{ background: CATEGORY_TINT[c] }} />}
-                  {t(`routines.templateCategories.${c}`)}
-                  <Text as="span" color="ink.faint" fontFamily="mono">
-                    {count}
-                  </Text>
-                </chakra.button>
-              )
-            })}
+    // A window over the stage: the header stays put, only the cards scroll.
+    <Box position="absolute" inset="0" display="flex" justifyContent="center" p={{ base: '3', md: '5' }}>
+      <Flex direction="column" w="full" maxW="6xl" h="full" minH="0" rounded="xl" borderWidth="1px" borderColor="line.subtle" bg="surface.raised" boxShadow="lg" overflow="hidden">
+        <Stack gap="3" px={{ base: '4', md: '6' }} pt="5" pb="4" borderBottomWidth="1px" borderColor="line.subtle" flexShrink={0}>
+          <Stack gap="1">
+            <Text fontSize="xl" fontWeight="600" color="ink.strong" letterSpacing="-0.01em">
+              {t('routines.galleryTitle', { n: slot + 1 })}
+            </Text>
+            <Text fontSize="sm" color="ink.muted" maxW="3xl">
+              {t('routines.emptyText')}
+            </Text>
+          </Stack>
+          <HStack gap="2" flexWrap="wrap" justify="space-between">
+            <HStack gap="1.5" flexWrap="wrap" role="tablist" aria-label={t('routines.templates')}>
+              {chips.map((c) => (
+                <CategoryChip key={c} category={c} on={c === category} onClick={() => setCategory(c)} />
+              ))}
+            </HStack>
+            <InputGroup startElement={<LuSearch />} w={{ base: 'full', sm: '64' }}>
+              <Input size="sm" placeholder={t('routines.searchTemplates')} aria-label={t('routines.searchTemplates')} value={query} onChange={(e) => setQuery(e.currentTarget.value)} />
+            </InputGroup>
           </HStack>
-          <InputGroup startElement={<LuSearch />} w={{ base: 'full', sm: '64' }}>
-            <Input size="sm" placeholder={t('routines.searchTemplates')} aria-label={t('routines.searchTemplates')} value={query} onChange={(e) => setQuery(e.currentTarget.value)} />
-          </InputGroup>
-        </HStack>
-        <Grid templateColumns="repeat(auto-fill, minmax(230px, 1fr))" gap="3">
-          {category === 'all' && !q && <Card icon={LuPlus} tint="#8b8b96" title={t('routines.empty')} text={t('routines.emptyHint')} dashed onClick={() => onCreate(null)} />}
-          {shown.map((id) => (
-            <Card
-              key={id}
-              icon={ICONS[id]}
-              tint={CATEGORY_TINT[TEMPLATES[id].category]}
-              title={t(`routines.template.${id}`)}
-              text={t(`routines.template.${id}Hint`)}
-              footer={<FlowPreview id={id} />}
-              onClick={() => onCreate(id)}
-            />
-          ))}
-        </Grid>
-        {shown.length === 0 && (
-          <Text fontSize="sm" color="ink.muted">
-            {t('palette.noResults', { query: query.trim() })}
-          </Text>
-        )}
-      </Stack>
+        </Stack>
+        <Box flex="1" minH="0" overflowY="auto" px={{ base: '4', md: '6' }} py="4">
+          <Grid templateColumns="repeat(auto-fill, minmax(230px, 1fr))" gap="3">
+            {category === 'all' && !q && <Card icon={LuPlus} tint="#8b8b96" title={t('routines.empty')} text={t('routines.emptyHint')} dashed onClick={() => onCreate(null)} />}
+            {shown.map((id) => (
+              <Card
+                key={id}
+                icon={ICONS[id]}
+                tint={CATEGORY_TINT[TEMPLATES[id].category]}
+                title={t(`routines.template.${id}`)}
+                text={t(`routines.template.${id}Hint`)}
+                footer={<FlowPreview id={id} />}
+                onClick={() => onCreate(id)}
+              />
+            ))}
+          </Grid>
+          {shown.length === 0 && (
+            <Text fontSize="sm" color="ink.muted">
+              {t('palette.noResults', { query: query.trim() })}
+            </Text>
+          )}
+        </Box>
+      </Flex>
     </Box>
   )
 }
