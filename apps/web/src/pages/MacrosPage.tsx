@@ -23,6 +23,8 @@ import { useDepthFeed, type LiveFeed } from '../state/live'
 import { useLayerState } from '../state/liveLayerContext'
 import { useMacroDraft, type SaveStatus } from '../state/useMacroDraft'
 
+/** The bottom area minus its padding. */
+const PANEL_H = 'calc({sizes.layout.content} - 32px)'
 const errorText = (e: unknown) => (e instanceof Error ? e.message : String(e))
 const REPEAT_ICONS: Record<MacroRepeat, typeof LuRepeat> = { once: LuRepeat1, hold: LuRepeat, toggle: LuRepeat }
 
@@ -169,7 +171,8 @@ export default function MacrosPage() {
   return (
     <>
       <KeyboardStage ariaLabel={t('macros.keyboardAria')} visuals={stage.visuals} live={rec.recording ? stage.live : undefined} onKeyGesture={onKeyGesture} />
-      <Panel columns="220px minmax(0, 1fr) 270px" flex="1" minH="0" h={{ lg: 'full' }}>
+      {/* Fixed height: only the slot list, the steps and the inspector scroll, not the page. */}
+      <Panel columns="220px minmax(0, 1fr) 270px" h={{ lg: PANEL_H }} gridTemplateRows={{ lg: 'minmax(0, 1fr)' }}>
         <SlotList slot={slot} onSelect={selectSlot} />
         <Stack gap="2.5" p="3" minH="0" h="full">
           <MacroOptions macro={current} slot={slot} disabled={!editable} onChange={update} />

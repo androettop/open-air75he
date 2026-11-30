@@ -133,7 +133,7 @@ export function StepInspector({ macro, index, onChange }: InspectorProps) {
     set(kind === 'wait' ? { kind: 'wait', ms: 50 } : { kind, code: step.kind === 'wait' ? 0x04 : step.code })
   }
   return (
-    <Stack gap="2.5" p="3" h="full" minH="0">
+    <Stack gap="2.5" p="3" h="full" minH="0" overflowY="auto">
       <HStack justify="space-between">
         <Text fontSize="xs" fontWeight="600" color="ink.muted" textTransform="uppercase" letterSpacing="0.04em">
           {t('macros.stepN', { n: index + 1 })}
