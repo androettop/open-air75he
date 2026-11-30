@@ -18,6 +18,19 @@ const CTRL_OPLK: u32 = 1 << 7;
 
 /// Config sector read by the bootloader.
 pub const CFG_SECTOR: u32 = 0x0802_0800;
+/// Last flash sector: the bootloader keeps its "application valid" marker here (`BC FA` at
+/// `0x0803_F802`, written by IAP). Without it the bootloader stays in update mode, so the firmware
+/// never erases or writes this sector.
+pub const BOOT_MARKER_SECTOR: u32 = 0x0803_F800;
+
+/// Identity block and flag sector, handled only by `arm`/`disarm` (and IAP).
+const BOOT_BLOCKS: core::ops::Range<u32> = 0x0802_0000..0x0802_1000;
+
+/// Flash the firmware may erase or program: above the bootloader, outside the bootloader's identity
+/// and flag sectors, and below its marker sector.
+fn writable(addr: u32) -> bool {
+    (0x0800_5000..BOOT_MARKER_SECTOR).contains(&addr) && !BOOT_BLOCKS.contains(&addr)
+}
 /// Config byte 0 with the IAP bit cleared.
 pub const CFG_BOOT_APP: u8 = 0x50;
 
@@ -76,10 +89,10 @@ pub fn enter_bootloader() -> ! {
     cortex_m::peripheral::SCB::sys_reset();
 }
 
-/// Erases a 2 KB sector. Refuses addresses inside the bootloader (< 0x0800_5000).
+/// Erases a 2 KB sector. Refuses the bootloader (< 0x0800_5000) and its marker sector.
 #[allow(dead_code)]
 pub fn erase_sector(addr: u32) {
-    if addr < 0x0800_5000 {
+    if !writable(addr) {
         return;
     }
     unsafe {
@@ -97,7 +110,7 @@ pub fn erase_sector(addr: u32) {
 /// Programs 32-bit words into an already erased area.
 #[allow(dead_code)]
 pub fn program_words(addr: u32, words: &[u32]) {
-    if addr < 0x0800_5000 {
+    if words.is_empty() || !writable(addr) || !writable(addr + 4 * words.len() as u32 - 1) {
         return;
     }
     unsafe {

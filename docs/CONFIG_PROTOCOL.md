@@ -153,6 +153,7 @@ but still answers requests. The configurator uses it on screens that capture key
 | 5–6 | LED frames/s (u16). |
 | 7–16 | Average µs × 100 per loop (u16 × 5): USB, sensors, matrix, effects, LED output. |
 | 17–20 | Firmware milliseconds (u32). |
+| 21–24 | Stack headroom: bytes between the statics and the deepest the stack has reached since boot (u32). |
 
 ### LED frame
 

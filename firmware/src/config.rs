@@ -1,5 +1,7 @@
 //! Persistent configuration: one 2 KB sector per mode M1–M3 (`0x0803_D800 + n * 0x800`) and a global
-//! sector (`0x0803_F800`) with per-key travel calibration, colour calibration and gamepad settings.
+//! sector (`0x0803_9000`) with per-key travel calibration, colour calibration and gamepad settings.
+//! The last sector (`0x0803_F800`) belongs to the bootloader (see `safety::BOOT_MARKER_SECTOR`); old
+//! firmware kept the global block there, so it is still read from there as a fallback.
 //! Macros have their own sectors (`macros.rs`).
 //! Each block is `MAGIC, VERSION, len, data, CRC32`; anything invalid falls back to defaults.
 
@@ -34,7 +36,9 @@ pub const SOCD_PAIRS: usize = 8;
 pub const NAME_LEN: usize = 12;
 
 const MODE_BASE: u32 = 0x0803_D800;
-const GLOBAL_SECTOR: u32 = 0x0803_F800;
+const GLOBAL_SECTOR: u32 = 0x0803_9000;
+/// Where versions up to 1.3 stored it (read only: it is the bootloader's sector).
+const OLD_GLOBAL_SECTOR: u32 = safety::BOOT_MARKER_SECTOR;
 const MAGIC_MODE: u32 = 0x5046_3741; // "A7FP"
 const MAGIC_GLOBAL: u32 = 0x4C47_3741; // "A7GL"
 const VERSION: u32 = 5;
@@ -78,11 +82,15 @@ const GLOBAL_LEN_V2: usize = 1 + N * 2 + 7;
 const GLOBAL_LEN_V1: usize = 1 + N * 2 + 4;
 
 impl Config {
-    /// Factory defaults: M1 Gaming, M2 Windows, M3 Mac.
-    pub fn factory(index: usize) -> Self {
+    /// Resets to factory defaults in place (M1 Gaming, M2 Windows, M3 Mac): a `Config` is ~2 KB,
+    /// so it is never built as a temporary on the stack.
+    pub fn set_factory(&mut self, index: usize) {
         let mac = index == FACTORY_MAC;
         let gaming = index == FACTORY_GAMING;
-        let mut keymap = [[kc::TRNS; N]; LAYERS];
+        let keymap = &mut self.keymap;
+        for layer in keymap.iter_mut() {
+            layer.fill(kc::TRNS);
+        }
         let fn_layer = kc::FN_LAYER as usize;
         for (i, k) in KEYS.iter().enumerate() {
             keymap[0][i] = match k.hid {
@@ -116,9 +124,12 @@ impl Config {
             };
         }
 
-        let mut keys = [KeySettings::DEFAULT; N];
-        let mut socd = [(0xFF, 0xFF); SOCD_PAIRS];
-        let mut light = LightState::DEFAULT;
+        let keys = &mut self.keys;
+        keys.fill(KeySettings::DEFAULT);
+        let socd = &mut self.socd;
+        socd.fill((0xFF, 0xFF));
+        self.light = LightState::DEFAULT;
+        let light = &mut self.light;
         if gaming {
             for k in keys.iter_mut() {
                 *k = KeySettings { actuation: 71, flags: crate::matrix::RT, rt_press: 11, rt_release: 11 };
@@ -136,10 +147,12 @@ impl Config {
             light.side.mode = crate::light::SIDE_ACROSS;
         }
 
-        let mut name = [0u8; NAME_LEN];
         let label = FACTORY_NAMES[index.min(MODES - 1)];
-        name[..label.len()].copy_from_slice(label);
-        Self { keymap, keys, socd, light, brightness: 60, game_mode: gaming, snap_tap: true, name }
+        self.name = [0; NAME_LEN];
+        self.name[..label.len()].copy_from_slice(label);
+        self.brightness = 60;
+        self.game_mode = gaming;
+        self.snap_tap = true;
     }
 
     fn serialize(&self, b: &mut [u8]) {
@@ -165,8 +178,8 @@ impl Config {
         w.bytes(&[self.light.side.val]);
     }
 
-    fn deserialize(b: &[u8], index: usize) -> Self {
-        let mut c = Self::factory(index);
+    /// Reads a stored block over the factory defaults (fields missing in older blocks keep them).
+    fn deserialize_into(c: &mut Self, b: &[u8]) {
         let mut r = Reader { b, o: 0 };
         for layer in c.keymap.iter_mut() {
             for code in layer.iter_mut() {
@@ -195,23 +208,21 @@ impl Config {
         if b.len() >= MODE_LEN {
             c.light.side.val = r.u8();
         }
-        c
     }
 
-    pub fn load(index: usize) -> Self {
-        let mut buf = [0u8; MODE_LEN];
-        let len = read_block_upto(mode_sector(index), MAGIC_MODE, &mut buf);
-        if len == Some(MODE_LEN) || len == Some(MODE_LEN_V1) {
-            Self::deserialize(&buf[..len.unwrap_or(0)], index)
-        } else {
-            Self::factory(index)
+    /// Loads mode `index` into `self` (factory defaults if nothing valid is stored), reading the
+    /// block straight from flash.
+    pub fn load_into(&mut self, index: usize) {
+        self.set_factory(index);
+        if let Some(b) = flash_block(mode_sector(index), MAGIC_MODE, MODE_LEN) {
+            if b.len() == MODE_LEN || b.len() == MODE_LEN_V1 {
+                Self::deserialize_into(self, b);
+            }
         }
     }
 
     pub fn save(&self, index: usize) {
-        let mut buf = [0u8; MODE_LEN];
-        self.serialize(&mut buf);
-        write_block(mode_sector(index), MAGIC_MODE, &buf);
+        write_block_with(mode_sector(index), MAGIC_MODE, MODE_LEN, |b| self.serialize(b));
     }
 }
 
@@ -219,7 +230,7 @@ impl Global {
     pub fn load() -> Self {
         let mut g = Self { active_mode: 0, travel: [0; N], color: ColorCal::DEFAULT, gamepad: crate::gamepad::DEFAULT_FLAGS };
         let mut buf = [0u8; GLOBAL_LEN];
-        let len = read_block_upto(GLOBAL_SECTOR, MAGIC_GLOBAL, &mut buf);
+        let len = read_block_upto(GLOBAL_SECTOR, MAGIC_GLOBAL, &mut buf).or_else(|| read_block_upto(OLD_GLOBAL_SECTOR, MAGIC_GLOBAL, &mut buf));
         if matches!(len, Some(GLOBAL_LEN | GLOBAL_LEN_V2 | GLOBAL_LEN_V1)) {
             let mut r = Reader { b: &buf, o: 0 };
             g.active_mode = r.u8().min(MODES as u8 - 1);
@@ -238,17 +249,17 @@ impl Global {
     }
 
     pub fn save(&self) {
-        let mut buf = [0u8; GLOBAL_LEN];
-        let mut w = Writer { b: &mut buf, o: 0 };
-        w.bytes(&[self.active_mode]);
-        for &t in &self.travel {
-            w.u16(t);
-        }
-        let c = &self.color;
-        w.bytes(&[c.gain[0], c.gain[1], c.gain[2], c.precise as u8]);
-        w.bytes(&c.side_gain);
-        w.bytes(&[self.gamepad]);
-        write_block(GLOBAL_SECTOR, MAGIC_GLOBAL, &buf);
+        write_block_with(GLOBAL_SECTOR, MAGIC_GLOBAL, GLOBAL_LEN, |b| {
+            let mut w = Writer { b, o: 0 };
+            w.bytes(&[self.active_mode]);
+            for &t in &self.travel {
+                w.u16(t);
+            }
+            let c = &self.color;
+            w.bytes(&[c.gain[0], c.gain[1], c.gain[2], c.precise as u8]);
+            w.bytes(&c.side_gain);
+            w.bytes(&[self.gamepad]);
+        });
     }
 }
 
@@ -308,23 +319,33 @@ fn read_block_upto(sector: u32, magic: u32, out: &mut [u8]) -> Option<usize> {
     (crc32(out) == word(sector, 3 + words)).then_some(len)
 }
 
-/// Erases the sector and writes a block. Takes a few tens of ms.
-fn write_block(sector: u32, magic: u32, data: &[u8]) {
-    let words = data.len().div_ceil(4);
-    let mut buf = [0u32; 3 + MODE_LEN.div_ceil(4) + 1];
+/// A valid `[MAGIC, VERSION, len, data…, crc]` block of at most `max` bytes, read in place from
+/// flash (blocks are written little-endian, so the bytes are the data as stored).
+fn flash_block(sector: u32, magic: u32, max: usize) -> Option<&'static [u8]> {
+    let len = word(sector, 2) as usize;
+    if word(sector, 0) != magic || word(sector, 1) != VERSION || len > max {
+        return None;
+    }
+    let data = unsafe { core::slice::from_raw_parts((sector + 12) as *const u8, len) };
+    (crc32(data) == word(sector, 3 + len.div_ceil(4))).then_some(data)
+}
+
+/// Erases the sector and writes a `len`-byte block filled in by `fill`, built in one word
+/// buffer (no separate byte copy on the stack). Takes a few tens of ms.
+#[inline(never)]
+fn write_block_with(sector: u32, magic: u32, len: usize, fill: impl FnOnce(&mut [u8])) {
+    let words = len.div_ceil(4);
+    let mut buf = [0xFFFF_FFFFu32; 3 + MODE_LEN.div_ceil(4) + 1];
     buf[0] = magic;
     buf[1] = VERSION;
-    buf[2] = data.len() as u32;
-    for i in 0..words {
-        let mut w = [0xFFu8; 4];
-        for (k, byte) in w.iter_mut().enumerate() {
-            if 4 * i + k < data.len() {
-                *byte = data[4 * i + k];
-            }
-        }
-        buf[3 + i] = u32::from_le_bytes(w);
-    }
-    buf[3 + words] = crc32(data);
+    buf[2] = len as u32;
+    let crc = {
+        // The data words as bytes: little-endian, so byte order is the stored order.
+        let data = unsafe { core::slice::from_raw_parts_mut(buf[3..].as_mut_ptr() as *mut u8, len) };
+        fill(data);
+        crc32(data)
+    };
+    buf[3 + words] = crc;
     cortex_m::interrupt::free(|_| {
         safety::erase_sector(sector);
         safety::program_words(sector, &buf[..4 + words]);

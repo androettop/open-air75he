@@ -31,6 +31,7 @@ mod effect_tables;
 mod openrgb;
 mod safety;
 mod sensors;
+mod stack;
 mod switch;
 mod usb_at32;
 
@@ -158,10 +159,47 @@ impl State {
     }
 }
 
+#[cfg(not(feature = "scanner"))]
+static mut KBD: keyboard::Keyboard = keyboard::Keyboard::new();
+#[cfg(not(feature = "scanner"))]
+static mut FX: effects::Effects = effects::Effects::new();
+
+/// The whole state lives in static memory: built in place at boot (no multi-KB temporaries on
+/// the stack), and RAM use is visible at link time.
+static mut STATE: core::mem::MaybeUninit<State> = core::mem::MaybeUninit::uninit();
+
+/// Loads the configuration into `STATE`, field by field. Call once.
+#[inline(never)]
+fn init_state(mode: u8) -> &'static mut State {
+    use core::ptr::{addr_of, addr_of_mut};
+    #[allow(static_mut_refs)]
+    let p = unsafe { STATE.as_mut_ptr() };
+    unsafe {
+        // All zeros is a valid bit pattern for every field, so references into it are sound.
+        core::ptr::write_bytes(p, 0, 1);
+        addr_of_mut!((*p).global).write(config::Global::load());
+        for i in 0..config::MODES {
+            (*addr_of_mut!((*p).modes[i])).load_into(i);
+        }
+        core::ptr::copy_nonoverlapping(addr_of!((*p).modes[mode as usize]), addr_of_mut!((*p).cfg), 1);
+        addr_of_mut!((*p).mode).write(mode);
+        addr_of_mut!((*p).matrix).write(matrix::Matrix::new());
+        addr_of_mut!((*p).rgb).write(openrgb::OpenRgb::new());
+        addr_of_mut!((*p).light).write(light::LightState::DEFAULT);
+        addr_of_mut!((*p).lights).write(leds::Leds::new());
+        addr_of_mut!((*p).staging).write(macros::Staging::new());
+        addr_of_mut!((*p).player).write(macros::Player::new());
+        addr_of_mut!((*p).gamepad).write(gamepad::Gamepad::new((*p).global.gamepad));
+        addr_of_mut!((*p).status).write(confproto::Status::default());
+        &mut *p
+    }
+}
+
 #[entry]
 fn main() -> ! {
     // Arm before anything else can hang.
     safety::arm();
+    stack::paint();
 
     if !clock::init_216mhz() {
         safety::enter_bootloader();
@@ -177,23 +215,7 @@ fn main() -> ! {
     let mut sw = switch::Switch::init();
     let mut frame: sensors::Frame = [[[0; sensors::CHANNELS]; sensors::POSITIONS]; sensors::ADCS];
 
-    let global = config::Global::load();
-    let mode = sw.position();
-    let modes = [config::Config::load(0), config::Config::load(1), config::Config::load(2)];
-    let mut st = State {
-        cfg: modes[mode as usize],
-        modes,
-        mode,
-        matrix: matrix::Matrix::new(),
-        rgb: openrgb::OpenRgb::new(),
-        light: light::LightState::DEFAULT,
-        lights: leds::Leds::new(),
-        staging: macros::Staging::new(),
-        player: macros::Player::new(),
-        gamepad: gamepad::Gamepad::new(global.gamepad),
-        status: confproto::Status::default(),
-        global,
-    };
+    let st = init_state(sw.position());
     st.apply_travel();
     st.lights.set_cal(st.global.color);
     // Colour calibration changed by the host; written on the next SAVE.
@@ -224,9 +246,11 @@ fn main() -> ! {
     st.status.usb_layout = layout as u8;
 
     #[cfg(not(feature = "scanner"))]
-    let mut fx = effects::Effects::new();
+    #[allow(static_mut_refs)]
+    let fx = unsafe { &mut FX };
     #[cfg(not(feature = "scanner"))]
-    let mut kbd = keyboard::Keyboard::new();
+    #[allow(static_mut_refs)]
+    let kbd = unsafe { &mut KBD };
     #[cfg(not(feature = "scanner"))]
     let mut pending_report = false;
     #[cfg(not(feature = "scanner"))]
@@ -322,7 +346,7 @@ fn main() -> ! {
                         confproto::Ctx {
                             cfg: &mut st.cfg,
                             matrix: &mut st.matrix,
-                            kbd: &kbd,
+                            kbd,
                             staging: &mut st.staging,
                             status: st.status,
                             mode: st.mode,
@@ -345,7 +369,7 @@ fn main() -> ! {
                             }
                         }
                         confproto::After::Reset => {
-                            st.cfg = config::Config::factory(st.mode as usize);
+                            st.cfg.set_factory(st.mode as usize);
                             st.apply_mode();
                             st.save_mode();
                         }
@@ -499,7 +523,7 @@ fn main() -> ! {
                 safety::enter_bootloader();
             }
             for &action in &ev.actions[..ev.action_count] {
-                let saved = key_action(action, &mut st, &mut global_dirty);
+                let saved = key_action(action, st, &mut global_dirty);
                 if action == keycodes::NEXT_MODE {
                     if st.switch_mode((st.mode + 1) % config::MODES as u8) {
                         kbd.reset_layers();
@@ -538,10 +562,10 @@ fn main() -> ! {
                 _ => b,
             });
             if pending_mouse.is_none() && !silenced && (kbd.has_mouse_keys() || macro_buttons != 0 || !mouse_keys.idle()) {
-                pending_mouse = mouse_keys.report(&kbd, &st.matrix, macro_buttons, ms);
+                pending_mouse = mouse_keys.report(kbd, &st.matrix, macro_buttons, ms);
             }
             if layout != gamepad::Layout::None {
-                st.gamepad.update_bindings(&kbd, &st.cfg, ms);
+                st.gamepad.update_bindings(kbd, &st.cfg, ms);
             }
             if dirty_at.is_some_and(|t| ms.wrapping_sub(t) > 3_000) {
                 dirty_at = None;

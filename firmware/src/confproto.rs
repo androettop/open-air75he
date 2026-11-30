@@ -37,7 +37,8 @@ pub const LIGHTING: u8 = 0x52;
 /// `[cmd, 0 read | 1 write, start, count ≤ 19, (r, g, b) × count]`
 /// → `[cmd, start, count, (r, g, b) × count]`: per-key colours of the Custom effect.
 pub const CUSTOM_COLORS: u8 = 0x53;
-/// `[cmd]` → `[cmd, loops/s u32, LED frames/s u16, mean µs per loop u16 × 5, ms u32]`
+/// `[cmd]` → `[cmd, loops/s u32, LED frames/s u16, mean µs per loop u16 × 5, ms u32, stack
+/// bytes never used u32]`
 /// (USB, sensors, matrix, effects, LED output).
 pub const DIAG: u8 = 0x54;
 /// `[cmd, start, count ≤ 20]` → `[cmd, start, count, frame, (r, g, b) × count]`: colours of the
@@ -450,6 +451,7 @@ pub fn handle(req: &[u8], c: Ctx) -> ([u8; 64], After) {
             out[1..5].copy_from_slice(&c.diag.loops.to_le_bytes());
             out[5..7].copy_from_slice(&c.diag.frames.to_le_bytes());
             out[17..21].copy_from_slice(&c.diag.ms.to_le_bytes());
+            out[21..25].copy_from_slice(&crate::stack::min_free().to_le_bytes());
             for (k, &cyc) in c.diag.cyc.iter().enumerate() {
                 // Mean µs per loop in hundredths (216 cycles = 1 µs).
                 let us100 = (cyc as u64 * 100 / 216 / c.diag.loops.max(1) as u64) as u16;

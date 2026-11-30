@@ -6,7 +6,7 @@
 import { HidChannel } from './hid'
 
 export const APP_BASE = 0x0800_5000
-/** Maximum app size (assuming 256 KB of flash; the last sector holds the configuration). */
+/** Maximum app size (assuming 256 KB of flash; the last sector holds the bootloader's marker). */
 export const APP_MAX = 0x0803_f800 - APP_BASE
 /** Identity block the bootloader requires before jumping to the app. */
 export const ID_OFFSET = 0x0802_0000 - APP_BASE

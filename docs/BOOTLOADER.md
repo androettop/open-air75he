@@ -45,6 +45,14 @@ At power-up the bootloader reads bit 0 of the byte at `0x08020800`:
 The flag is **one-shot**: when the bootloader stays because of it, it clears the bit (writes `0xFE`).
 If power is lost before flashing, the next boot starts the application. Flash without unplugging.
 
+## Marker sector
+
+The last sector (`0x0803F800`) holds an "application valid" marker written during IAP: `BC FA` at
+`0x0803F802`. At reset the bootloader checks it and stays in update mode without it. Overwriting
+that sector (as firmware up to 1.3 did when saving calibration) makes the next reset land in the
+bootloader, and flashing restores the marker. `safety.rs` refuses to erase or program this
+sector, the identity block and the flag sector.
+
 ## Identity block
 
 The bootloader starts the application only if `0x08020000` holds `f5 19 20 61 10 01 f5 08`.
@@ -75,4 +83,5 @@ The firmware (`firmware/src/safety.rs`) uses the flag as a dead man's switch:
 3. Hard fault, unhandled interrupt, panic, clock failure, or no USB configuration within 10 s: erase
    the flag sector and reset into the bootloader.
 
-`safety.rs` refuses to erase or write below `0x08005000`.
+`safety.rs` refuses to erase or write below `0x08005000`, the identity and flag sectors, and the
+marker sector.

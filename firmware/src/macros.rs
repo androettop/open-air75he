@@ -142,6 +142,7 @@ impl Staging {
 
     /// Writes the staged macro to `slot` (`erase`: empties the slot). Rewrites the slot's sector,
     /// keeping the other three macros. Takes a few tens of ms with interrupts off.
+    #[inline(never)]
     pub fn commit(&self, slot: usize, erase: bool) {
         if slot >= MACROS {
             return;
