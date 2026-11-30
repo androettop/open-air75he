@@ -57,6 +57,9 @@ export const fr: Messages = {
     bootloader: 'Mode mise à jour',
     connect: 'Connecter',
     disconnect: 'Déconnecter',
+    demo: 'Démo · clavier simulé',
+    demoHint: 'Mode démo : rien n’est enregistré. Tapez sur votre clavier pour appuyer sur les touches du clavier simulé.',
+    exitDemo: 'Quitter la démo',
   },
   sidebar: { sections: 'Sections' },
   topbar: {
@@ -91,6 +94,8 @@ export const fr: Messages = {
     flashedHint: 'Reconnectez-le pour continuer à le configurer.',
     unsupported: 'Nécessite Chrome, Edge ou Brave sur ordinateur (WebHID), ou Firefox avec l’extension',
     firefoxAddon: 'WebHID for Firefox',
+    demo: 'Essayer sans clavier',
+    demoHint: 'Un clavier simulé dans la page : essayez tout sans rien brancher. Tapez sur votre clavier pour appuyer sur ses touches.',
   },
   notice: {
     readError: 'Impossible de lire le clavier',
@@ -448,6 +453,8 @@ export const fr: Messages = {
     safe1: 'Le bootloader d’origine reste intact : en cas de problème, le clavier repasse tout seul en mode mise à jour.',
     safe3: 'Ne le débranchez pas pendant le flashage.',
     safe4: 'Cela prend environ 20 secondes.',
+    demoTitle: 'Mode démo',
+    demoText: 'Le clavier simulé n’a pas de firmware à mettre à jour. Branchez votre Air75 HE pour installer open-air75he.',
   },
   gamepad: {
     keyboardAria: 'Touches attribuées à la manette sur les couches actives',

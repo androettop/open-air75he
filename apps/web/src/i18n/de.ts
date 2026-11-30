@@ -57,6 +57,9 @@ export const de: Messages = {
     bootloader: 'Update-Modus',
     connect: 'Verbinden',
     disconnect: 'Trennen',
+    demo: 'Demo · simulierte Tastatur',
+    demoHint: 'Demomodus: Nichts wird gespeichert. Tippe auf deiner Tastatur, um die Tasten der simulierten Tastatur zu drücken.',
+    exitDemo: 'Demo beenden',
   },
   sidebar: { sections: 'Bereiche' },
   topbar: {
@@ -91,6 +94,8 @@ export const de: Messages = {
     flashedHint: 'Verbinde sie erneut, um sie weiter zu konfigurieren.',
     unsupported: 'Erfordert Chrome, Edge oder Brave für Desktop (WebHID) oder Firefox mit dem Add-on',
     firefoxAddon: 'WebHID for Firefox',
+    demo: 'Ohne Tastatur ausprobieren',
+    demoHint: 'Eine in der Seite simulierte Tastatur: Probiere alles aus, ohne etwas anzuschließen. Tippe auf deiner Tastatur, um ihre Tasten zu drücken.',
   },
   notice: {
     readError: 'Tastatur konnte nicht gelesen werden',
@@ -448,6 +453,8 @@ export const de: Messages = {
     safe1: 'Der ursprüngliche Bootloader bleibt unangetastet: Geht etwas schief, kehrt die Tastatur von selbst in den Update-Modus zurück.',
     safe3: 'Während des Flashens nicht abstecken.',
     safe4: 'Es dauert etwa 20 Sekunden.',
+    demoTitle: 'Demomodus',
+    demoText: 'Die simulierte Tastatur hat keine Firmware zum Aktualisieren. Schließe deine Air75 HE an, um open-air75he zu installieren.',
   },
   gamepad: {
     keyboardAria: 'Dem Gamepad zugewiesene Tasten auf den aktiven Ebenen',

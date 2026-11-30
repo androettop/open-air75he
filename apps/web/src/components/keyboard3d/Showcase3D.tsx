@@ -7,6 +7,7 @@ import { KeySounds } from './keySound'
 import { LEGEND_FONT } from './legends'
 import { BAR_LEDS, LEFT_BAR_LED, RIGHT_BAR_LED } from './model'
 import { KeyboardScene } from './scene'
+import { keyOf } from '../../app/physicalKeys'
 
 /** Wave colour (one violet hue; brightness travels across the columns). */
 const VIOLET: RGB = [124, 64, 255]
@@ -24,24 +25,6 @@ const LED_X: readonly number[] = Array.from({ length: LEDS }, (_, i) => {
   if (i >= RIGHT_BAR_LED && i < RIGHT_BAR_LED + BAR_LEDS) return KEYBOARD_WIDTH_U + 0.6
   return 0
 })
-
-/** Layout key for each `KeyboardEvent.code` (the Fn key never reaches the browser). */
-const CODE_KEY: Record<string, string> = {
-  Escape: 'Esc', PrintScreen: 'PrintScreen', Insert: 'Insert', Delete: 'Delete', Backquote: '`', Minus: '-', Equal: '=',
-  Backspace: 'Backspace', PageUp: 'PageUp', Tab: 'Tab', BracketLeft: '[', BracketRight: ']', Backslash: '\\', PageDown: 'PageDown',
-  CapsLock: 'CapsLock', Semicolon: ';', Quote: "'", Enter: 'Enter', NumpadEnter: 'Enter', Home: 'Home', ShiftLeft: 'Left Shift',
-  Comma: ',', Period: '.', Slash: '/', ShiftRight: 'Right Shift', ArrowUp: 'Up Arrow', End: 'End', ControlLeft: 'Left Ctrl',
-  MetaLeft: 'Left Win', AltLeft: 'Left Alt', Space: 'Space', AltRight: 'Right Alt', ControlRight: 'Right Ctrl',
-  ArrowLeft: 'Left Arrow', ArrowDown: 'Down Arrow', ArrowRight: 'Right Arrow',
-}
-for (let i = 1; i <= 12; i++) CODE_KEY[`F${i}`] = `F${i}`
-for (let i = 0; i <= 9; i++) CODE_KEY[`Digit${i}`] = `${i}`
-for (const c of 'ABCDEFGHIJKLMNOPQRSTUVWXYZ') CODE_KEY[`Key${c}`] = c
-const KEY_INDEX = new Map(KEY_LAYOUT.map((p) => [p.name, p.index]))
-const keyOf = (code: string) => {
-  const name = CODE_KEY[code]
-  return name === undefined ? undefined : KEY_LAYOUT[KEY_INDEX.get(name) ?? -1]
-}
 
 /** One frame of the violet wave at time `t` (seconds), or a still, evenly lit frame for `null`. */
 function waveFrame(t: number | null): RGB[] {

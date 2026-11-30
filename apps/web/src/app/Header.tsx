@@ -25,15 +25,16 @@ function DeviceChip() {
   const kind = useKeyboardSelect((k) => k.kind)
   const info = useKeyboardSelect((k) => k.info)
   const disconnect = useKeyboardSelect((k) => k.disconnect)
+  const demo = useKeyboardSelect((k) => k.demo)
   const kindText: Record<string, string> = { stock: t('device.stock'), bootloader: t('device.bootloader') }
-  const label = kind === 'custom' ? (info ? `Air75 HE · v${info.firmwareVersion}` : 'Air75 HE') : (kindText[kind ?? ''] ?? '')
+  const label = demo ? t('device.demo') : kind === 'custom' ? (info ? `Air75 HE · v${info.firmwareVersion}` : 'Air75 HE') : (kindText[kind ?? ''] ?? '')
   return (
-    <HStack gap="2" ps="3" pe="1" h="8" rounded="full" borderWidth="1px" borderColor="line.subtle" display={{ base: 'none', md: 'flex' }}>
-      <Box boxSize="2" rounded="full" bg={status === 'ready' ? 'green.500' : 'yellow.500'} />
+    <HStack gap="2" ps="3" pe="1" h="8" rounded="full" borderWidth="1px" borderColor={demo ? 'brand.border' : 'line.subtle'} display={{ base: 'none', md: 'flex' }} title={demo ? t('device.demoHint') : undefined}>
+      <Box boxSize="2" rounded="full" bg={demo ? 'brand.solid' : status === 'ready' ? 'green.500' : 'yellow.500'} />
       <Text fontSize="xs" fontFamily="mono" color="ink.muted">
         {label}
       </Text>
-      <Button size="2xs" variant="ghost" color="ink.muted" aria-label={t('device.disconnect')} onClick={() => void disconnect()} rounded="full">
+      <Button size="2xs" variant="ghost" color="ink.muted" aria-label={demo ? t('device.exitDemo') : t('device.disconnect')} title={demo ? t('device.exitDemo') : undefined} onClick={() => void disconnect()} rounded="full">
         <LuUnplug />
       </Button>
     </HStack>

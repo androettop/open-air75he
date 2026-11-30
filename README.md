@@ -22,6 +22,7 @@ Open-source firmware and web configurator for the **NuPhy Air75 HE** Hall-effect
   routines.
 - Live key tester and travel calibration.
 - Everything is configured from the browser and saved on the keyboard.
+- Demo mode: try the whole configurator with a simulated keyboard, no hardware needed.
 
 ## Getting started
 

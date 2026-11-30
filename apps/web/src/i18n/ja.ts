@@ -58,6 +58,9 @@ export const ja: Messages = {
     bootloader: 'アップデートモード',
     connect: '接続',
     disconnect: '切断',
+    demo: 'デモ · シミュレートされたキーボード',
+    demoHint: 'デモモード：何も保存されません。お使いのキーボードで入力すると、シミュレートされたキーボードのキーが押されます。',
+    exitDemo: 'デモを終了',
   },
   sidebar: { sections: 'セクション' },
   topbar: {
@@ -92,6 +95,8 @@ export const ja: Messages = {
     flashedHint: '設定を続けるには、もう一度接続してください。',
     unsupported: 'デスクトップ版の Chrome、Edge、Brave（WebHID）、または拡張機能を入れた Firefox が必要です：',
     firefoxAddon: 'WebHID for Firefox',
+    demo: 'キーボードなしで試す',
+    demoHint: 'ページ内でシミュレートされたキーボードです。何も接続せずにすべての機能を試せます。お使いのキーボードで入力するとキーが押されます。',
   },
   notice: {
     readError: 'キーボードを読み取れませんでした',
@@ -449,6 +454,8 @@ export const ja: Messages = {
     safe1: '元のブートローダーはそのまま残ります。問題が起きても、キーボードは自動でアップデートモードに戻ります。',
     safe3: '書き込み中はケーブルを抜かないでください。',
     safe4: '所要時間は約 20 秒です。',
+    demoTitle: 'デモモード',
+    demoText: 'シミュレートされたキーボードには更新するファームウェアがありません。open-air75he をインストールするには Air75 HE を接続してください。',
   },
   gamepad: {
     keyboardAria: 'アクティブなレイヤーでゲームパッドに割り当てられたキー',

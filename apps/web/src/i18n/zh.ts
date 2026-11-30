@@ -58,6 +58,9 @@ export const zh: Messages = {
     bootloader: '升级模式',
     connect: '连接',
     disconnect: '断开连接',
+    demo: '演示 · 模拟键盘',
+    demoHint: '演示模式：不会保存任何内容。在你的键盘上输入即可按下模拟键盘的按键。',
+    exitDemo: '退出演示',
   },
   sidebar: { sections: '版块' },
   topbar: {
@@ -92,6 +95,8 @@ export const zh: Messages = {
     flashedHint: '请重新连接键盘以继续配置。',
     unsupported: '需要桌面版 Chrome、Edge 或 Brave（WebHID），或安装了扩展的 Firefox：',
     firefoxAddon: 'WebHID for Firefox',
+    demo: '无需键盘试用',
+    demoHint: '页面中模拟的键盘：无需连接任何设备即可试用全部功能。在你的键盘上输入即可按下它的按键。',
   },
   notice: {
     readError: '无法读取键盘',
@@ -449,6 +454,8 @@ export const zh: Messages = {
     safe1: '原有 bootloader 保持不变：如果出现问题，键盘会自动回到升级模式。',
     safe3: '刷写过程中请勿拔出键盘。',
     safe4: '大约需要 20 秒。',
+    demoTitle: '演示模式',
+    demoText: '模拟键盘没有可更新的固件。连接你的 Air75 HE 以安装 open-air75he。',
   },
   gamepad: {
     keyboardAria: '当前启用的层中分配给手柄的按键',

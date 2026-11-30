@@ -12,35 +12,40 @@ export function useConnection(setState: Dispatch<SetStateAction<KeyboardState>>,
   /** Deadline while waiting for the keyboard to come back from a restart. */
   const restartUntil = useRef(0)
 
-  const attach = useCallback(async (device: HIDDevice) => {
+  /** The simulated keyboard, while in demo mode (kept across its simulated restarts). */
+  const demoRef = useRef<Air75Device | null>(null)
+
+  const attach = useCallback(async (device: HIDDevice, simulated?: Air75Device) => {
     deviceRef.current = device
     const kind = deviceKind(device)
-    setState({ ...INITIAL, status: 'connecting', device, kind })
+    const demo = simulated !== undefined
+    setState({ ...INITIAL, status: 'connecting', device, kind, demo })
     if (kind !== 'custom') {
       // Stock firmware or bootloader: only firmware updates are offered.
       setState({ ...INITIAL, status: 'ready', device, kind })
       return
     }
     try {
-      const api = new Air75Device(device)
+      const api = simulated ?? new Air75Device(device)
       await api.open()
       const info = await api.getInfo()
       if (info.protocol !== PROTOCOL_VERSION) {
-        setState({ ...INITIAL, status: 'ready', device, kind, api, info, outdated: true })
+        setState({ ...INITIAL, status: 'ready', device, kind, demo, api, info, outdated: true })
         return
       }
       const all = await readMode(api, info.keys, info.layers)
       const [colorMode, shared] = await Promise.all([api.getColorMode(), readShared(api, info.macros)])
       modeIndexRef.current = all.mode.index
-      setState({ ...INITIAL, status: 'ready', device, kind, api, info, colorMode, ...all, ...shared })
+      setState({ ...INITIAL, status: 'ready', device, kind, demo, api, info, colorMode, ...all, ...shared })
     } catch (e) {
-      setState({ ...INITIAL, status: 'error', device, kind, error: message(e) })
+      setState({ ...INITIAL, status: 'error', device, kind, demo, error: message(e) })
     }
   }, [setState, modeIndexRef])
 
   const release = useCallback(async () => {
     const device = deviceRef.current
     deviceRef.current = null
+    demoRef.current = null
     setState(INITIAL)
     if (device?.opened) await device.close().catch(() => undefined)
   }, [setState])
@@ -51,6 +56,14 @@ export function useConnection(setState: Dispatch<SetStateAction<KeyboardState>>,
     if (device) await attach(device)
   }, [attach])
 
+  /** Demo mode: a keyboard simulated in the page (loaded on demand). */
+  const startDemo = useCallback(async () => {
+    const { DemoDevice } = await import('../demo/DemoDevice')
+    const demo = new DemoDevice()
+    demoRef.current = demo
+    await attach(demo.hid, demo)
+  }, [attach])
+
   const disconnect = useCallback(async () => {
     const device = deviceRef.current
     await release()
@@ -58,14 +71,21 @@ export function useConnection(setState: Dispatch<SetStateAction<KeyboardState>>,
   }, [release])
 
   const reload = useCallback(async () => {
-    if (deviceRef.current) await attach(deviceRef.current)
+    if (deviceRef.current) await attach(deviceRef.current, demoRef.current ?? undefined)
   }, [attach])
 
   /** The keyboard is about to restart: keep the session and reattach when it reappears. */
   const expectRestart = useCallback(() => {
+    const demo = demoRef.current
+    if (demo) {
+      // The simulated keyboard "restarts" in a moment, keeping its configuration.
+      setState((s) => ({ ...s, restarting: true }))
+      setTimeout(() => void attach(demo.hid, demo), 900)
+      return
+    }
     restartUntil.current = Date.now() + RESTART_TIMEOUT_MS
     setState((s) => ({ ...s, restarting: true }))
-  }, [setState])
+  }, [setState, attach])
 
   // Never connects by itself (only `connect`, from a click). Unplugging the connected keyboard
   // goes back to the connect screen.
@@ -101,5 +121,5 @@ export function useConnection(setState: Dispatch<SetStateAction<KeyboardState>>,
     }
   }, [setState, attach])
 
-  return { attach, release, connect, disconnect, reload, expectRestart }
+  return { attach, release, connect, startDemo, disconnect, reload, expectRestart }
 }

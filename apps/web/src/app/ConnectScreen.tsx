@@ -1,7 +1,7 @@
 import { lazy, Suspense, useCallback, useState } from 'react'
 import { Alert, Box, Button, Flex, HStack, Heading, Link, Stack, Text } from '@chakra-ui/react'
 import { useTranslation } from 'react-i18next'
-import { LuPlug, LuUsb } from 'react-icons/lu'
+import { LuKeyboard, LuPlug, LuUsb } from 'react-icons/lu'
 import { isWebHidAvailable } from '@open-air75he/protocol'
 import { KeyboardView } from '../components/keyboard/KeyboardView'
 import { ColorModeButton } from '../components/ui/color-mode'
@@ -91,7 +91,7 @@ const FIREFOX_ADDON = 'https://addons.mozilla.org/firefox/addon/webhid-for-firef
 
 export function ConnectScreen() {
   const { t } = useTranslation()
-  const { status, connect } = useKeyboard()
+  const { status, connect, startDemo } = useKeyboard()
   const supported = isWebHidAvailable()
   return (
     <Box position="relative" h="100dvh" overflow="hidden">
@@ -124,16 +124,21 @@ export function ConnectScreen() {
           </Text>
           <FlashNotice />
           <Stack align="center" style={{ gap: SIZE.spaceXs, marginTop: SIZE.spaceM }}>
-            <Button
-              colorPalette="brand"
-              onClick={() => void connect()}
-              loading={status === 'connecting'}
-              loadingText={t('connect.connecting')}
-              disabled={!supported}
-              style={{ height: SIZE.buttonH, paddingInline: SIZE.buttonPx, fontSize: SIZE.button }}
-            >
-              <LuPlug /> {t('connect.button')}
-            </Button>
+            <HStack gap="2" wrap="wrap" justify="center">
+              <Button
+                colorPalette="brand"
+                onClick={() => void connect()}
+                loading={status === 'connecting'}
+                loadingText={t('connect.connecting')}
+                disabled={!supported}
+                style={{ height: SIZE.buttonH, paddingInline: SIZE.buttonPx, fontSize: SIZE.button }}
+              >
+                <LuPlug /> {t('connect.button')}
+              </Button>
+              <Button variant="ghost" color="ink.muted" onClick={() => void startDemo()} disabled={status === 'connecting'} title={t('connect.demoHint')} style={{ height: SIZE.buttonH, fontSize: SIZE.button }}>
+                <LuKeyboard /> {t('connect.demo')}
+              </Button>
+            </HStack>
             <Text color="ink.faint" style={{ fontSize: SIZE.hint }}>
               {supported ? (
                 t('connect.hint')

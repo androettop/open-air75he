@@ -367,7 +367,27 @@ function Safety() {
   )
 }
 
+/** Demo mode: there is no keyboard to update. */
+function DemoFirmware() {
+  const { t } = useTranslation()
+  return (
+    <>
+      <KeyboardStage ariaLabel="Air75 HE" />
+      <Panel columns="minmax(0, 1fr)" flex="1" minH="0">
+        <Section title={t('firmware.demoTitle')}>
+          <Hint>{t('firmware.demoText')}</Hint>
+        </Section>
+      </Panel>
+    </>
+  )
+}
+
 export default function FirmwarePage() {
+  const demo = useKeyboard().demo
+  return demo ? <DemoFirmware /> : <RealFirmwarePage />
+}
+
+function RealFirmwarePage() {
   const { t } = useTranslation()
   const flasher = useFlasher()
   // Leaving the page dismisses a finished flash's result (success or error).

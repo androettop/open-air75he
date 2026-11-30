@@ -57,6 +57,9 @@ export const pt: Messages = {
     bootloader: 'Modo de atualização',
     connect: 'Conectar',
     disconnect: 'Desconectar',
+    demo: 'Demo · teclado simulado',
+    demoHint: 'Modo demo: nada é salvo. Digite no seu teclado para pressionar as teclas do teclado simulado.',
+    exitDemo: 'Sair da demo',
   },
   sidebar: { sections: 'Seções' },
   topbar: {
@@ -91,6 +94,8 @@ export const pt: Messages = {
     flashedHint: 'Conecte-o de novo para continuar configurando.',
     unsupported: 'Requer Chrome, Edge ou Brave para desktop (WebHID), ou Firefox com a extensão',
     firefoxAddon: 'WebHID for Firefox',
+    demo: 'Testar sem teclado',
+    demoHint: 'Um teclado simulado na página: experimente tudo sem conectar nada. Digite no seu teclado para pressionar as teclas dele.',
   },
   notice: {
     readError: 'Não foi possível ler o teclado',
@@ -448,6 +453,8 @@ export const pt: Messages = {
     safe1: 'O bootloader original fica intacto: se algo der errado, o teclado volta sozinho ao modo de atualização.',
     safe3: 'Não desconecte o cabo durante a gravação.',
     safe4: 'Leva cerca de 20 segundos.',
+    demoTitle: 'Modo demo',
+    demoText: 'O teclado simulado não tem firmware para atualizar. Conecte seu Air75 HE para instalar o open-air75he.',
   },
   gamepad: {
     keyboardAria: 'Teclas atribuídas ao controle nas camadas ativas',

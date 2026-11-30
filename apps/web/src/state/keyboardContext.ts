@@ -11,6 +11,8 @@ export interface KeyboardState {
   error: string | null
   /** Selected HID device (any mode). */
   device: HIDDevice | null
+  /** A keyboard simulated in the page (demo mode), not a real one. */
+  demo: boolean
   kind: DeviceKind | null
   /** open-air75he client (only when `kind === 'custom'`). */
   api: Air75Device | null
@@ -56,6 +58,8 @@ export interface ChangeOptions {
 
 interface KeyboardActions {
   connect: () => Promise<void>
+  /** Uses a simulated keyboard (no hardware, nothing is saved). */
+  startDemo: () => Promise<void>
   disconnect: () => Promise<void>
   reload: () => Promise<void>
   setKey: (layer: number, index: number, code: number, opts?: ChangeOptions) => Promise<void>

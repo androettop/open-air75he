@@ -57,6 +57,9 @@ export const en: Messages = {
     bootloader: 'Update mode',
     connect: 'Connect',
     disconnect: 'Disconnect',
+    demo: 'Demo · simulated keyboard',
+    demoHint: 'Demo mode: nothing is saved. Type on your keyboard to press the simulated keyboard’s keys.',
+    exitDemo: 'Leave the demo',
   },
   sidebar: { sections: 'Sections' },
   topbar: {
@@ -91,6 +94,8 @@ export const en: Messages = {
     flashedHint: 'Connect it again to keep configuring it.',
     unsupported: 'Requires desktop Chrome, Edge or Brave (WebHID), or Firefox with the add-on',
     firefoxAddon: 'WebHID for Firefox',
+    demo: 'Try without a keyboard',
+    demoHint: 'A keyboard simulated in the page: try everything without plugging anything in. Type on your keyboard to press its keys.',
   },
   notice: {
     readError: 'Could not read the keyboard',
@@ -448,6 +453,8 @@ export const en: Messages = {
     safe1: 'The original bootloader stays intact: if anything goes wrong, the keyboard falls back to update mode on its own.',
     safe3: 'Do not unplug it while flashing.',
     safe4: 'It takes about 20 seconds.',
+    demoTitle: 'Demo mode',
+    demoText: 'The simulated keyboard has no firmware to update. Connect your Air75 HE to install open-air75he.',
   },
   gamepad: {
     keyboardAria: 'Keys bound to the gamepad on the active layers',

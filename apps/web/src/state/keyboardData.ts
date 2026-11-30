@@ -5,6 +5,7 @@ export const INITIAL: KeyboardState = {
   status: 'idle',
   error: null,
   device: null,
+  demo: false,
   kind: null,
   api: null,
   info: null,

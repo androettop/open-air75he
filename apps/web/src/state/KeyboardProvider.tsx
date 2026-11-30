@@ -39,7 +39,7 @@ export function KeyboardProvider({ children }: { children: ReactNode }) {
     [history],
   )
 
-  const { release, connect, disconnect, reload, expectRestart } = useConnection(setState, modeIndexRef)
+  const { release, connect, startDemo, disconnect, reload, expectRestart } = useConnection(setState, modeIndexRef)
 
   const { api, info } = state
 
@@ -214,6 +214,7 @@ export function KeyboardProvider({ children }: { children: ReactNode }) {
     () => ({
       ...state,
       connect,
+      startDemo,
       disconnect,
       reload,
       setKey,
@@ -250,6 +251,7 @@ export function KeyboardProvider({ children }: { children: ReactNode }) {
       restartKeyboard,
       state,
       connect,
+      startDemo,
       disconnect,
       reload,
       setKey,
