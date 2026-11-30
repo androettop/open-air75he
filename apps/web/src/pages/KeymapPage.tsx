@@ -1,11 +1,11 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
-import { HScroll } from '../components/common/HScroll'
+import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { Box, Button, Grid, HStack, IconButton, Input, InputGroup, Kbd, Menu, Portal, Stack, Text, chakra } from '@chakra-ui/react'
 import { useTranslation } from 'react-i18next'
-import { LuCopy, LuEllipsis, LuEraser, LuGamepad2, LuMousePointerClick, LuSearch, LuX, LuZap } from 'react-icons/lu'
+import { LuBan, LuCopy, LuEllipsis, LuEraser, LuGamepad2, LuMousePointerClick, LuSearch, LuX, LuZap } from 'react-icons/lu'
 import { CATEGORY_LABELS, KC_NO, KC_TRNS, KEY_LAYOUT, describeKeycode, isGamepadCode, macroSlot, parseLayerCode } from '@open-air75he/protocol'
 import { gamepadIdle, gamepadInput, keycodeDisplay } from '../app/keycodeDisplay'
 import { GamepadIcon } from '../components/common/GamepadIcon'
+import { HScroll } from '../components/common/HScroll'
 import { navigate, takeIntent } from '../app/routes'
 import { GamepadNotice, MacroNotice } from '../components/keymap/FeatureNotice'
 import { layerColor, layerNameKey } from '../app/layers'
@@ -117,9 +117,11 @@ function LayerMenu({ layer }: { layer: number }) {
       toaster.create({ type: 'error', title: t('keymap.copyError'), description: errorText(e) })
     }
   }
-  const clear = async () => {
+  /** Every key of the layer to `code` (transparent or disabled); one undo step. */
+  const fill = async (code: number) => {
     try {
-      await setLayer(layer, (keymaps[layer] ?? []).map(() => (layer === 0 ? KC_NO : KC_TRNS)))
+      await setLayer(layer, (keymaps[layer] ?? []).map(() => code))
+      toaster.create({ type: 'success', title: t(code === KC_TRNS ? 'keymap.allTransparentDone' : 'keymap.allDisabledDone', { name }), description: t('keymap.undoHint') })
     } catch (e) {
       toaster.create({ type: 'error', title: t('keymap.clearError'), description: errorText(e) })
     }
@@ -151,8 +153,13 @@ function LayerMenu({ layer }: { layer: number }) {
                 ))}
             </Menu.ItemGroup>
             <Menu.Separator />
-            <Menu.Item value="clear" color="fg.error" _hover={{ bg: 'bg.error', color: 'fg.error' }} onSelect={() => void clear()}>
-              <LuEraser /> {t('keymap.clearLayer', { name })}
+            {layer > 0 && (
+              <Menu.Item value="transparent" onSelect={() => void fill(KC_TRNS)}>
+                <LuEraser /> {t('keymap.allTransparent')}
+              </Menu.Item>
+            )}
+            <Menu.Item value="disable" color="fg.error" _hover={{ bg: 'bg.error', color: 'fg.error' }} onSelect={() => void fill(KC_NO)}>
+              <LuBan /> {t('keymap.allDisabled')}
             </Menu.Item>
           </Menu.Content>
         </Menu.Positioner>
@@ -369,14 +376,20 @@ function KeyCard({ layer, selected, tab, onLayer, onAssign }: KeyCardProps) {
         </HStack>
       </HStack>
       <Assignment layer={layer} selected={selected} code={code} />
-      <HStack gap="1.5">
+      <HStack gap="1.5" w="full">
         {layer > 0 && (
-          <Button size="2xs" variant="outline" onClick={() => onAssign(KC_TRNS)} disabled={code === KC_TRNS}>
+          <Button size="2xs" variant="outline" flex="1" minW="0" px="2" onClick={() => onAssign(KC_TRNS)} disabled={code === KC_TRNS} title={t('keymap.transparentHint')}>
             {t('keymap.transparent')}
+            <Kbd size="sm" ms="0.5">
+              ⌫
+            </Kbd>
           </Button>
         )}
-        <Button size="2xs" variant="outline" onClick={() => onAssign(KC_NO)} disabled={code === KC_NO}>
+        <Button size="2xs" variant="outline" flex="1" minW="0" px="2" onClick={() => onAssign(KC_NO)} disabled={code === KC_NO} title={t('keymap.disableHint')}>
           {t('keymap.disable')}
+          <Kbd size="sm" ms="0.5">
+            {t('keymap.deleteKey')}
+          </Kbd>
         </Button>
       </HStack>
       {notice ? <Box mt="auto">{notice}</Box> : <AcrossLayers layer={layer} selected={selected} onLayer={onLayer} />}
@@ -584,6 +597,28 @@ export default function KeymapPage() {
     if (g.phase === 'start') setSelected((s) => (s === g.index ? null : g.index))
   }, [])
   const tips = useTooltipScope({ openDelay: 300 })
+
+  // Shortcuts for the selected key: Delete disables it, Backspace makes it transparent, Esc
+  // deselects. Not while typing in a field.
+  const onShortcut = useEffectEvent((e: globalThis.KeyboardEvent) => {
+    if (selected === null || e.ctrlKey || e.metaKey || e.altKey || e.repeat) return
+    if ((e.target as HTMLElement | null)?.closest('input, textarea, select, [contenteditable="true"], [role="dialog"], [role="menu"]')) return
+    const code = codes[selected] ?? KC_NO
+    if (e.key === 'Delete') {
+      e.preventDefault()
+      if (code !== KC_NO) void assign(KC_NO)
+    } else if (e.key === 'Backspace' && layer > 0) {
+      e.preventDefault()
+      if (code !== KC_TRNS) void assign(KC_TRNS)
+    } else if (e.key === 'Escape') {
+      setSelected(null)
+    }
+  })
+  useEffect(() => {
+    const listener = (e: globalThis.KeyboardEvent) => onShortcut(e)
+    window.addEventListener('keydown', listener)
+    return () => window.removeEventListener('keydown', listener)
+  }, [])
 
   const current = selected !== null ? (codes[selected] ?? KC_NO) : null
   const submitSearch = () => {
