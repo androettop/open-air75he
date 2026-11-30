@@ -32,7 +32,8 @@ export function makeNode(type: number, x: number, y: number): EdNode {
   return { id: newId(), type, args: (nodeType(type)?.params ?? []).map((p) => p.default), next: null, alt: null, x: snap(x), y: snap(y) }
 }
 
-export const snap = (v: number) => Math.max(0, Math.min(255 * ROUTINE_GRID, Math.round(v / ROUTINE_GRID) * ROUTINE_GRID))
+/** Snaps to the grid. Positions may go negative while editing; `toRoutine` shifts them back. */
+export const snap = (v: number) => Math.round(v / ROUTINE_GRID) * ROUTINE_GRID
 
 export function emptyRoutine(): EdRoutine {
   return { name: '', enabled: true, nodes: [makeNode(1, 48, 64)] }
@@ -59,13 +60,17 @@ export function fromRoutine(r: Routine): EdRoutine {
 export function toRoutine(r: EdRoutine): Routine {
   const index = new Map(r.nodes.map((n, i) => [n.id, i]))
   const at = (id: string | null) => (id === null ? null : (index.get(id) ?? null))
+  // Stored positions are 0..255 grid units: move the whole graph so its top-left node is at 0.
+  const minX = Math.min(0, ...r.nodes.map((n) => n.x))
+  const minY = Math.min(0, ...r.nodes.map((n) => n.y))
+  const pos = (v: number, min: number) => Math.max(0, Math.min(255 * ROUTINE_GRID, v - min))
   const nodes: RoutineNode[] = r.nodes.slice(0, ROUTINE_MAX_NODES).map((n) => ({
     type: n.type,
     next: at(n.next),
     alt: at(n.alt),
     args: n.args.map((a) => (typeof a === 'object' ? (index.has(a.ref) ? { ref: index.get(a.ref) as number } : 0) : a)),
-    x: n.x,
-    y: n.y,
+    x: pos(n.x, minX),
+    y: pos(n.y, minY),
   }))
   return { name: r.name, enabled: r.enabled, nodes }
 }
