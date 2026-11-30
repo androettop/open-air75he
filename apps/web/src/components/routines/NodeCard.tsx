@@ -5,9 +5,39 @@ import { LuBolt, LuGitBranch, LuPlay, LuRadar } from 'react-icons/lu'
 import { nodeType, type NodeCategory } from '@open-air75he/protocol'
 import type { EdNode } from '../../app/routineModel'
 import { formatArg, hueColor } from './format'
-import { FormatContext } from './formatContext'
+import { FormatContext, LiveVarsContext } from './formatContext'
 import { CATEGORY_COLORS, HEAD_H, NODE_W, PAD, ROW_H, nodeHeight } from './layout'
 
+
+/** Node types whose `variable` parameter (first) names a variable: set, add, read. */
+const VAR_NODES = new Set([42, 43, 105])
+
+/** The variable's value right now, in the node's header. Only these re-render when values change. */
+function LiveVar({ index }: { index: number }) {
+  const { t } = useTranslation()
+  const vars = useContext(LiveVarsContext)
+  const v = vars?.[index]
+  if (v === undefined) return null
+  return (
+    <Text ml="auto" px="1.5" rounded="sm" bg="blackAlpha.300" fontSize="2xs" fontFamily="mono" fontWeight="600" flexShrink={0} title={t('routines.liveValue')}>
+      = {v}
+    </Text>
+  )
+}
+
+/** Title bar (drag handle), with the live value on variable nodes. */
+function NodeHeader({ node, color, Icon, label }: { node: EdNode; color: string; Icon: typeof LuBolt; label: string }) {
+  const variable = VAR_NODES.has(node.type) && typeof node.args[0] === 'number' ? node.args[0] : null
+  return (
+    <HStack data-drag={node.id} h={`${HEAD_H}px`} px="2.5" gap="1.5" roundedTop="lg" cursor="grab" color="white" style={{ background: color }}>
+      <Icon size="13" />
+      <Text fontSize="xs" fontWeight="700" truncate>
+        {label}
+      </Text>
+      {variable !== null && <LiveVar index={variable} />}
+    </HStack>
+  )
+}
 
 const ICONS: Record<NodeCategory, typeof LuBolt> = { trigger: LuBolt, action: LuPlay, condition: LuGitBranch, sensor: LuRadar }
 
@@ -61,21 +91,7 @@ export const NodeCard = memo(function NodeCard({ node, selected, dim, dx, dy }: 
       opacity={dim ? 0.55 : 1}
       style={{ left: node.x + dx, top: node.y + dy, width: NODE_W, height: nodeHeight(node), borderColor: selected ? color : undefined }}
     >
-      <HStack
-        data-drag={node.id}
-        h={`${HEAD_H}px`}
-        px="2.5"
-        gap="1.5"
-        roundedTop="lg"
-        cursor="grab"
-        color="white"
-        style={{ background: color }}
-      >
-        <Icon size="13" />
-        <Text fontSize="xs" fontWeight="700" truncate>
-          {t(`routines.nodes.${def.id}`)}
-        </Text>
-      </HStack>
+      <NodeHeader node={node} color={color} Icon={Icon} label={t(`routines.nodes.${def.id}`)} />
       <Box px="2.5" style={{ paddingTop: def.params.length ? PAD : 0 }}>
         {def.params.map((p, k) => {
           const a = node.args[k] ?? p.default

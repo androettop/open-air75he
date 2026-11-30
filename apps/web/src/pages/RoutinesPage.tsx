@@ -8,7 +8,7 @@ import { TEMPLATES, emptyRoutine, fromRoutine, makeNode, toRoutine, updateNode, 
 import { StageContent } from '../app/stage'
 import { Panel } from '../components/common/Panel'
 import { NodeInspector } from '../components/routines/NodeInspector'
-import { FormatContext } from '../components/routines/formatContext'
+import { FormatContext, LiveVarsContext } from '../components/routines/formatContext'
 import { NodePalette } from '../components/routines/NodePalette'
 import { RoutineCanvas, type Selection } from '../components/routines/RoutineCanvas'
 import { RoutineList } from '../components/routines/RoutineList'
@@ -138,6 +138,10 @@ export default function RoutinesPage() {
 
   const draft = useRoutineDraft(slot, (s) => void refresh(s))
   const routine = draft.routine
+  // Same array while the values don't change, so the variable nodes only re-render on a change.
+  const varsKey = status.vars.join(',')
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const liveVars = useMemo(() => status.vars, [varsKey])
   const fmt = useMemo<FormatCtx>(() => ({ t, locale, macros, routines: summaries }), [t, locale, macros, summaries])
 
   const select = (s: number) => {
@@ -219,6 +223,7 @@ export default function RoutinesPage() {
         <FormatContext.Provider value={fmt}>
           {routine && stored ? (
             <>
+              <LiveVarsContext.Provider value={liveVars}>
               <RoutineCanvas
                 routine={routine}
                 selection={selection}
@@ -227,6 +232,7 @@ export default function RoutinesPage() {
                 onSelect={setSelection}
                 onFull={() => toaster.create({ type: 'warning', title: t('routines.full', { max: ROUTINE_MAX_NODES }) })}
               />
+              </LiveVarsContext.Provider>
               <Toolbar routine={routine} slot={slot} running={running} status={saveText} onChange={draft.update} onRun={() => void run()} onImport={(f) => void importFile(f)} onDelete={() => void remove()} />
               <Variables vars={status.vars} />
             </>

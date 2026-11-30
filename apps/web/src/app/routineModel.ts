@@ -169,12 +169,9 @@ const tpl = (category: TemplateCategory, spec: () => Spec): TemplateDef => ({ ca
 // Hues (0–255) and keycodes used by the templates.
 const RED = 0
 const AMBER = 21
-const YELLOW = 43
 const GREEN = 85
 const BLUE = 170
-const PURPLE = 192
-const WHITE = -1
-const KC = { gameMode: 0x2400, nextEffect: 0x2105, printScreen: 0x46, mute: 0x10e2, playPause: 0x10cd, nextTrack: 0x10b5, capsLock: 0x39, f: 0x09, click: 0x2700 }
+const KC = { gameMode: 0x2400, nextEffect: 0x2105, printScreen: 0x46, mute: 0x10e2, playPause: 0x10cd, capsLock: 0x39, click: 0x2700 }
 
 /** Ready-made routines, by category. Columns are 14 grid units apart; sensors go on a lower row. */
 export const TEMPLATES = {
@@ -208,23 +205,6 @@ export const TEMPLATES = {
     { key: 'side', type: 40, args: ['rnd', 255], x: 16, y: 4 },
     { key: 'rnd', type: 106, args: [256], x: 2, y: 14 },
   ]),
-  analogBrightness: tpl('lights', () => [
-    { key: 't', type: 1, args: [k('Right Ctrl')], next: 'set', x: 2, y: 4 },
-    { key: 'depth', type: 96, args: [k('Right Ctrl')], x: 2, y: 14 },
-    { key: 'scale', type: 108, args: ['depth', 2, 2], x: 16, y: 14 },
-    { key: 'set', type: 37, args: ['scale'], next: 'wait', x: 30, y: 4 },
-    { key: 'wait', type: 35, args: [40], next: 'if', x: 44, y: 4 },
-    { key: 'down', type: 97, args: [k('Right Ctrl')], x: 44, y: 14 },
-    { key: 'if', type: 64, args: ['down', 0, 1], next: 'set', x: 58, y: 4 },
-  ]),
-  layerColor: tpl('lights', () => [
-    { key: 't', type: 6, args: [1], next: 'blue', x: 2, y: 4 },
-    { key: 'blue', type: 40, args: [BLUE, 255], next: 'wait', x: 16, y: 4 },
-    { key: 'wait', type: 35, args: [100], next: 'if', x: 30, y: 4 },
-    { key: 'on', type: 98, args: [1], x: 30, y: 14 },
-    { key: 'if', type: 64, args: ['on', 0, 1], next: 'wait', alt: 'back', x: 44, y: 4 },
-    { key: 'back', type: 40, args: [GREEN, 255], x: 58, y: 4 },
-  ]),
 
   // Notifications
   capsIndicator: tpl('notify', () => [
@@ -234,33 +214,11 @@ export const TEMPLATES = {
     { key: 'caps', type: 103, args: [1], x: 30, y: 14 },
     { key: 'if', type: 64, args: ['caps', 0, 1], next: 'flash', x: 44, y: 4 },
   ]),
-  capsWarning: tpl('notify', () => [
-    { key: 't', type: 13, args: [1, 1], next: 'a', x: 2, y: 4 },
-    { key: 'a', type: 50, args: [RED, 150], next: 'w', x: 16, y: 4 },
-    { key: 'w', type: 35, args: [300], next: 'b', x: 30, y: 4 },
-    { key: 'b', type: 50, args: [RED, 150], x: 44, y: 4 },
-  ]),
-  numLockFlash: tpl('notify', () => [
-    { key: 't', type: 13, args: [0, 1], next: 'flash', x: 2, y: 4 },
-    { key: 'flash', type: 50, args: [GREEN, 300], x: 16, y: 4 },
-  ]),
-  layerFlash: tpl('notify', () => [
-    { key: 't', type: 6, args: [1], next: 'flash', x: 2, y: 4 },
-    { key: 'flash', type: 50, args: [150, 200], x: 16, y: 4 },
-  ]),
   modeColor: tpl('notify', () => [
     { key: 't', type: 8, args: [-1], next: 'flash', x: 2, y: 4 },
     { key: 'mode', type: 99, x: 2, y: 14 },
     { key: 'hue', type: 108, args: ['mode', 2, 64], x: 16, y: 14 },
     { key: 'flash', type: 50, args: ['hue', 400], x: 30, y: 4 },
-  ]),
-  heartbeat: tpl('notify', () => [
-    { key: 't', type: 10, args: [5], next: 'beat', x: 2, y: 4 },
-    { key: 'beat', type: 41, args: [k('Esc'), GREEN, 120], x: 16, y: 4 },
-  ]),
-  wakeFlash: tpl('notify', () => [
-    { key: 't', type: 12, args: [60], next: 'flash', x: 2, y: 4 },
-    { key: 'flash', type: 50, args: [WHITE, 150], x: 16, y: 4 },
   ]),
 
   // Productivity
@@ -314,58 +272,18 @@ export const TEMPLATES = {
     { key: 't', type: 14, args: [k('Right Shift'), 300], next: 'play', x: 2, y: 4 },
     { key: 'play', type: 32, args: [KC.playPause], x: 16, y: 4 },
   ]),
-  holdNextTrack: tpl('productivity', () => [
-    { key: 't', type: 3, args: [k('\\'), 800], next: 'next', x: 2, y: 4 },
-    { key: 'next', type: 32, args: [KC.nextTrack], x: 16, y: 4 },
-  ]),
-  enterCounter: tpl('productivity', () => [
-    { key: 't', type: 1, args: [k('Enter')], next: 'add', x: 2, y: 4 },
-    { key: 'add', type: 43, args: [2, 1], next: 'if', x: 16, y: 4 },
-    { key: 'count', type: 105, args: [2], x: 16, y: 14 },
-    { key: 'if', type: 64, args: ['count', 5, 100], next: 'party', x: 30, y: 4 },
-    { key: 'party', type: 50, args: [YELLOW, 600], next: 'reset', x: 44, y: 4 },
-    { key: 'reset', type: 42, args: [2, 0], x: 58, y: 4 },
-  ]),
   autoLock: tpl('productivity', () => [
     { key: 't', type: 11, args: [1800], next: 'lock', x: 2, y: 4 },
     { key: 'lock', type: 51, x: 16, y: 4 },
   ]),
-  typingStreak: tpl('productivity', () => [
-    { key: 't', type: 10, args: [60], next: 'if', x: 2, y: 4 },
-    { key: 'kpm', type: 102, x: 2, y: 14 },
-    { key: 'if', type: 64, args: ['kpm', 3, 250], next: 'flash', x: 16, y: 4 },
-    { key: 'flash', type: 50, args: [GREEN, 400], x: 30, y: 4 },
-  ]),
 
   // Gaming
-  holdEscGame: tpl('gaming', () => [
-    { key: 't', type: 3, args: [k('Esc'), 1000], next: 'game', x: 2, y: 4 },
-    { key: 'game', type: 32, args: [KC.gameMode], next: 'flash', x: 16, y: 4 },
-    { key: 'flash', type: 50, args: [GREEN, 250], x: 30, y: 4 },
-  ]),
-  doubleEscGame: tpl('gaming', () => [
-    { key: 't', type: 14, args: [k('Esc'), 300], next: 'game', x: 2, y: 4 },
-    { key: 'game', type: 32, args: [KC.gameMode], next: 'flash', x: 16, y: 4 },
-    { key: 'flash', type: 50, args: [PURPLE, 200], x: 30, y: 4 },
-  ]),
   autoClicker: tpl('gaming', () => [
     { key: 't', type: 3, args: [k('Right Alt'), 300], next: 'click', x: 2, y: 4 },
     { key: 'click', type: 32, args: [KC.click], next: 'wait', x: 16, y: 4 },
     { key: 'wait', type: 35, args: [40], next: 'if', x: 30, y: 4 },
     { key: 'down', type: 97, args: [k('Right Alt')], x: 30, y: 14 },
     { key: 'if', type: 64, args: ['down', 0, 1], next: 'click', x: 44, y: 4 },
-  ]),
-  rapidFire: tpl('gaming', () => [
-    { key: 't', type: 3, args: [k('F'), 300], next: 'tap', x: 2, y: 4 },
-    { key: 'tap', type: 32, args: [KC.f], next: 'wait', x: 16, y: 4 },
-    { key: 'wait', type: 35, args: [60], next: 'if', x: 30, y: 4 },
-    { key: 'down', type: 97, args: [k('F')], x: 30, y: 14 },
-    { key: 'if', type: 64, args: ['down', 0, 1], next: 'tap', x: 44, y: 4 },
-  ]),
-  gamepadToggle: tpl('gaming', () => [
-    { key: 't', type: 3, args: [k('Right Ctrl'), 800], next: 'pad', x: 2, y: 4 },
-    { key: 'pad', type: 46, args: [2], next: 'flash', x: 16, y: 4 },
-    { key: 'flash', type: 50, args: [PURPLE, 250], x: 30, y: 4 },
   ]),
   fnLock: tpl('gaming', () => [
     { key: 't', type: 14, args: [k('Fn'), 300], next: 'layer', x: 2, y: 4 },
@@ -383,12 +301,6 @@ export const TEMPLATES = {
     { key: 'if', type: 65, args: [25], next: 'flash', x: 16, y: 4 },
     { key: 'rnd', type: 106, args: [256], x: 16, y: 16 },
     { key: 'flash', type: 41, args: [k('Space'), 'rnd', 300], x: 30, y: 4 },
-  ]),
-  dice: tpl('fun', () => [
-    { key: 't', type: 14, args: [k('Insert'), 300], next: 'show', x: 2, y: 4 },
-    { key: 'rnd', type: 106, args: [6], x: 2, y: 14 },
-    { key: 'pick', type: 108, args: ['rnd', 0, k('1')], x: 16, y: 14 },
-    { key: 'show', type: 41, args: ['pick', WHITE, 1500], x: 30, y: 4 },
   ]),
   fireworks: tpl('fun', () => [
     { key: 't', type: 1, args: [k('Enter')], next: 'a', x: 2, y: 4 },
