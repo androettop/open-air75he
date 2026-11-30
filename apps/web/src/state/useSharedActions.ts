@@ -80,6 +80,9 @@ export function useSharedActions({ api, info, queue, setState, modeIndexRef, flu
     await flushSave()
     expectRestart()
     await api.restart()
+    // Let go of the device before it disappears: some WebHID bridges (e.g. the Firefox add-on's
+    // helper) spin and leak memory when a device they hold open goes away.
+    await api.close().catch(() => undefined)
   }, [api, flushSave, expectRestart])
 
   return { refreshMode, saveMacro, deleteMacro, setGamepad, restartKeyboard }
