@@ -326,6 +326,10 @@ export const TEMPLATES = {
     { key: 'party', type: 50, args: [YELLOW, 600], next: 'reset', x: 44, y: 4 },
     { key: 'reset', type: 42, args: [2, 0], x: 58, y: 4 },
   ]),
+  autoLock: tpl('productivity', () => [
+    { key: 't', type: 11, args: [1800], next: 'lock', x: 2, y: 4 },
+    { key: 'lock', type: 51, x: 16, y: 4 },
+  ]),
   typingStreak: tpl('productivity', () => [
     { key: 't', type: 10, args: [60], next: 'if', x: 2, y: 4 },
     { key: 'kpm', type: 102, x: 2, y: 14 },

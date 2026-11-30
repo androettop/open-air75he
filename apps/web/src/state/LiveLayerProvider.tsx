@@ -13,10 +13,18 @@ export function LiveLayerProvider({ children }: { children: ReactNode }) {
   const refreshMode = useKeyboardSelect((k) => k.refreshMode)
   const live = usePoll((api) => api.getLayerState(), 250, NO_LAYER_STATE, custom)
   const lastRev = useRef<number | null>(null)
+  const refreshShared = useKeyboardSelect((k) => k.refreshShared)
+  const wasAvailable = useRef(live.dataAvailable)
 
   useEffect(() => {
     void syncMode(live.mode)
   }, [live.mode, syncMode])
+
+  // Macros became usable (passphrase typed, or wiped): show their names.
+  useEffect(() => {
+    if (live.dataAvailable && !wasAvailable.current && custom) void refreshShared().catch(() => undefined)
+    wasAvailable.current = live.dataAvailable
+  }, [live.dataAvailable, custom, refreshShared])
 
   // A key changed a setting (lighting, performance, game mode…): show the keyboard's values.
   useEffect(() => {

@@ -1,8 +1,8 @@
 import { useSyncExternalStore } from 'react'
 import type { IconType } from 'react-icons'
-import { LuActivity, LuCpu, LuGamepad2, LuGauge, LuLayers, LuRuler, LuSparkles, LuSwords, LuWorkflow, LuZap } from 'react-icons/lu'
+import { LuActivity, LuCpu, LuGamepad2, LuGauge, LuLayers, LuRuler, LuShieldCheck, LuSparkles, LuSwords, LuWorkflow, LuZap } from 'react-icons/lu'
 
-export type RouteId = 'keymap' | 'performance' | 'snaptap' | 'lighting' | 'macros' | 'gamepad' | 'routines' | 'tester' | 'calibration' | 'firmware'
+export type RouteId = 'keymap' | 'performance' | 'snaptap' | 'lighting' | 'macros' | 'gamepad' | 'routines' | 'security' | 'tester' | 'calibration' | 'firmware'
 
 /** Texts live in the `routes.<id>.{label,title,description}` i18n keys. */
 export interface RouteDef {
@@ -22,6 +22,7 @@ export const ROUTES: readonly RouteDef[] = [
   { id: 'macros', icon: LuZap, needsCustom: true },
   { id: 'gamepad', icon: LuGamepad2, needsCustom: true },
   { id: 'routines', icon: LuWorkflow, needsCustom: true },
+  { id: 'security', icon: LuShieldCheck, needsCustom: true },
   { id: 'tester', icon: LuActivity, needsCustom: true },
   { id: 'calibration', icon: LuRuler, needsCustom: true },
   { id: 'firmware', icon: LuCpu, needsCustom: false },

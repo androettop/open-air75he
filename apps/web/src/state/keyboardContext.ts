@@ -82,6 +82,8 @@ interface KeyboardActions {
   deleteMacro: (slot: number) => Promise<void>
   /** Applies and saves the gamepad settings (interface changes wait for `restartKeyboard`). */
   setGamepad: (s: GamepadSettings) => Promise<void>
+  /** Re-reads macros (names) after they become available, e.g. unlocked. */
+  refreshShared: () => Promise<void>
   /** Restarts the keyboard to apply new USB interfaces; reconnects when it comes back. */
   restartKeyboard: () => Promise<void>
   /** Drops the current device (e.g. when entering update mode). */

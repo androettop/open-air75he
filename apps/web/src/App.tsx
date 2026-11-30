@@ -15,10 +15,25 @@ import LightingPage from './pages/LightingPage'
 import MacrosPage from './pages/MacrosPage'
 import PerformancePage from './pages/PerformancePage'
 import RoutinesPage from './pages/RoutinesPage'
+import SecurityPage from './pages/SecurityPage'
+import { SecureGate } from './components/security/SecureGate'
 import SnapTapPage from './pages/SnapTapPage'
 import TesterPage from './pages/TesterPage'
 import { isFlashActive, useFlashSession } from './state/flashSession'
 import { useKeyboard, useKeyboardSelect } from './state/keyboardContext'
+import { useLayerState } from './state/liveLayerContext'
+
+/** Macros and routines only when they can be shown (unlocked, confirmed if encrypted). */
+const GatedMacros = () => (
+  <SecureGate>
+    <MacrosPage />
+  </SecureGate>
+)
+const GatedRoutines = () => (
+  <SecureGate>
+    <RoutinesPage />
+  </SecureGate>
+)
 
 // Eager imports: switching views is instant and no spinner shifts the layout.
 const PAGES: Record<RouteId, ComponentType> = {
@@ -26,9 +41,10 @@ const PAGES: Record<RouteId, ComponentType> = {
   performance: PerformancePage,
   snaptap: SnapTapPage,
   lighting: LightingPage,
-  macros: MacrosPage,
+  macros: GatedMacros,
   gamepad: GamepadPage,
-  routines: RoutinesPage,
+  routines: GatedRoutines,
+  security: SecurityPage,
   tester: TesterPage,
   calibration: CalibrationPage,
   firmware: FirmwarePage,
@@ -43,6 +59,7 @@ const STAGE_WIDTH = 'min(1600px, calc(100cqw - 48px), calc((100cqh - 40px) * 168
 function Notice() {
   const { t } = useTranslation()
   const { kind, outdated, error, status, info, reload } = useKeyboard()
+  const live = useLayerState()
   if (status === 'error') {
     return (
       <Alert.Root status="error" rounded="lg">
@@ -58,6 +75,17 @@ function Notice() {
     )
   }
   if (kind === 'custom' && !outdated) {
+    if (live.encrypted && !live.dataAvailable && !info?.safeMode) {
+      return (
+        <Alert.Root status="info" rounded="lg" size="sm" bg="transparent" borderWidth="1px" borderColor="brand.border">
+          <Alert.Indicator color="brand.fg" />
+          <Alert.Content>
+            <Alert.Title>{t('notice.lockedTitle')}</Alert.Title>
+            <Alert.Description>{live.keyboardBusy ? t('notice.lockedTyping') : t('notice.lockedText')}</Alert.Description>
+          </Alert.Content>
+        </Alert.Root>
+      )
+    }
     if (!info?.safeMode) return null
     return (
       <Alert.Root status="warning" rounded="lg" size="sm">

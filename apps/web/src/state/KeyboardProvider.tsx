@@ -189,7 +189,7 @@ export function KeyboardProvider({ children }: { children: ReactNode }) {
     await autoSave()
   }, [autoSave])
 
-  const { refreshMode, saveMacro, deleteMacro, setGamepad, restartKeyboard } = useSharedActions({
+  const { refreshMode, saveMacro, deleteMacro, setGamepad, restartKeyboard, refreshShared } = useSharedActions({
     api,
     info,
     queue,
@@ -239,8 +239,10 @@ export function KeyboardProvider({ children }: { children: ReactNode }) {
       deleteMacro,
       setGamepad,
       restartKeyboard,
+      refreshShared,
     }),
     [
+      refreshShared,
       refreshMode,
       saveMacro,
       deleteMacro,

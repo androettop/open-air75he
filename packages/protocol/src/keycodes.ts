@@ -49,6 +49,8 @@ export const KC_MOUSE = 0x2700
 /** `KC_MACRO + n`: play macro n. */
 export const KC_MACRO = 0x2800
 export const MACRO_SLOTS = 32
+/** Locks the encrypted macros and routines (the keyboard asks for the passphrase again). */
+export const KC_LOCK = 0x2900
 
 export const isGamepadCode = (code: number) => code >= KC_GAMEPAD && code <= 0x2619 && code !== KC_GAMEPAD + 11
 export const isMouseCode = (code: number) => (code >= KC_MOUSE && code <= KC_MOUSE + 4) || (code >= KC_MOUSE + 0x10 && code <= KC_MOUSE + 0x19)
@@ -348,6 +350,20 @@ const SETTINGS: KeycodeInfo[] = [
     'settings',
   ),
   kc(KC_SNAP_TAP, 'Snap', tr('Snap Tap (activar / desactivar)', 'Snap Tap (on / off)', 'Snap Tap (ligar / desligar)', 'Snap Tap (activer / désactiver)', 'Snap Tap (an / aus)', 'Snap Tap（オン / オフ）', 'Snap Tap（开 / 关）'), 'settings'),
+  kc(
+    KC_LOCK,
+    tr('Bloq', 'Lock', 'Bloq', 'Verr', 'Sperre', 'ロック', '锁定'),
+    tr(
+      'Bloquear macros y rutinas cifradas',
+      'Lock encrypted macros and routines',
+      'Bloquear macros e rotinas criptografadas',
+      'Verrouiller les macros et routines chiffrées',
+      'Verschlüsselte Makros und Routinen sperren',
+      '暗号化したマクロとルーチンをロック',
+      '锁定已加密的宏和例程',
+    ),
+    'settings',
+  ),
   kc(KC_PERF_RT, 'RT', each((l) => `Rapid Trigger (${tr('sí / no', 'on / off', 'sim / não', 'oui / non', 'an / aus', 'オン / オフ', '开 / 关')[l]}) · ${ALL_KEYS[l]}`), 'settings'),
   kc(KC_PERF_RT_CONTINUOUS, 'RT∞', each((l) => `${tr('Rapid Trigger continuo', 'Continuous Rapid Trigger', 'Rapid Trigger contínuo', 'Rapid Trigger continu', 'Kontinuierlicher Rapid Trigger', '連続 Rapid Trigger', '连续 Rapid Trigger')[l]} · ${ALL_KEYS[l]}`), 'settings'),
   kc(

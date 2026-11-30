@@ -85,5 +85,12 @@ export function useSharedActions({ api, info, queue, setState, modeIndexRef, flu
     await api.close().catch(() => undefined)
   }, [api, flushSave, expectRestart])
 
-  return { refreshMode, saveMacro, deleteMacro, setGamepad, restartKeyboard }
+  /** Re-reads what all modes share (after unlocking encrypted macros, for instance). */
+  const refreshShared = useCallback(async () => {
+    if (!api || !info) return
+    const macros = await api.getMacroSummaries(info.macros)
+    setState((s) => ({ ...s, macros }))
+  }, [api, info, setState])
+
+  return { refreshMode, saveMacro, deleteMacro, setGamepad, restartKeyboard, refreshShared }
 }

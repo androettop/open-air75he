@@ -89,6 +89,7 @@ export const ROUTINE_NODE_TYPES: readonly NodeTypeDef[] = [
   def(42, 'setVar', 'action', [p('variable', 'variable', 0), p('value', 'number', 0, true)]),
   def(43, 'addVar', 'action', [p('variable', 'variable', 0), p('value', 'number', 1, true)]),
   def(48, 'run', 'action', [p('routine', 'routine', 0, true)]),
+  def(51, 'lock', 'action'),
   def(47, 'stop', 'action'),
 
   def(64, 'compare', 'condition', [p('a', 'number', 0, true), p('op', 'compare', 0), p('b', 'number', 0, true)]),

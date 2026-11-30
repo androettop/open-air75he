@@ -45,6 +45,63 @@ export interface DeviceInfo {
   macroSteps: number
   /** Gamepad interface present since boot. */
   usbLayout: GamepadLayout
+  /** Macros and routines are encrypted with a passphrase. */
+  encrypted: boolean
+  /** Macros and routines can't be used now (locked, or safe mode). */
+  dataLocked: boolean
+}
+
+export type EnrollState = 'idle' | 'first' | 'confirm' | 'match' | 'mismatch' | 'tooShort'
+const ENROLL_STATES: EnrollState[] = ['idle', 'first', 'confirm', 'match', 'mismatch', 'tooShort']
+export type ConfirmPurpose = 'read' | 'disable' | 'wipe'
+const PURPOSES: (ConfirmPurpose | null)[] = [null, 'read', 'disable', 'wipe']
+
+/** Encryption of macros and routines (passphrase typed on the keyboard). */
+export interface SecurityStatus {
+  encrypted: boolean
+  /** Encrypted and the passphrase was typed: the data is in use. */
+  unlocked: boolean
+  /** Confirmed on the keyboard: macro steps and routine nodes can be read and changed. */
+  readGranted: boolean
+  /** Waiting for the passphrase on the keyboard. */
+  prompting: boolean
+  /** Choosing a new passphrase on the keyboard. */
+  enrolling: boolean
+  /** Deriving the key (about a second). */
+  working: boolean
+  /** Wrong three times or skipped: running without macros and routines. */
+  lockedOut: boolean
+  /** Macros and routines can be used. */
+  available: boolean
+  attemptsLeft: number
+  enroll: EnrollState
+  /** Characters typed so far (passphrase or enrolment). */
+  length: number
+  classes: { lower: boolean; upper: boolean; digit: boolean; symbol: boolean }
+  iterations: number
+  /** A confirmation waiting for Enter on the keyboard. */
+  confirming: ConfirmPurpose | null
+}
+
+function parseSecurity(r: Uint8Array): SecurityStatus {
+  const f = r[1]
+  const c = r[5]
+  return {
+    encrypted: (f & 1) !== 0,
+    unlocked: (f & 2) !== 0,
+    readGranted: (f & 4) !== 0,
+    prompting: (f & 8) !== 0,
+    enrolling: (f & 16) !== 0,
+    working: (f & 32) !== 0,
+    lockedOut: (f & 64) !== 0,
+    available: (f & 128) !== 0,
+    attemptsLeft: r[2],
+    enroll: ENROLL_STATES[r[3]] ?? 'idle',
+    length: r[4],
+    classes: { lower: (c & 1) !== 0, upper: (c & 2) !== 0, digit: (c & 4) !== 0, symbol: (c & 8) !== 0 },
+    iterations: r[6] | (r[7] << 8) | (r[8] << 16) | (r[9] << 24),
+    confirming: PURPOSES[r[10]] ?? null,
+  }
 }
 
 export type GamepadLayout = 'none' | 'hid' | 'xinput'
@@ -169,6 +226,14 @@ export interface LayerState {
   recording: boolean
   /** Macro playing now. */
   playingMacro: number | null
+  /** Macros and routines are encrypted. */
+  encrypted: boolean
+  /** Macros and routines can be used. */
+  dataAvailable: boolean
+  /** Confirmed on the keyboard: encrypted macros and routines can be read. */
+  readGranted: boolean
+  /** The keyboard is taking keys for itself (passphrase or confirmation). */
+  keyboardBusy: boolean
 }
 
 export interface CalibrationState {
@@ -293,6 +358,11 @@ const CMD = {
   routineCommit: 0x5e,
   routineStatus: 0x5f,
   routineRun: 0x60,
+  secStatus: 0x61,
+  secEnroll: 0x62,
+  secEnable: 0x63,
+  secConfirm: 0x64,
+  secLock: 0x65,
 } as const
 
 const NODE_CHUNK = 4
@@ -375,6 +445,8 @@ export class Air75Device {
       macros: r[11],
       macroSteps: r[12],
       usbLayout: LAYOUTS[r[13]] ?? 'none',
+      encrypted: (r[10] & 2) !== 0,
+      dataLocked: (r[10] & 4) !== 0,
     }
   }
 
@@ -520,7 +592,45 @@ export class Air75Device {
       gamepadOn: (r[6] & 1) !== 0,
       recording: (r[6] & 4) !== 0,
       playingMacro: (r[6] & 2) !== 0 ? r[7] : null,
+      encrypted: (r[6] & 8) !== 0,
+      dataAvailable: (r[6] & 16) !== 0,
+      readGranted: (r[6] & 32) !== 0,
+      keyboardBusy: (r[6] & 64) !== 0,
     }
+  }
+
+  async getSecurity(): Promise<SecurityStatus> {
+    return parseSecurity(await this.channel.request([CMD.secStatus], 300))
+  }
+
+  /** Starts choosing a passphrase: the user types it on the keyboard, then again to confirm. */
+  async startEnroll(): Promise<SecurityStatus> {
+    return parseSecurity(await this.channel.request([CMD.secEnroll, 1]))
+  }
+
+  async cancelEnroll(): Promise<SecurityStatus> {
+    return parseSecurity(await this.channel.request([CMD.secEnroll, 2]))
+  }
+
+  /** Encrypts macros and routines with the enrolled passphrase (`salt`: 16 random bytes). */
+  async enableEncryption(salt: Uint8Array): Promise<void> {
+    const r = await this.channel.request([CMD.secEnable, ...salt.slice(0, 16)])
+    if (r[1] !== 0) throw new DeviceError('The keyboard could not start the encryption')
+  }
+
+  /** Asks the user to confirm on the keyboard (Enter); the result shows in `getSecurity`. */
+  async requestConfirm(purpose: ConfirmPurpose): Promise<void> {
+    const r = await this.channel.request([CMD.secConfirm, PURPOSES.indexOf(purpose)])
+    if (r[1] !== 0) throw new DeviceError('The keyboard refused the request')
+  }
+
+  async cancelConfirm(): Promise<void> {
+    await this.channel.request([CMD.secConfirm, 0])
+  }
+
+  /** Locks the encrypted data now (the keyboard asks for the passphrase again). */
+  async lock(): Promise<void> {
+    await this.channel.request([CMD.secLock])
   }
 
   /** Header of a stored macro, or null if the slot is empty. */

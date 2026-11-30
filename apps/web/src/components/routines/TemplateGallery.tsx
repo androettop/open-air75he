@@ -80,6 +80,7 @@ const ICONS: Record<TemplateId, IconType> = {
   dice: LuDices,
   fireworks: LuPartyPopper,
   deepPress: LuPalette,
+  autoLock: LuLock,
 }
 
 const CATEGORY_TINT: Record<TemplateCategory, string> = { lights: '#d97706', notify: '#e5484d', productivity: '#3e8ed0', gaming: '#8e4ec6', fun: '#2f9e8f' }
