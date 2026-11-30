@@ -1,3 +1,15 @@
+## [1.6.0](https://github.com/androettop/open-air75he/compare/v1.5.0...v1.6.0) (2026-11-30)
+
+### Features
+
+* **firmware:** live values of a routine's sensor nodes ([0c4901c](https://github.com/androettop/open-air75he/commit/0c4901c2d9fb96139f81723d1ffd970c656cf6c9))
+* **web:** demo mode with a simulated keyboard ([5d56aaf](https://github.com/androettop/open-air75he/commit/5d56aafdb0c34e5ab0f22b125d603ca3d6d7f734))
+* **web:** routine sensor nodes show their live value ([f4788de](https://github.com/androettop/open-air75he/commit/f4788de8de10dd15d206ebdc9aa09eadd58fcb8f))
+
+### Bug Fixes
+
+* **web:** the demo keyboard lights up exactly like the firmware ([44cb035](https://github.com/androettop/open-air75he/commit/44cb0359b70e760e98f48e2fb42ed02c968b651c))
+
 ## [1.5.0](https://github.com/androettop/open-air75he/compare/v1.4.0...v1.5.0) (2026-11-30)
 
 ### Features
