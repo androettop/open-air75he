@@ -100,6 +100,17 @@ impl Keyboard {
         self.mouse_held = 0;
     }
 
+    /// Layer `l` from a routine: 0 off, 1 on, 2 toggle, 3 only it (like `TO`).
+    pub fn set_layer(&mut self, l: u8, how: u8) {
+        let bit = 1u8 << (l as usize).min(LAYERS - 1);
+        match how {
+            0 => self.toggled &= !bit,
+            1 => self.toggled |= bit,
+            2 => self.toggled ^= bit,
+            _ => self.toggled = bit,
+        }
+    }
+
     /// Keycode of key `i` on the active layers (highest first, `TRNS` falls through).
     pub fn resolve(&self, i: usize, cfg: &Config) -> u16 {
         self.resolve_where(i, cfg, |c| c != kc::TRNS)

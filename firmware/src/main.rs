@@ -29,6 +29,7 @@ mod matrix;
 mod mouse;
 mod effect_tables;
 mod openrgb;
+mod routines;
 mod safety;
 mod sensors;
 mod stack;
@@ -111,6 +112,9 @@ struct State {
     /// Macro being uploaded by the host.
     staging: macros::Staging,
     player: macros::Player,
+    routines: routines::Routines,
+    /// Routine being uploaded by the host.
+    rstaging: routines::Staging,
     gamepad: gamepad::Gamepad,
     status: confproto::Status,
 }
@@ -188,6 +192,9 @@ fn init_state(mode: u8) -> &'static mut State {
         addr_of_mut!((*p).light).write(light::LightState::DEFAULT);
         addr_of_mut!((*p).lights).write(leds::Leds::new());
         addr_of_mut!((*p).staging).write(macros::Staging::new());
+        addr_of_mut!((*p).routines).write(routines::Routines::new());
+        (*addr_of_mut!((*p).routines)).reload();
+        addr_of_mut!((*p).rstaging).write(routines::Staging::new());
         addr_of_mut!((*p).player).write(macros::Player::new());
         addr_of_mut!((*p).gamepad).write(gamepad::Gamepad::new((*p).global.gamepad));
         addr_of_mut!((*p).status).write(confproto::Status::default());
@@ -241,6 +248,8 @@ fn main() -> ! {
         }
         let esc = keymap::KEYS.iter().position(|k| k.hid == 0x29).unwrap_or(0);
         st.status.safe_mode = st.matrix.held_at_boot(esc);
+        // Safe mode: routines don't run.
+        st.routines.disabled = st.status.safe_mode;
     }
     let layout = if st.status.safe_mode { gamepad::Layout::None } else { gamepad::Layout::from_flags(st.global.gamepad) };
     st.status.usb_layout = layout as u8;
@@ -307,6 +316,7 @@ fn main() -> ! {
     let mut configured_at: Option<u32> = None;
     let mut disarmed = false;
     let mut buf = [0u8; 64];
+    let mut host_leds = 0u8;
     // Diagnostics (command 0x54): loop iterations and LED frames per second.
     let mut diag = confproto::Diag::default();
     let mut diag_acc = confproto::Diag::default();
@@ -327,7 +337,12 @@ fn main() -> ! {
 
         // The host writes LED state (Caps/Num Lock) to the keyboard and media OUT endpoints. All OUT
         // endpoints share one RX FIFO, so an unread packet there would block the vendor endpoint.
-        let _ = keyboard.pull_raw_output(&mut buf);
+        // Keyboard OUT report: 1 byte of host LEDs (Num, Caps, Scroll Lock).
+        if let Ok(n) = keyboard.pull_raw_output(&mut buf) {
+            if n >= 1 {
+                host_leds = buf[0];
+            }
+        }
         let _ = media.pull_raw_output(&mut buf);
 
         if let Ok(n) = vendor.pull_raw_output(&mut buf) {
@@ -348,6 +363,8 @@ fn main() -> ! {
                             matrix: &mut st.matrix,
                             kbd,
                             staging: &mut st.staging,
+                            routines: &mut st.routines,
+                            rstaging: &mut st.rstaging,
                             status: st.status,
                             mode: st.mode,
                             switch_position: sw.position(),
@@ -417,6 +434,25 @@ fn main() -> ! {
                                 kbd.rec.stop();
                             }
                         }
+                        confproto::After::RoutineCommit { slot, erase } => {
+                            st.routines.stop_all();
+                            if st.routines.release_all() {
+                                pending_report = true;
+                                pending_consumer = true;
+                            }
+                            st.rstaging.commit(slot as usize, erase);
+                            st.routines.reload();
+                        }
+                        confproto::After::RoutineRun(slot) => match slot {
+                            Some(s) => st.routines.start(s as usize),
+                            None => {
+                                st.routines.stop_all();
+                                if st.routines.release_all() {
+                                    pending_report = true;
+                                    pending_consumer = true;
+                                }
+                            }
+                        },
                         confproto::After::MacroPlay(slot) => {
                             if st.player.stop() {
                                 pending_report = true;
@@ -499,6 +535,7 @@ fn main() -> ! {
             let t2 = DWT::cycle_count();
             fx.observe(&st.matrix, &st.light);
             fx.render(&st.light, &mut st.lights, ms);
+            st.routines.overlay(&mut st.lights, ms);
             let t3 = DWT::cycle_count();
             diag_acc.cyc[1] += t1.wrapping_sub(t0);
             diag_acc.cyc[2] += t2.wrapping_sub(t1);
@@ -556,8 +593,43 @@ fn main() -> ! {
                 pending_report = true;
                 pending_consumer = true;
             }
+            // Routines: triggers, then at most one key change per loop (like macros).
+            if !muted {
+                let io = routines::Inputs {
+                    matrix: &st.matrix,
+                    ms,
+                    layer_mask: kbd.layer_mask(),
+                    mode: st.mode,
+                    host_leds,
+                    brightness: st.lights.brightness(),
+                    gamepad_on: st.gamepad.on(),
+                    key_effect: st.light.key.mode,
+                };
+                let free = !pending_report && !pending_consumer && pending_mouse.is_none();
+                let mut out = routines::Outputs::default();
+                st.routines.step(&io, free, &mut out);
+                let changed = apply_routine(&out, st, kbd, &mut global_dirty);
+                if out.held_changed || changed {
+                    pending_report = true;
+                    pending_consumer = true;
+                }
+                if changed {
+                    dirty_at = Some(ms);
+                    st.status.config_rev = st.status.config_rev.wrapping_add(1);
+                }
+            }
+            // Keys held by macros and routines, for the reports.
+            let mut extra = [0u16; 16];
+            let mut n_extra = 0;
+            for &c in st.player.held().iter().chain(st.routines.held()) {
+                if n_extra < extra.len() {
+                    extra[n_extra] = c;
+                    n_extra += 1;
+                }
+            }
+            let extra = &extra[..n_extra];
             let silenced = muted || st.gamepad.mutes_keyboard();
-            let macro_buttons = st.player.held().iter().fold(0u8, |b, &c| match keycodes::classify(c) {
+            let macro_buttons = extra.iter().fold(0u8, |b, &c| match keycodes::classify(c) {
                 keycodes::Kind::Mouse(n) if n < 5 => b | 1 << n,
                 _ => b,
             });
@@ -577,14 +649,14 @@ fn main() -> ! {
             }
             if dev.state() == UsbDeviceState::Configured {
                 if pending_report {
-                    let rep = if silenced { [0; keyboard::NKRO_LEN] } else { kbd.keyboard_report(&st.cfg, st.player.held()) };
+                    let rep = if silenced { [0; keyboard::NKRO_LEN] } else { kbd.keyboard_report(&st.cfg, extra) };
                     if keyboard.push_raw_input(&rep).is_ok() {
                         // A report carrying an LT tap needs a follow-up release.
                         pending_report = kbd.tap_sent();
                     }
                 }
                 if pending_consumer {
-                    let rep = MediaKeyboardReport { usage_id: if silenced { 0 } else { kbd.consumer_usage(st.player.held()) } };
+                    let rep = MediaKeyboardReport { usage_id: if silenced { 0 } else { kbd.consumer_usage(extra) } };
                     if media.push_input(&rep).is_ok() {
                         pending_consumer = false;
                     }
@@ -639,6 +711,87 @@ fn main() -> ! {
             }
         }
     }
+}
+
+/// Applies what routines asked for this loop. Returns true if a saved setting changed.
+#[cfg(not(feature = "scanner"))]
+fn apply_routine(out: &routines::Outputs, st: &mut State, kbd: &mut keyboard::Keyboard, global_dirty: &mut bool) -> bool {
+    use keycodes::{self as kc, Kind};
+    let mut changed = false;
+    for &code in &out.keys[..out.key_count] {
+        match kc::classify(code) {
+            Kind::Rgb(_) | Kind::Action(_) => {
+                if code == kc::NEXT_MODE {
+                    if st.switch_mode((st.mode + 1) % config::MODES as u8) {
+                        kbd.reset_layers();
+                    }
+                } else {
+                    changed |= key_action(code, st, global_dirty);
+                }
+            }
+            Kind::Mode(p) => {
+                if st.switch_mode(p) {
+                    kbd.reset_layers();
+                }
+            }
+            Kind::Macro(n) => {
+                st.player.press(n);
+                st.player.release(n);
+            }
+            Kind::Momentary(l) | Kind::Toggle(l) => kbd.set_layer(l, 2),
+            Kind::To(l) => kbd.set_layer(l, 3),
+            Kind::Default(l) => kbd.default_layer = l.min(config::LAYERS as u8 - 1),
+            // Never from a routine: a typo would lock the keyboard in update mode.
+            _ => {}
+        }
+    }
+    let l = &mut st.light;
+    if let Some(b) = out.brightness {
+        st.lights.set_brightness(b);
+        changed = true;
+    }
+    if let Some(m) = out.key_effect {
+        if light::KEY_MODES.contains(&m) {
+            l.key.mode = m;
+            changed = true;
+        }
+    }
+    if let Some((h, s)) = out.key_color {
+        l.key.hue = h;
+        l.key.sat = s;
+        l.key.dir &= !2;
+        changed = true;
+    }
+    if let Some((h, s)) = out.side_color {
+        l.side.hue = h;
+        l.side.sat = s;
+        l.side.rainbow = false;
+        changed = true;
+    }
+    if let Some(v) = out.speed {
+        l.key.speed = v;
+        changed = true;
+    }
+    if let Some((layer, how)) = out.layer {
+        kbd.set_layer(layer, how);
+    }
+    if let Some(m) = out.mode {
+        if st.switch_mode(m) {
+            kbd.reset_layers();
+        }
+    }
+    if let Some(g) = out.gamepad {
+        st.gamepad.active = match g {
+            0 => false,
+            1 => true,
+            _ => !st.gamepad.active,
+        };
+    }
+    if let Some(n) = out.macro_play {
+        st.player.press(n);
+        st.player.release(n);
+    }
+    changed
 }
 
 /// Lighting and settings keys. Returns true if the change is saved with the mode.

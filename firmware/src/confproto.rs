@@ -1,9 +1,10 @@
-//! Configuration protocol v3 (commands 0x40..0x5B on interface 1, 64-byte reports).
+//! Configuration protocol v3 (commands 0x40..0x60 on interface 1, 64-byte reports).
 //! See docs/CONFIG_PROTOCOL.md. Every response starts with the command byte.
 
 use crate::config::{Config, LAYERS, MODES, NAME_LEN, SOCD_PAIRS};
 use crate::keyboard::Keyboard;
 use crate::macros::{self, Staging, MACROS, MAX_STEPS};
+use crate::routines::{self, Routines, ROUTINES};
 use crate::leds::{ColorCal, NUM_LEDS};
 use crate::light::{KeyLight, LightState, SideLight};
 use crate::matrix::{KeySettings, Matrix, N};
@@ -61,6 +62,19 @@ pub const GAMEPAD: u8 = 0x5A;
 /// `[cmd, slot | 0xFF stop]` → `[cmd, OK/ERR]`: plays a macro (to try it).
 pub const MACRO_PLAY: u8 = 0x5B;
 const MAX_MACRO_STEPS: usize = 14; // 5 + 14 * 4 = 61
+/// `[cmd, 0 read | 1 stage, slot, (stage: nodes, enabled, name 12)]`
+/// → `[cmd, slot, valid, nodes, enabled, name 12]`.
+pub const ROUTINE_HEADER: u8 = 0x5C;
+/// `[cmd, 0 read | 1 stage, slot, start, count ≤ 4, (stage: node 12 B × count)]`
+/// → `[cmd, slot, start, count, node 12 B × count]`.
+pub const ROUTINE_NODES: u8 = 0x5D;
+/// `[cmd, slot, 1 write the staged routine | 2 erase]` → `[cmd, OK/ERR]`.
+pub const ROUTINE_COMMIT: u8 = 0x5E;
+/// `[cmd]` → `[cmd, running bitmap, disabled (safe mode), max routines, max nodes, var i32 × 8]`.
+pub const ROUTINE_STATUS: u8 = 0x5F;
+/// `[cmd, slot | 0xFF stop all]` → `[cmd, OK/ERR]`: runs a routine now (to try it).
+pub const ROUTINE_RUN: u8 = 0x60;
+const MAX_ROUTINE_NODES: usize = 4; // 4 + 4 * 12 = 52
 /// GET_INFO status flags.
 pub const STATUS_SAFE_MODE: u8 = 1 << 0;
 
@@ -103,6 +117,9 @@ pub enum After {
     /// Start / stop recording a macro.
     Record(bool),
     MacroPlay(Option<u8>),
+    RoutineCommit { slot: u8, erase: bool },
+    /// Run a routine now, or stop all (`None`).
+    RoutineRun(Option<u8>),
     /// New gamepad settings: applied, saved; USB changes need a restart.
     Gamepad(u8),
     Restart,
@@ -125,6 +142,8 @@ pub struct Ctx<'a> {
     pub matrix: &'a mut Matrix,
     pub kbd: &'a Keyboard,
     pub staging: &'a mut Staging,
+    pub routines: &'a mut Routines,
+    pub rstaging: &'a mut routines::Staging,
     pub status: Status,
     pub mode: u8,
     pub switch_position: u8,
@@ -136,7 +155,7 @@ pub struct Ctx<'a> {
 }
 
 pub fn is_config_cmd(cmd: u8) -> bool {
-    (0x40..=0x5B).contains(&cmd)
+    (0x40..=0x60).contains(&cmd)
 }
 
 fn put_steps(out: &mut [u8], at: usize, steps: impl Iterator<Item = u32>) {
@@ -400,6 +419,76 @@ pub fn handle(req: &[u8], c: Ctx) -> ([u8; 64], After) {
             out[1] = flags;
             out[2] = c.status.gamepad_on as u8;
             out[3] = c.status.usb_layout;
+        }
+        ROUTINE_HEADER => {
+            let slot = arg(2) as usize;
+            if slot >= ROUTINES {
+                out[1] = ERR;
+            } else {
+                if arg(1) == 1 {
+                    let h = &mut c.rstaging.header;
+                    h.nodes = arg(3).min(routines::MAX_NODES as u8);
+                    h.enabled = arg(4) != 0;
+                    for (k, ch) in h.name.iter_mut().enumerate() {
+                        *ch = arg(5 + k);
+                    }
+                }
+                let h = if arg(1) == 1 { Some(c.rstaging.header) } else { routines::header(slot) };
+                out[1] = slot as u8;
+                if let Some(h) = h {
+                    out[2] = 1;
+                    out[3] = h.nodes;
+                    out[4] = h.enabled as u8;
+                    out[5..5 + routines::NAME_LEN].copy_from_slice(&h.name);
+                }
+            }
+        }
+        ROUTINE_NODES => {
+            let (slot, start) = (arg(2) as usize, arg(3) as usize);
+            let count = (arg(4) as usize).min(MAX_ROUTINE_NODES).min(routines::MAX_NODES.saturating_sub(start));
+            if slot >= ROUTINES || start >= routines::MAX_NODES {
+                out[1] = ERR;
+            } else {
+                out[1] = slot as u8;
+                out[2] = start as u8;
+                out[3] = count as u8;
+                for k in 0..count {
+                    let words = if arg(1) == 1 {
+                        let o = 5 + 12 * k;
+                        let w: [u32; 3] = core::array::from_fn(|j| u32::from_le_bytes([arg(o + 4 * j), arg(o + 4 * j + 1), arg(o + 4 * j + 2), arg(o + 4 * j + 3)]));
+                        c.rstaging.nodes[start + k] = w;
+                        w
+                    } else {
+                        routines::node_words(slot, start + k)
+                    };
+                    for (j, w) in words.iter().enumerate() {
+                        out[4 + 12 * k + 4 * j..8 + 12 * k + 4 * j].copy_from_slice(&w.to_le_bytes());
+                    }
+                }
+            }
+        }
+        ROUTINE_COMMIT => {
+            let slot = arg(1);
+            if (slot as usize) < ROUTINES && (arg(2) == 1 || arg(2) == 2) {
+                out[1] = OK;
+                after = After::RoutineCommit { slot, erase: arg(2) == 2 };
+            } else {
+                out[1] = ERR;
+            }
+        }
+        ROUTINE_STATUS => {
+            out[1] = c.routines.running_mask();
+            out[2] = c.routines.disabled as u8;
+            out[3] = ROUTINES as u8;
+            out[4] = routines::MAX_NODES as u8;
+            for (k, v) in c.routines.vars.iter().enumerate() {
+                out[5 + 4 * k..9 + 4 * k].copy_from_slice(&v.to_le_bytes());
+            }
+        }
+        ROUTINE_RUN => {
+            let slot = arg(1);
+            out[1] = OK;
+            after = After::RoutineRun(if (slot as usize) < ROUTINES { Some(slot) } else { None });
         }
         MACRO_PLAY => {
             let slot = arg(1);

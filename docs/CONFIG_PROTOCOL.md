@@ -6,7 +6,7 @@ selects the protocol:
 | First byte | Protocol |
 |---|---|
 | `0x01`–`0x09` | QMK OpenRGB rev. D ([OpenRGB](#openrgb)) |
-| `0x40`–`0x5B` | Configuration (below) |
+| `0x40`–`0x60` | Configuration (below) |
 | `55 06 00 02 01 00 00 00 01` | Enter the bootloader ([BOOTLOADER.md](BOOTLOADER.md#entering-it)) |
 
 Each response echoes the command in byte 0. 16-bit values are little-endian. `OK = 0`, `ERR = 1`;
@@ -54,6 +54,11 @@ unknown commands reply `[cmd, ERR]`. Code: `firmware/src/confproto.rs`, `package
 | `0x59` | MACRO_RECORD | `[59, 0 status / 1 start / 2 stop / 3 read, start]` | `[59, recording, total, start, count≤14, step u32 × count]` |
 | `0x5A` | GAMEPAD | `[5A, 0 read / 1 write / 2 restart, flags]` | `[5A, flags, on, usb_layout]` ([gamepad](#gamepad)) |
 | `0x5B` | MACRO_PLAY | `[5B, slot / FF stop]` | `[5B, OK/ERR]` |
+| `0x5C` | ROUTINE_HEADER | `[5C, op, slot, (set: nodes, enabled, name(12))]` | `[5C, slot, valid, nodes, enabled, name(12)]` ([routines](#routines)) |
+| `0x5D` | ROUTINE_NODES | `[5D, op, slot, start, count≤4, (set: node × count)]` | `[5D, slot, start, count, node × count]` |
+| `0x5E` | ROUTINE_COMMIT | `[5E, slot, 1 write / 2 erase]` | `[5E, OK/ERR]` |
+| `0x5F` | ROUTINE_STATUS | — | `[5F, running bitmap, disabled, routines=8, max_nodes=40, var i32 × 8]` |
+| `0x60` | ROUTINE_RUN | `[60, slot / FF stop all]` | `[60, OK]` |
 
 `op`: 0 read, 1 set.
 
@@ -126,6 +131,73 @@ what is stored; `valid = 0` is an empty slot.
 Recording: `MACRO_RECORD` start makes the keyboard store every key press and release (HID, media,
 mouse buttons) with the waits between them, until stop or 120 steps. The configurator mutes the
 keyboard meanwhile.
+
+### Routines
+
+8 routines shared by all modes, run by the keyboard (not in [safe mode](TECHNICAL.md#safe-mode)).
+Each is a graph of up to 40 nodes of 12 bytes:
+
+| Bytes | Field |
+|---|---|
+| 0 | `type` (below) |
+| 1, 2 | `next`, `alt`: node indices of the flow (`FF` = end); conditions go to `alt` when false |
+| 3 | `refs`: bit k set → argument k is the index of a sensor node whose value is used |
+| 4–9 | Arguments `a`, `b`, `c` (i16) |
+| 10, 11 | Editor position (x, y) |
+
+Node 0 is the trigger. A running routine executes up to 16 nodes per loop, stops at a wait, and
+changes at most one key per report. Writing works like macros: stage the header and nodes, then
+commit.
+
+| Type | Trigger (node 0) | Arguments |
+|---|---|---|
+| 1, 2 | Key pressed, released | key |
+| 3 | Key held | key, ms |
+| 4 | Key pressed past a depth | key, % |
+| 5 | Two keys together | key, key |
+| 6, 7 | Layer on, off | layer |
+| 8 | Mode changed | mode (−1 any) |
+| 9 | Keyboard started | — |
+| 10 | Every N seconds | s |
+| 11, 12 | Idle for N s, back after N s idle | s |
+| 13 | Host lock LED changed | 0 Num, 1 Caps, 2 Scroll; on/off |
+| 14 | Double tap | key, ms |
+
+| Type | Action | Arguments |
+|---|---|---|
+| 32, 33, 34 | Tap, press, release a keycode | keycode (HID, media, mouse buttons; other keycodes run their function) |
+| 35 | Wait | ms |
+| 36 | Play macro | slot |
+| 37 | Brightness | 0–255 |
+| 38 | Key effect | effect |
+| 39, 40 | Key, side bar colour | hue, saturation |
+| 41 | Light a key | key, hue (−1 white), ms |
+| 42, 43 | Set, add to variable | variable 0–7, value |
+| 44 | Layer | layer, 0 off / 1 on / 2 toggle |
+| 45 | Mode | 0–2 |
+| 46 | Gamepad | 0 off / 1 on / 2 toggle |
+| 47 | Stop | — |
+| 48 | Run routine | slot |
+| 49 | Effect speed | 0–255 |
+| 50 | Light all keys | hue (−1 white), ms |
+| 64 | Compare (condition) | value, op (0 =, 1 ≠, 2 <, 3 >, 4 ≤, 5 ≥), value |
+| 65 | Chance (condition) | % |
+
+| Type | Sensor (value) | Arguments |
+|---|---|---|
+| 96 | Key depth (%) | key |
+| 97 | Key pressed (0/1) | key |
+| 98 | Layer active (0/1) | layer |
+| 99 | Mode (1–3) | — |
+| 100, 101 | Seconds since start, since the last key | — |
+| 102 | Key presses per minute | — |
+| 103 | Host lock LED (0/1) | which |
+| 104 | Brightness | — |
+| 105 | Variable | 0–7 |
+| 106 | Random | 0…max−1 |
+| 107 | Gamepad on (0/1) | — |
+| 108 | Math | value, op (0 +, 1 −, 2 ×, 3 ÷, 4 mod, 5 min, 6 max), value |
+| 109 | Key effect | — |
 
 ### Gamepad
 
