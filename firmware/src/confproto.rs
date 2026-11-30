@@ -469,7 +469,7 @@ pub fn handle(req: &[u8], c: Ctx) -> ([u8; 64], After) {
             let mut flags = c.status.gamepad_flags;
             match arg(1) {
                 1 => {
-                    flags = arg(2) & 0x0F;
+                    flags = arg(2) & 0x1F;
                     after = After::Gamepad(flags);
                 }
                 2 => after = After::Restart,

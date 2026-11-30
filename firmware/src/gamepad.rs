@@ -22,6 +22,9 @@ pub const XINPUT: u8 = 1 << 1;
 pub const WITH_KEYBOARD: u8 = 1 << 2;
 /// Keys bound to the gamepad send only gamepad input (otherwise also the key below them).
 pub const EXCLUSIVE: u8 = 1 << 3;
+/// Each stick's travel is limited to a circle (diagonals don't reach past full scale), like a
+/// real stick, instead of the square that two keys make.
+pub const CIRCULAR: u8 = 1 << 4;
 pub const DEFAULT_FLAGS: u8 = WITH_KEYBOARD | EXCLUSIVE;
 
 /// USB layout: no gamepad, HID gamepad or XInput.
@@ -71,6 +74,17 @@ pub struct Gamepad {
     bound: bool,
     rebind_at: u32,
     sent: Option<State>,
+}
+
+/// A stick position outside the unit circle, pulled back onto it (same direction).
+fn circle((x, y): (i32, i32)) -> (i32, i32) {
+    let r2 = (x as i64 * x as i64 + y as i64 * y as i64) as u64;
+    const MAX: u64 = 32767;
+    if r2 <= MAX * MAX {
+        return (x, y);
+    }
+    let r = r2.isqrt() as i64;
+    ((x as i64 * MAX as i64 / r) as i32, (y as i64 * MAX as i64 / r) as i32)
 }
 
 fn scale(depth: u16, max: u32) -> u32 {
@@ -148,8 +162,13 @@ impl Gamepad {
                 _ => {}
             }
         }
-        let c = |v: i32| v.clamp(-32767, 32767) as i16;
-        (s.lx, s.ly, s.rx, s.ry) = (c(lx), c(ly), c(rx), c(ry));
+        let c = |v: i32| v.clamp(-32767, 32767);
+        let (mut l, mut r) = ((c(lx), c(ly)), (c(rx), c(ry)));
+        if self.flags & CIRCULAR != 0 {
+            l = circle(l);
+            r = circle(r);
+        }
+        (s.lx, s.ly, s.rx, s.ry) = (l.0 as i16, l.1 as i16, r.0 as i16, r.1 as i16);
         s
     }
 

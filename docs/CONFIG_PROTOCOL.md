@@ -241,9 +241,10 @@ the statics and the stack inaccessible, so a stack overflow faults instead of ov
 ### Gamepad
 
 `flags`: bit 0 enabled, 1 XInput (else HID gamepad), 2 keyboard keys along with the gamepad, 3 keys
-bound to the gamepad send only gamepad input (else also the key on the layers below).
+bound to the gamepad send only gamepad input (else also the key on the layers below), 4 circular
+sticks (each stick's position is limited to a circle, so diagonals don't exceed full scale).
 
-Writing applies bits 2–3 at once and saves. Bits 0–1 decide the USB interfaces, read at boot: if
+Writing applies bits 2–4 at once and saves. Bits 0–1 decide the USB interfaces, read at boot: if
 `usb_layout` no longer matches, send op 2 to restart the keyboard. The keyboard can switch the
 gamepad on and off (`on`) with keycode `0x2620`; when off, gamepad keys do nothing.
 
