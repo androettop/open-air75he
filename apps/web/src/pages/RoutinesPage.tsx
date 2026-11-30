@@ -12,6 +12,7 @@ import { FormatContext } from '../components/routines/formatContext'
 import { NodePalette } from '../components/routines/NodePalette'
 import { RoutineCanvas, type Selection } from '../components/routines/RoutineCanvas'
 import { RoutineList } from '../components/routines/RoutineList'
+import { TemplateGallery } from '../components/routines/TemplateGallery'
 import { NODE_W } from '../components/routines/layout'
 import type { FormatCtx } from '../components/routines/format'
 import { toaster } from '../components/ui/toaster-store'
@@ -144,10 +145,16 @@ export default function RoutinesPage() {
     setSlot(s)
     setSelection(null)
   }
+  /** Shows the first free slot (where the template gallery is). */
+  const goToFree = () => {
+    const free = summaries.findIndex((x) => x === null)
+    if (free >= 0) select(free)
+  }
+  /** Creates a routine in this slot if it is empty, else in the first free one. */
   const create = (template: TemplateId | null) => {
-    const free = summaries.findIndex((s) => s === null)
+    const free = summaries[slot] === null ? slot : summaries.findIndex((s) => s === null)
     if (free < 0 || !api) return
-    const r = template ? TEMPLATES[template]() : emptyRoutine()
+    const r = template ? TEMPLATES[template].build(t(`routines.template.${template}`).slice(0, 12)) : emptyRoutine()
     void draft.flush().then(async () => {
       await api.setRoutine(free, toRoutine(r))
       await refresh(free)
@@ -222,26 +229,7 @@ export default function RoutinesPage() {
               <Variables vars={status.vars} />
             </>
           ) : (
-            <Box position="absolute" inset="0" display="grid" placeItems="center" textAlign="center" p="6">
-              <Box maxW="md">
-                <Text fontSize="lg" fontWeight="600" color="ink.strong">
-                  {t('routines.emptyTitle', { n: slot + 1 })}
-                </Text>
-                <Text fontSize="sm" color="ink.muted" mt="2">
-                  {t('routines.emptyText')}
-                </Text>
-                <HStack justify="center" gap="2" mt="4" wrap="wrap">
-                  <Button size="sm" colorPalette="brand" onClick={() => create(null)} disabled={!summaries.some((s) => s === null)}>
-                    {t('routines.empty')}
-                  </Button>
-                  {(['capsIndicator', 'holdEscGame', 'dimWhenIdle'] as TemplateId[]).map((id) => (
-                    <Button key={id} size="sm" variant="outline" onClick={() => create(id)} disabled={!summaries.some((s) => s === null)}>
-                      {t(`routines.template.${id}`)}
-                    </Button>
-                  ))}
-                </HStack>
-              </Box>
-            </Box>
+            <TemplateGallery slot={slot} onCreate={create} />
           )}
         </FormatContext.Provider>
       </StageContent>
@@ -252,7 +240,7 @@ export default function RoutinesPage() {
         </Alert.Root>
       )}
       <Panel columns="230px minmax(0, 1fr) 300px" h={{ lg: PANEL_H }} gridTemplateRows={{ lg: 'minmax(0, 1fr)' }}>
-        <RoutineList slot={slot} summaries={summaries} running={status.running} onSelect={select} onToggle={(s, on) => void toggle(s, on)} onCreate={create} />
+        <RoutineList slot={slot} summaries={summaries} running={status.running} onSelect={select} onToggle={(s, on) => void toggle(s, on)} onNew={goToFree} />
         <NodePalette triggerType={routine?.nodes[0]?.type ?? 1} onAdd={add} onTrigger={setTrigger} />
         {routine && stored ? (
           <NodeInspector routine={routine} selection={selection} fmt={fmt} maxNodes={ROUTINE_MAX_NODES} onChange={draft.update} onSelect={setSelection} />

@@ -1,8 +1,7 @@
-import { Box, Button, HStack, Menu, Portal, Stack, Switch, Text, chakra } from '@chakra-ui/react'
+import { Box, Button, HStack, Stack, Switch, Text, chakra } from '@chakra-ui/react'
 import { useTranslation } from 'react-i18next'
-import { LuLayoutTemplate, LuPlus } from 'react-icons/lu'
+import { LuPlus } from 'react-icons/lu'
 import { ROUTINE_SLOTS, type RoutineSummary } from '@open-air75he/protocol'
-import { TEMPLATES, type TemplateId } from '../../app/routineModel'
 
 const SLOTS = Array.from({ length: ROUTINE_SLOTS }, (_, i) => i)
 
@@ -13,12 +12,12 @@ export interface RoutineListProps {
   running: number
   onSelect: (slot: number) => void
   onToggle: (slot: number, enabled: boolean) => void
-  /** Create in the first free slot (from a template or empty). */
-  onCreate: (template: TemplateId | null) => void
+  /** Go to the first free slot (where the template gallery shows). */
+  onNew: () => void
 }
 
 /** The 8 routine slots: name, on/off and whether each is running. */
-export function RoutineList({ slot, summaries, running, onSelect, onToggle, onCreate }: RoutineListProps) {
+export function RoutineList({ slot, summaries, running, onSelect, onToggle, onNew }: RoutineListProps) {
   const { t } = useTranslation()
   const free = summaries.some((s) => s === null)
   return (
@@ -27,38 +26,9 @@ export function RoutineList({ slot, summaries, running, onSelect, onToggle, onCr
         <Text fontSize="xs" fontWeight="600" color="ink.muted" textTransform="uppercase" letterSpacing="0.04em">
           {t('routines.list')}
         </Text>
-        <Menu.Root positioning={{ placement: 'bottom-end' }}>
-          <Menu.Trigger asChild>
-            <Button size="2xs" variant="ghost" disabled={!free}>
-              <LuPlus /> {t('routines.new')}
-            </Button>
-          </Menu.Trigger>
-          <Portal>
-            <Menu.Positioner>
-              <Menu.Content minW="64">
-                <Menu.Item value="empty" onSelect={() => onCreate(null)}>
-                  <LuPlus /> {t('routines.empty')}
-                </Menu.Item>
-                <Menu.Separator />
-                <Menu.ItemGroup>
-                  <Menu.ItemGroupLabel>
-                    <HStack gap="1.5">
-                      <LuLayoutTemplate /> {t('routines.templates')}
-                    </HStack>
-                  </Menu.ItemGroupLabel>
-                  {(Object.keys(TEMPLATES) as TemplateId[]).map((id) => (
-                    <Menu.Item key={id} value={id} onSelect={() => onCreate(id)} flexDirection="column" alignItems="flex-start" gap="0">
-                      <Text fontSize="sm">{t(`routines.template.${id}`)}</Text>
-                      <Text fontSize="xs" color="ink.faint">
-                        {t(`routines.template.${id}Hint`)}
-                      </Text>
-                    </Menu.Item>
-                  ))}
-                </Menu.ItemGroup>
-              </Menu.Content>
-            </Menu.Positioner>
-          </Portal>
-        </Menu.Root>
+        <Button size="2xs" variant="ghost" disabled={!free} onClick={onNew} title={t('routines.newHint')}>
+          <LuPlus /> {t('routines.new')}
+        </Button>
       </HStack>
       <Stack gap="0.5" flex="1" minH="0" overflowY="auto" mx="-1.5" role="listbox" aria-label={t('routines.list')}>
         {SLOTS.map((i) => {

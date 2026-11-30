@@ -150,57 +150,250 @@ function build(name: string, spec: { key: string; type: number; args?: (number |
   }
 }
 
-export type TemplateId = 'capsIndicator' | 'dimWhenIdle' | 'holdEscGame' | 'doubleShiftCaps' | 'typingColor' | 'layerFlash'
+export type TemplateCategory = 'lights' | 'notify' | 'productivity' | 'gaming' | 'fun'
 
-export const TEMPLATES: Record<TemplateId, () => EdRoutine> = {
-  // While Caps Lock is on, Caps Lock's key blinks red.
-  capsIndicator: () =>
-    build('Caps', [
-      { key: 't', type: 13, args: [1, 1], next: 'flash', x: 2, y: 4 },
-      { key: 'flash', type: 41, args: [k('CapsLock'), 0, 400], next: 'wait', x: 16, y: 4 },
-      { key: 'wait', type: 35, args: [800], next: 'if', x: 30, y: 4 },
-      { key: 'if', type: 64, args: ['caps', 0, 1], next: 'flash', x: 44, y: 4 },
-      { key: 'caps', type: 103, args: [1], x: 30, y: 13 },
-    ]),
-  // Five minutes without typing: dim; any key brings the brightness back.
-  dimWhenIdle: () =>
-    build('Ahorro', [
-      { key: 't', type: 11, args: [300], next: 'save', x: 2, y: 4 },
-      { key: 'save', type: 42, args: [0, 'bright'], next: 'dim', x: 16, y: 4 },
-      { key: 'bright', type: 104, x: 2, y: 12 },
-      { key: 'dim', type: 37, args: [8], next: 'wait', x: 30, y: 4 },
-      { key: 'wait', type: 35, args: [200], next: 'if', x: 44, y: 4 },
-      { key: 'if', type: 64, args: ['idle', 2, 2], next: 'restore', alt: 'wait', x: 58, y: 4 },
-      { key: 'idle', type: 101, x: 44, y: 14 },
-      { key: 'restore', type: 37, args: ['var'], x: 72, y: 4 },
-      { key: 'var', type: 105, args: [0], x: 58, y: 16 },
-    ]),
-  // Hold Esc for a second: game mode on/off, with a green flash.
-  holdEscGame: () =>
-    build('Esc juego', [
-      { key: 't', type: 3, args: [k('Esc'), 1000], next: 'game', x: 2, y: 4 },
-      { key: 'game', type: 32, args: [0x2400], next: 'flash', x: 16, y: 4 },
-      { key: 'flash', type: 50, args: [85, 250], x: 30, y: 4 },
-    ]),
-  // Double tap Left Shift: Caps Lock.
-  doubleShiftCaps: () =>
-    build('2×Shift', [
-      { key: 't', type: 14, args: [k('Left Shift'), 300], next: 'caps', x: 2, y: 4 },
-      { key: 'caps', type: 32, args: [0x39], x: 16, y: 4 },
-    ]),
-  // Every 2 s the key colour follows the typing speed (blue calm → red fast).
-  typingColor: () =>
-    build('Velocidad', [
-      { key: 't', type: 10, args: [2], next: 'color', x: 2, y: 4 },
-      { key: 'color', type: 39, args: ['hue', 255], x: 44, y: 4 },
-      { key: 'kpm', type: 102, x: 2, y: 14 },
-      { key: 'inv', type: 108, args: [170, 1, 'kpm'], x: 16, y: 14 },
-      { key: 'hue', type: 108, args: ['inv', 6, 0], x: 30, y: 14 },
-    ]),
-  // Layer 1 on: the whole keyboard flashes in its colour.
-  layerFlash: () =>
-    build('Capa 1', [
-      { key: 't', type: 6, args: [1], next: 'flash', x: 2, y: 4 },
-      { key: 'flash', type: 50, args: [150, 200], x: 16, y: 4 },
-    ]),
+export interface TemplateDef {
+  category: TemplateCategory
+  /** Builds the routine (`name`: its stored name, ≤ 12 characters). */
+  build: (name: string) => EdRoutine
 }
+
+type Spec = Parameters<typeof build>[1]
+const tpl = (category: TemplateCategory, spec: () => Spec): TemplateDef => ({ category, build: (name) => build(name, spec()) })
+
+// Hues (0–255) and keycodes used by the templates.
+const RED = 0
+const AMBER = 21
+const YELLOW = 43
+const GREEN = 85
+const BLUE = 170
+const PURPLE = 192
+const WHITE = -1
+const KC = { gameMode: 0x2400, nextEffect: 0x2105, printScreen: 0x46, mute: 0x10e2, playPause: 0x10cd, nextTrack: 0x10b5, capsLock: 0x39, f: 0x09, click: 0x2700 }
+
+/** Ready-made routines, by category. Columns are 14 grid units apart; sensors go on a lower row. */
+export const TEMPLATES = {
+  // Lights
+  typingColor: tpl('lights', () => [
+    { key: 't', type: 10, args: [2], next: 'color', x: 2, y: 4 },
+    { key: 'color', type: 39, args: ['hue', 255], x: 44, y: 4 },
+    { key: 'kpm', type: 102, x: 2, y: 14 },
+    { key: 'inv', type: 108, args: [BLUE, 1, 'kpm'], x: 16, y: 14 },
+    { key: 'hue', type: 108, args: ['inv', 6, 0], x: 30, y: 14 },
+  ]),
+  randomColor: tpl('lights', () => [
+    { key: 't', type: 10, args: [10], next: 'color', x: 2, y: 4 },
+    { key: 'color', type: 39, args: ['rnd', 255], x: 16, y: 4 },
+    { key: 'rnd', type: 106, args: [256], x: 2, y: 14 },
+  ]),
+  effectCycle: tpl('lights', () => [
+    { key: 't', type: 10, args: [300], next: 'next', x: 2, y: 4 },
+    { key: 'next', type: 32, args: [KC.nextEffect], x: 16, y: 4 },
+  ]),
+  bootGreeting: tpl('lights', () => [
+    { key: 't', type: 9, next: 'r', x: 2, y: 4 },
+    { key: 'r', type: 50, args: [RED, 250], next: 'w1', x: 16, y: 4 },
+    { key: 'w1', type: 35, args: [250], next: 'g', x: 30, y: 4 },
+    { key: 'g', type: 50, args: [GREEN, 250], next: 'w2', x: 44, y: 4 },
+    { key: 'w2', type: 35, args: [250], next: 'b', x: 58, y: 4 },
+    { key: 'b', type: 50, args: [BLUE, 250], x: 72, y: 4 },
+  ]),
+  enterBars: tpl('lights', () => [
+    { key: 't', type: 1, args: [k('Enter')], next: 'side', x: 2, y: 4 },
+    { key: 'side', type: 40, args: ['rnd', 255], x: 16, y: 4 },
+    { key: 'rnd', type: 106, args: [256], x: 2, y: 14 },
+  ]),
+  analogBrightness: tpl('lights', () => [
+    { key: 't', type: 1, args: [k('Right Ctrl')], next: 'set', x: 2, y: 4 },
+    { key: 'depth', type: 96, args: [k('Right Ctrl')], x: 2, y: 14 },
+    { key: 'scale', type: 108, args: ['depth', 2, 2], x: 16, y: 14 },
+    { key: 'set', type: 37, args: ['scale'], next: 'wait', x: 30, y: 4 },
+    { key: 'wait', type: 35, args: [40], next: 'if', x: 44, y: 4 },
+    { key: 'down', type: 97, args: [k('Right Ctrl')], x: 44, y: 14 },
+    { key: 'if', type: 64, args: ['down', 0, 1], next: 'set', x: 58, y: 4 },
+  ]),
+  layerColor: tpl('lights', () => [
+    { key: 't', type: 6, args: [1], next: 'blue', x: 2, y: 4 },
+    { key: 'blue', type: 40, args: [BLUE, 255], next: 'wait', x: 16, y: 4 },
+    { key: 'wait', type: 35, args: [100], next: 'if', x: 30, y: 4 },
+    { key: 'on', type: 98, args: [1], x: 30, y: 14 },
+    { key: 'if', type: 64, args: ['on', 0, 1], next: 'wait', alt: 'back', x: 44, y: 4 },
+    { key: 'back', type: 40, args: [GREEN, 255], x: 58, y: 4 },
+  ]),
+
+  // Notifications
+  capsIndicator: tpl('notify', () => [
+    { key: 't', type: 13, args: [1, 1], next: 'flash', x: 2, y: 4 },
+    { key: 'flash', type: 41, args: [k('CapsLock'), RED, 400], next: 'wait', x: 16, y: 4 },
+    { key: 'wait', type: 35, args: [800], next: 'if', x: 30, y: 4 },
+    { key: 'caps', type: 103, args: [1], x: 30, y: 14 },
+    { key: 'if', type: 64, args: ['caps', 0, 1], next: 'flash', x: 44, y: 4 },
+  ]),
+  capsWarning: tpl('notify', () => [
+    { key: 't', type: 13, args: [1, 1], next: 'a', x: 2, y: 4 },
+    { key: 'a', type: 50, args: [RED, 150], next: 'w', x: 16, y: 4 },
+    { key: 'w', type: 35, args: [300], next: 'b', x: 30, y: 4 },
+    { key: 'b', type: 50, args: [RED, 150], x: 44, y: 4 },
+  ]),
+  numLockFlash: tpl('notify', () => [
+    { key: 't', type: 13, args: [0, 1], next: 'flash', x: 2, y: 4 },
+    { key: 'flash', type: 50, args: [GREEN, 300], x: 16, y: 4 },
+  ]),
+  layerFlash: tpl('notify', () => [
+    { key: 't', type: 6, args: [1], next: 'flash', x: 2, y: 4 },
+    { key: 'flash', type: 50, args: [150, 200], x: 16, y: 4 },
+  ]),
+  modeColor: tpl('notify', () => [
+    { key: 't', type: 8, args: [-1], next: 'flash', x: 2, y: 4 },
+    { key: 'mode', type: 99, x: 2, y: 14 },
+    { key: 'hue', type: 108, args: ['mode', 2, 64], x: 16, y: 14 },
+    { key: 'flash', type: 50, args: ['hue', 400], x: 30, y: 4 },
+  ]),
+  heartbeat: tpl('notify', () => [
+    { key: 't', type: 10, args: [5], next: 'beat', x: 2, y: 4 },
+    { key: 'beat', type: 41, args: [k('Esc'), GREEN, 120], x: 16, y: 4 },
+  ]),
+  wakeFlash: tpl('notify', () => [
+    { key: 't', type: 12, args: [60], next: 'flash', x: 2, y: 4 },
+    { key: 'flash', type: 50, args: [WHITE, 150], x: 16, y: 4 },
+  ]),
+
+  // Productivity
+  pomodoro: tpl('productivity', () => [
+    { key: 't', type: 10, args: [1500], next: 'a', x: 2, y: 4 },
+    { key: 'a', type: 50, args: [RED, 800], next: 'w1', x: 16, y: 4 },
+    { key: 'w1', type: 35, args: [400], next: 'b', x: 30, y: 4 },
+    { key: 'b', type: 50, args: [RED, 800], next: 'w2', x: 44, y: 4 },
+    { key: 'w2', type: 35, args: [400], next: 'c', x: 58, y: 4 },
+    { key: 'c', type: 50, args: [RED, 800], x: 72, y: 4 },
+  ]),
+  breakReminder: tpl('productivity', () => [
+    { key: 't', type: 10, args: [3600], next: 'flash', x: 2, y: 4 },
+    { key: 'flash', type: 50, args: [AMBER, 2000], x: 16, y: 4 },
+  ]),
+  dimWhenIdle: tpl('productivity', () => [
+    { key: 't', type: 11, args: [300], next: 'save', x: 2, y: 4 },
+    { key: 'bright', type: 104, x: 2, y: 12 },
+    { key: 'save', type: 42, args: [0, 'bright'], next: 'dim', x: 16, y: 4 },
+    { key: 'dim', type: 37, args: [8], next: 'wait', x: 30, y: 4 },
+    { key: 'wait', type: 35, args: [200], next: 'if', x: 44, y: 4 },
+    { key: 'idle', type: 101, x: 44, y: 14 },
+    { key: 'if', type: 64, args: ['idle', 2, 2], next: 'restore', alt: 'wait', x: 58, y: 4 },
+    { key: 'var', type: 105, args: [0], x: 58, y: 16 },
+    { key: 'restore', type: 37, args: ['var'], x: 72, y: 4 },
+  ]),
+  sleepWhenIdle: tpl('productivity', () => [
+    { key: 't', type: 11, args: [900], next: 'save', x: 2, y: 4 },
+    { key: 'bright', type: 104, x: 2, y: 12 },
+    { key: 'save', type: 42, args: [1, 'bright'], next: 'off', x: 16, y: 4 },
+    { key: 'off', type: 37, args: [0], next: 'wait', x: 30, y: 4 },
+    { key: 'wait', type: 35, args: [200], next: 'if', x: 44, y: 4 },
+    { key: 'idle', type: 101, x: 44, y: 14 },
+    { key: 'if', type: 64, args: ['idle', 2, 2], next: 'restore', alt: 'wait', x: 58, y: 4 },
+    { key: 'var', type: 105, args: [1], x: 58, y: 16 },
+    { key: 'restore', type: 37, args: ['var'], x: 72, y: 4 },
+  ]),
+  doubleShiftCaps: tpl('productivity', () => [
+    { key: 't', type: 14, args: [k('Left Shift'), 300], next: 'caps', x: 2, y: 4 },
+    { key: 'caps', type: 32, args: [KC.capsLock], x: 16, y: 4 },
+  ]),
+  bothShiftsPrint: tpl('productivity', () => [
+    { key: 't', type: 5, args: [k('Left Shift'), k('Right Shift')], next: 'print', x: 2, y: 4 },
+    { key: 'print', type: 32, args: [KC.printScreen], x: 16, y: 4 },
+  ]),
+  doubleCtrlMute: tpl('productivity', () => [
+    { key: 't', type: 14, args: [k('Right Ctrl'), 300], next: 'mute', x: 2, y: 4 },
+    { key: 'mute', type: 32, args: [KC.mute], x: 16, y: 4 },
+  ]),
+  doubleShiftPlay: tpl('productivity', () => [
+    { key: 't', type: 14, args: [k('Right Shift'), 300], next: 'play', x: 2, y: 4 },
+    { key: 'play', type: 32, args: [KC.playPause], x: 16, y: 4 },
+  ]),
+  holdNextTrack: tpl('productivity', () => [
+    { key: 't', type: 3, args: [k('\\'), 800], next: 'next', x: 2, y: 4 },
+    { key: 'next', type: 32, args: [KC.nextTrack], x: 16, y: 4 },
+  ]),
+  enterCounter: tpl('productivity', () => [
+    { key: 't', type: 1, args: [k('Enter')], next: 'add', x: 2, y: 4 },
+    { key: 'add', type: 43, args: [2, 1], next: 'if', x: 16, y: 4 },
+    { key: 'count', type: 105, args: [2], x: 16, y: 14 },
+    { key: 'if', type: 64, args: ['count', 5, 100], next: 'party', x: 30, y: 4 },
+    { key: 'party', type: 50, args: [YELLOW, 600], next: 'reset', x: 44, y: 4 },
+    { key: 'reset', type: 42, args: [2, 0], x: 58, y: 4 },
+  ]),
+  typingStreak: tpl('productivity', () => [
+    { key: 't', type: 10, args: [60], next: 'if', x: 2, y: 4 },
+    { key: 'kpm', type: 102, x: 2, y: 14 },
+    { key: 'if', type: 64, args: ['kpm', 3, 250], next: 'flash', x: 16, y: 4 },
+    { key: 'flash', type: 50, args: [GREEN, 400], x: 30, y: 4 },
+  ]),
+
+  // Gaming
+  holdEscGame: tpl('gaming', () => [
+    { key: 't', type: 3, args: [k('Esc'), 1000], next: 'game', x: 2, y: 4 },
+    { key: 'game', type: 32, args: [KC.gameMode], next: 'flash', x: 16, y: 4 },
+    { key: 'flash', type: 50, args: [GREEN, 250], x: 30, y: 4 },
+  ]),
+  doubleEscGame: tpl('gaming', () => [
+    { key: 't', type: 14, args: [k('Esc'), 300], next: 'game', x: 2, y: 4 },
+    { key: 'game', type: 32, args: [KC.gameMode], next: 'flash', x: 16, y: 4 },
+    { key: 'flash', type: 50, args: [PURPLE, 200], x: 30, y: 4 },
+  ]),
+  autoClicker: tpl('gaming', () => [
+    { key: 't', type: 3, args: [k('Right Alt'), 300], next: 'click', x: 2, y: 4 },
+    { key: 'click', type: 32, args: [KC.click], next: 'wait', x: 16, y: 4 },
+    { key: 'wait', type: 35, args: [40], next: 'if', x: 30, y: 4 },
+    { key: 'down', type: 97, args: [k('Right Alt')], x: 30, y: 14 },
+    { key: 'if', type: 64, args: ['down', 0, 1], next: 'click', x: 44, y: 4 },
+  ]),
+  rapidFire: tpl('gaming', () => [
+    { key: 't', type: 3, args: [k('F'), 300], next: 'tap', x: 2, y: 4 },
+    { key: 'tap', type: 32, args: [KC.f], next: 'wait', x: 16, y: 4 },
+    { key: 'wait', type: 35, args: [60], next: 'if', x: 30, y: 4 },
+    { key: 'down', type: 97, args: [k('F')], x: 30, y: 14 },
+    { key: 'if', type: 64, args: ['down', 0, 1], next: 'tap', x: 44, y: 4 },
+  ]),
+  gamepadToggle: tpl('gaming', () => [
+    { key: 't', type: 3, args: [k('Right Ctrl'), 800], next: 'pad', x: 2, y: 4 },
+    { key: 'pad', type: 46, args: [2], next: 'flash', x: 16, y: 4 },
+    { key: 'flash', type: 50, args: [PURPLE, 250], x: 30, y: 4 },
+  ]),
+  fnLock: tpl('gaming', () => [
+    { key: 't', type: 14, args: [k('Fn'), 300], next: 'layer', x: 2, y: 4 },
+    { key: 'layer', type: 44, args: [1, 2], next: 'flash', x: 16, y: 4 },
+    { key: 'flash', type: 50, args: [BLUE, 200], x: 30, y: 4 },
+  ]),
+  scrollLockGame: tpl('gaming', () => [
+    { key: 't', type: 13, args: [2, 1], next: 'game', x: 2, y: 4 },
+    { key: 'game', type: 32, args: [KC.gameMode], x: 16, y: 4 },
+  ]),
+
+  // Fun
+  sparkleSpace: tpl('fun', () => [
+    { key: 't', type: 1, args: [k('Space')], next: 'if', x: 2, y: 4 },
+    { key: 'if', type: 65, args: [25], next: 'flash', x: 16, y: 4 },
+    { key: 'rnd', type: 106, args: [256], x: 16, y: 16 },
+    { key: 'flash', type: 41, args: [k('Space'), 'rnd', 300], x: 30, y: 4 },
+  ]),
+  dice: tpl('fun', () => [
+    { key: 't', type: 14, args: [k('Insert'), 300], next: 'show', x: 2, y: 4 },
+    { key: 'rnd', type: 106, args: [6], x: 2, y: 14 },
+    { key: 'pick', type: 108, args: ['rnd', 0, k('1')], x: 16, y: 14 },
+    { key: 'show', type: 41, args: ['pick', WHITE, 1500], x: 30, y: 4 },
+  ]),
+  fireworks: tpl('fun', () => [
+    { key: 't', type: 1, args: [k('Enter')], next: 'a', x: 2, y: 4 },
+    { key: 'rnd', type: 106, args: [256], x: 2, y: 14 },
+    { key: 'a', type: 50, args: ['rnd', 120], next: 'w', x: 16, y: 4 },
+    { key: 'w', type: 35, args: [140], next: 'b', x: 30, y: 4 },
+    { key: 'b', type: 50, args: ['rnd', 120], x: 44, y: 4 },
+  ]),
+  deepPress: tpl('fun', () => [
+    { key: 't', type: 4, args: [k('Space'), 95], next: 'flash', x: 2, y: 4 },
+    { key: 'flash', type: 41, args: [k('Space'), RED, 200], x: 16, y: 4 },
+  ]),
+} satisfies Record<string, TemplateDef>
+
+export type TemplateId = keyof typeof TEMPLATES
+export const TEMPLATE_IDS = Object.keys(TEMPLATES) as TemplateId[]
+export const TEMPLATE_CATEGORIES: TemplateCategory[] = ['lights', 'notify', 'productivity', 'gaming', 'fun']
