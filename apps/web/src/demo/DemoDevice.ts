@@ -81,7 +81,7 @@ export class DemoDevice extends Air75Device {
   private modes: ModeConfig[] = Array.from({ length: MODES }, (_, i) => factoryMode(i))
   private modeIndex = 0
   private colorMode: ColorMode = 'precise'
-  private gamepad: GamepadSettings = { enabled: false, xinput: false, withKeyboard: true, exclusive: true }
+  private gamepad: GamepadSettings = { enabled: false, xinput: false, withKeyboard: true, exclusive: true, circular: false }
   private usbLayout = gamepadLayout(this.gamepad)
   private gamepadOn = false
   private macros: (Macro | null)[] = Array.from({ length: MACRO_SLOTS }, () => null)

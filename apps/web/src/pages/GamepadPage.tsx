@@ -1,7 +1,7 @@
 import { useMemo } from 'react'
 import { Alert, Box, Button, Grid, HStack, Stack, Text, chakra } from '@chakra-ui/react'
 import { useTranslation } from 'react-i18next'
-import { LuGamepad2, LuKeyboard, LuLock, LuRotateCw } from 'react-icons/lu'
+import { LuCircleDot, LuGamepad2, LuKeyboard, LuLock, LuRotateCw } from 'react-icons/lu'
 import { KEY_LAYOUT, describeKeycode, gamepadLayout, isGamepadCode, type GamepadLayout, type GamepadSettings } from '@open-air75he/protocol'
 import { keyName, resolveKey } from '../app/keys'
 import { layerColor, layerNameKey } from '../app/layers'
@@ -200,7 +200,7 @@ export default function GamepadPage() {
   if (!settings || !gamepad) return null
   const update = (patch: Partial<GamepadSettings>) =>
     void setGamepad({ ...settings, ...patch }).catch((e: unknown) => toaster.create({ type: 'error', title: t('gamepad.error'), description: errorText(e) }))
-  const on = (key: 'withKeyboard' | 'exclusive') => (settings[key] ? `gamepad.${key}On` : `gamepad.${key}Off`)
+  const on = (key: 'withKeyboard' | 'exclusive' | 'circular') => (settings[key] ? `gamepad.${key}On` : `gamepad.${key}Off`)
 
   return (
     <>
@@ -220,6 +220,7 @@ export default function GamepadPage() {
         <Section title={t('gamepad.behaviour')} overflowY="auto">
           <ToggleCard icon={<LuKeyboard />} title={t('gamepad.withKeyboard')} status={t(on('withKeyboard'))} checked={settings.withKeyboard} disabled={!enabled} onChange={(v) => update({ withKeyboard: v })} />
           <ToggleCard icon={<LuLock />} title={t('gamepad.exclusive')} status={t(on('exclusive'))} checked={settings.exclusive} disabled={!enabled} onChange={(v) => update({ exclusive: v })} />
+          <ToggleCard icon={<LuCircleDot />} title={t('gamepad.circular')} status={t(on('circular'))} checked={settings.circular} disabled={!enabled} onChange={(v) => update({ circular: v })} />
           <Hint>{t('gamepad.toggleHint')}</Hint>
         </Section>
         <BoundKeys />

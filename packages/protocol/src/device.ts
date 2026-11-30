@@ -115,6 +115,8 @@ export interface GamepadSettings {
   withKeyboard: boolean
   /** Keys bound to the gamepad send only gamepad input (else also the key on the layers below). */
   exclusive: boolean
+  /** Each stick's travel is limited to a circle (no faster diagonals), like a real stick. */
+  circular: boolean
 }
 
 export interface GamepadStatus {
@@ -370,7 +372,7 @@ const NODE_CHUNK = 4
 const PEEK_CHUNK = 15
 
 const MACRO_CHUNK = 14
-const GAMEPAD_FLAGS = { enabled: 1, xinput: 2, withKeyboard: 4, exclusive: 8 } as const
+const GAMEPAD_FLAGS = { enabled: 1, xinput: 2, withKeyboard: 4, exclusive: 8, circular: 16 } as const
 
 const u32 = (r: Uint8Array, o: number) => (r[o] | (r[o + 1] << 8) | (r[o + 2] << 16) | (r[o + 3] << 24)) >>> 0
 const le32 = (v: number) => [v & 0xff, (v >>> 8) & 0xff, (v >>> 16) & 0xff, (v >>> 24) & 0xff]
@@ -378,7 +380,7 @@ const le32 = (v: number) => [v & 0xff, (v >>> 8) & 0xff, (v >>> 16) & 0xff, (v >
 function parseGamepad(r: Uint8Array): GamepadStatus {
   const f = r[1]
   return {
-    settings: { enabled: (f & 1) !== 0, xinput: (f & 2) !== 0, withKeyboard: (f & 4) !== 0, exclusive: (f & 8) !== 0 },
+    settings: { enabled: (f & 1) !== 0, xinput: (f & 2) !== 0, withKeyboard: (f & 4) !== 0, exclusive: (f & 8) !== 0, circular: (f & 16) !== 0 },
     on: r[2] !== 0,
     usbLayout: LAYOUTS[r[3]] ?? 'none',
   }
