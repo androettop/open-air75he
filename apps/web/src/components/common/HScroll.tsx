@@ -29,10 +29,10 @@ function Arrow({ side, fade, onClick }: { side: 'left' | 'right'; fade: string; 
 
 /**
  * A row that scrolls sideways when it doesn't fit: arrows on the side that has more, the mouse
- * wheel scrolls it, and the selected item (`[aria-selected=true]` / `[data-selected]`) is kept in
- * view when `active` changes.
+ * wheel scrolls it, and the selected item (`[aria-selected=true]`, `[aria-current=page]` or
+ * `[data-selected]`) is kept in view when `active` changes.
  */
-export function HScroll({ children, active, fade = 'surface.raised' }: { children: ReactNode; active?: string | number; /** Background colour token behind the row (the arrows fade into it). */ fade?: string }) {
+export function HScroll({ children, active, fade = 'surface.raised', fill = false }: { children: ReactNode; active?: string | number; /** Background colour token behind the row (the arrows fade into it). */ fade?: string; /** Takes the parent's full height. */ fill?: boolean }) {
   const ref = useRef<HTMLDivElement>(null)
   const [edges, setEdges] = useState({ left: false, right: false })
 
@@ -66,7 +66,7 @@ export function HScroll({ children, active, fade = 'surface.raised' }: { childre
   // Keeps the selected item in view, clear of the arrows (40 px each side).
   useEffect(() => {
     const el = ref.current
-    const item = el?.querySelector<HTMLElement>('[aria-selected="true"], [data-selected]')
+    const item = el?.querySelector<HTMLElement>('[aria-selected="true"], [aria-current="page"], [data-selected]')
     if (!el || !item) return
     const box = el.getBoundingClientRect()
     const r = item.getBoundingClientRect()
@@ -81,8 +81,8 @@ export function HScroll({ children, active, fade = 'surface.raised' }: { childre
   }
 
   return (
-    <Box position="relative" minW="0" flex="0 1 auto">
-      <Box ref={ref} overflowX="auto" onScroll={update} css={{ scrollbarWidth: 'none', '&::-webkit-scrollbar': { display: 'none' } }}>
+    <Box position="relative" minW="0" flex="0 1 auto" h={fill ? 'full' : undefined}>
+      <Box ref={ref} overflowX="auto" h={fill ? 'full' : undefined} onScroll={update} css={{ scrollbarWidth: 'none', '&::-webkit-scrollbar': { display: 'none' } }}>
         {children}
       </Box>
       {edges.left && <Arrow side="left" fade={fade} onClick={() => by(-1)} />}

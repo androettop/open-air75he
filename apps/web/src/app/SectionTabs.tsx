@@ -1,5 +1,6 @@
 import { Badge, HStack, chakra } from '@chakra-ui/react'
 import { useTranslation } from 'react-i18next'
+import { HScroll } from '../components/common/HScroll'
 import { useKeyboardSelect } from '../state/keyboardContext'
 import { ROUTES, routeHref, type RouteId } from './routes'
 
@@ -8,7 +9,8 @@ export function SectionTabs({ route }: { route: RouteId }) {
   const { t } = useTranslation()
   const custom = useKeyboardSelect((k) => k.kind === 'custom' && !k.outdated)
   return (
-    <HStack as="nav" aria-label={t('sidebar.sections')} gap="1" h="full" justify={{ base: "flex-start", lg: "center" }} overflowX="auto" px={{ base: "4", md: "6" }}>
+    <HScroll active={route} fade="surface.canvas" fill>
+    <HStack as="nav" aria-label={t('sidebar.sections')} gap="1" h="full" w="max-content" minW="full" justify="center" px={{ base: "4", md: "6" }}>
       {ROUTES.map((r) => {
         const active = r.id === route
         const disabled = (r.needsCustom && !custom) || r.soon === true
@@ -48,5 +50,6 @@ export function SectionTabs({ route }: { route: RouteId }) {
         )
       })}
     </HStack>
+    </HScroll>
   )
 }
