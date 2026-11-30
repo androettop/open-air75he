@@ -1,8 +1,11 @@
-import { useSyncExternalStore } from 'react'
+import { useSyncExternalStore, type ReactNode } from 'react'
 import type { KeyboardViewProps } from '../components/keyboard/KeyboardView'
 
-/** What each view shows on the shared top keyboard (a single instance that never unmounts). */
-export type StageProps = KeyboardViewProps
+/**
+ * What each view shows on the shared top keyboard (a single instance that never unmounts), or
+ * `content` to use the whole stage area instead (the keyboard is hidden meanwhile).
+ */
+export type StageProps = KeyboardViewProps & { content?: ReactNode }
 
 const DEFAULT: StageProps = { ariaLabel: 'Air75 HE' }
 

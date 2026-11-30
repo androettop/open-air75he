@@ -21,7 +21,7 @@ export const ROUTES: readonly RouteDef[] = [
   { id: 'lighting', icon: LuSparkles, needsCustom: true },
   { id: 'macros', icon: LuZap, needsCustom: true },
   { id: 'gamepad', icon: LuGamepad2, needsCustom: true },
-  { id: 'routines', icon: LuWorkflow, needsCustom: true, soon: true },
+  { id: 'routines', icon: LuWorkflow, needsCustom: true },
   { id: 'tester', icon: LuActivity, needsCustom: true },
   { id: 'calibration', icon: LuRuler, needsCustom: true },
   { id: 'firmware', icon: LuCpu, needsCustom: false },

@@ -1,6 +1,7 @@
 /** Keyboard client in normal mode: open-air75he (configuration + OpenRGB) or NuPhy's stock firmware. */
 
 import { HidChannel, hasUsagePage, PRODUCT_ID_APP, PRODUCT_ID_IAP, VENDOR_ID } from './hid'
+import { ROUTINE_NAME_LEN, decodeNode, encodeNode, type Routine, type RoutineStatus, type RoutineSummary } from './routines'
 
 /** Usage page of open-air75he's interface 1 (the one OpenRGB expects). */
 export const CUSTOM_USAGE_PAGE = 0xff60
@@ -287,7 +288,14 @@ const CMD = {
   macroRecord: 0x59,
   gamepad: 0x5a,
   macroPlay: 0x5b,
+  routineHeader: 0x5c,
+  routineNodes: 0x5d,
+  routineCommit: 0x5e,
+  routineStatus: 0x5f,
+  routineRun: 0x60,
 } as const
+
+const NODE_CHUNK = 4
 
 const MACRO_CHUNK = 14
 const GAMEPAD_FLAGS = { enabled: 1, xinput: 2, withKeyboard: 4, exclusive: 8 } as const
@@ -607,6 +615,58 @@ export class Air75Device {
   async setGamepad(s: GamepadSettings): Promise<GamepadStatus> {
     const flags = (Object.keys(GAMEPAD_FLAGS) as (keyof GamepadSettings)[]).reduce((f, k) => (s[k] ? f | GAMEPAD_FLAGS[k] : f), 0)
     return parseGamepad(await this.channel.request([CMD.gamepad, 1, flags], 2000))
+  }
+
+  async getRoutineSummary(slot: number): Promise<RoutineSummary | null> {
+    const r = await this.channel.request([CMD.routineHeader, 0, slot])
+    if (r[2] !== 1) return null
+    const nameBytes = r.slice(5, 5 + ROUTINE_NAME_LEN)
+    const end = nameBytes.indexOf(0)
+    return { name: decoder.decode(end >= 0 ? nameBytes.slice(0, end) : nameBytes), enabled: r[4] !== 0, nodeCount: r[3] }
+  }
+
+  async getRoutineSummaries(slots: number): Promise<(RoutineSummary | null)[]> {
+    return Promise.all(Array.from({ length: slots }, (_, i) => this.getRoutineSummary(i)))
+  }
+
+  async getRoutine(slot: number): Promise<Routine | null> {
+    const h = await this.getRoutineSummary(slot)
+    if (!h) return null
+    const nodes = []
+    for (let start = 0; start < h.nodeCount; start += NODE_CHUNK) {
+      const r = await this.channel.request([CMD.routineNodes, 0, slot, start, Math.min(NODE_CHUNK, h.nodeCount - start)])
+      for (let k = 0; k < r[3]; k++) nodes.push(decodeNode(r, 4 + 12 * k))
+    }
+    return { name: h.name, enabled: h.enabled, nodes }
+  }
+
+  /** Stores a routine (rewrites one flash sector; running routines stop). */
+  async setRoutine(slot: number, routine: Routine): Promise<void> {
+    const name = new Uint8Array(ROUTINE_NAME_LEN)
+    name.set(encoder.encode(routine.name.trim()).slice(0, ROUTINE_NAME_LEN))
+    await this.channel.request([CMD.routineHeader, 1, slot, routine.nodes.length, routine.enabled ? 1 : 0, ...name])
+    for (let start = 0; start < routine.nodes.length; start += NODE_CHUNK) {
+      const chunk = routine.nodes.slice(start, start + NODE_CHUNK)
+      await this.channel.request([CMD.routineNodes, 1, slot, start, chunk.length, ...chunk.flatMap(encodeNode)])
+    }
+    const r = await this.channel.request([CMD.routineCommit, slot, 1], 2000)
+    if (r[1] !== 0) throw new DeviceError(`The keyboard rejected routine ${slot + 1}`)
+  }
+
+  async eraseRoutine(slot: number): Promise<void> {
+    const r = await this.channel.request([CMD.routineCommit, slot, 2], 2000)
+    if (r[1] !== 0) throw new DeviceError(`The keyboard rejected routine ${slot + 1}`)
+  }
+
+  async getRoutineStatus(): Promise<RoutineStatus> {
+    const r = await this.channel.request([CMD.routineStatus], 300)
+    const view = new DataView(r.buffer, r.byteOffset, r.byteLength)
+    return { running: r[1], disabled: r[2] !== 0, vars: Array.from({ length: 8 }, (_, k) => view.getInt32(5 + 4 * k, true)) }
+  }
+
+  /** Runs a routine now (null stops them all). */
+  async runRoutine(slot: number | null): Promise<void> {
+    await this.channel.request([CMD.routineRun, slot ?? 0xff])
   }
 
   /** Restarts the keyboard (it disconnects and comes back with the new USB interfaces). */

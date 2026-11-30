@@ -9,12 +9,12 @@ import { Hint } from '../common/Panel'
 import { Keycap } from '../keymap/Keycap'
 import { searchKeycodes } from '../keymap/search'
 
-/** Search box + results for the key of a step (any key, media key or mouse button). */
-function KeyPicker({ value, onPick }: { value: number; onPick: (code: number) => void }) {
+/** Search box + results to pick a keycode (by default, those a macro can press). */
+export function KeyPicker({ value, onPick, filter = isPlayable, hint }: { value: number; onPick: (code: number) => void; filter?: (code: number) => boolean; hint?: string }) {
   const { t } = useTranslation()
   const locale = useLocale()
   const [query, setQuery] = useState('')
-  const results = useMemo(() => searchKeycodes(query, locale, false).filter((k) => isPlayable(k.code)).slice(0, 24), [query, locale])
+  const results = useMemo(() => searchKeycodes(query, locale, false).filter((k) => filter(k.code)).slice(0, 24), [query, locale, filter])
   const info = describeKeycode(value)
   return (
     <Stack gap="2" minH="0" flex="1">
@@ -25,7 +25,7 @@ function KeyPicker({ value, onPick }: { value: number; onPick: (code: number) =>
             {info.name[locale]}
           </Text>
           <Text fontSize="xs" color="ink.faint">
-            {t('macros.pickHint')}
+            {hint ?? t('macros.pickHint')}
           </Text>
         </Stack>
       </HStack>

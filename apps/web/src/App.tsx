@@ -14,6 +14,7 @@ import GamepadPage from './pages/GamepadPage'
 import LightingPage from './pages/LightingPage'
 import MacrosPage from './pages/MacrosPage'
 import PerformancePage from './pages/PerformancePage'
+import RoutinesPage from './pages/RoutinesPage'
 import SnapTapPage from './pages/SnapTapPage'
 import TesterPage from './pages/TesterPage'
 import { isFlashActive, useFlashSession } from './state/flashSession'
@@ -27,8 +28,7 @@ const PAGES: Record<RouteId, ComponentType> = {
   lighting: LightingPage,
   macros: MacrosPage,
   gamepad: GamepadPage,
-  // Not available yet (the tab is disabled).
-  routines: KeymapPage,
+  routines: RoutinesPage,
   tester: TesterPage,
   calibration: CalibrationPage,
   firmware: FirmwarePage,
@@ -103,9 +103,7 @@ export function App() {
       {/* Stage: takes the remaining height; one keyboard, always visible, centered and scaled to fit. */}
       <Box as="section" position="relative" flex="1" minH="0" containerType="size" overflow="hidden" display="grid" placeItems="center">
         <InterferenceBackdrop />
-        <Box position="relative" style={{ width: STAGE_WIDTH }}>
-          <StageHost />
-        </Box>
+        <StageHost width={STAGE_WIDTH} />
       </Box>
       {/* Bottom block: constant height at every window size (tabs + content). */}
       <Flex direction="column" flexShrink="0" borderTopWidth="1px" borderColor="line.subtle" bg="surface.canvas">

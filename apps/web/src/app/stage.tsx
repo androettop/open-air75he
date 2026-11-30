@@ -1,4 +1,5 @@
-import { useCallback, useLayoutEffect } from 'react'
+import { useCallback, useLayoutEffect, type ReactNode } from 'react'
+import { Box } from '@chakra-ui/react'
 import { KeyboardView, type KeyGesture, type KeyboardViewProps } from '../components/keyboard/KeyboardView'
 import { useKeyboardSelect } from '../state/keyboardContext'
 import { stageStore, useStageProps } from './stageStore'
@@ -19,14 +20,34 @@ export function KeyboardStage({ ariaLabel, visuals, leds, live, onKeyGesture, dr
   return null
 }
 
-/** The layout's keyboard: reads the store and forwards key gestures to the active view. */
-export function StageHost() {
-  const { ariaLabel, visuals, leds, live, onKeyGesture, drag } = useStageProps()
+/** Uses the whole stage area for `children` (e.g. an editor) instead of the keyboard. */
+export function StageContent({ children }: { children: ReactNode }) {
+  useLayoutEffect(() => {
+    stageStore.set({ ariaLabel: '', content: children })
+  }, [children])
+  useLayoutEffect(() => () => stageStore.reset(), [])
+  return null
+}
+
+/**
+ * The layout's stage: the keyboard (sized to `width`), or a view's full-area content. Forwards key
+ * gestures to the active view.
+ */
+export function StageHost({ width }: { width: string }) {
+  const { ariaLabel, visuals, leds, live, onKeyGesture, drag, content } = useStageProps()
   const brightness = useKeyboardSelect((k) => k.mode?.brightness ?? 255)
   const interactive = onKeyGesture !== undefined
   // Stable callback: the view's latest handler is read at event time.
   const forward = useCallback((g: KeyGesture) => stageStore.get().onKeyGesture?.(g), [])
+  if (content) {
+    return (
+      <Box position="absolute" inset="0">
+        {content}
+      </Box>
+    )
+  }
   return (
+    <Box position="relative" style={{ width }}>
     <KeyboardView
       ariaLabel={ariaLabel}
       visuals={visuals}
@@ -36,5 +57,6 @@ export function StageHost() {
       onKeyGesture={interactive ? forward : undefined}
       drag={drag}
     />
+    </Box>
   )
 }

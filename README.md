@@ -15,7 +15,9 @@ Open-source firmware and web configurator for the **NuPhy Air75 HE** Hall-effect
 - Macros: record them on the keyboard, edit every step, set a fixed delay, import and export JSON.
 - Analog gamepad (standard HID or XInput): sticks and triggers follow how deep each key is pressed.
 - Mouse keys, and a key for every setting (each lighting effect, Snap Tap, Rapid Trigger…).
-- Safe mode: hold Esc while plugging the keyboard in to start without the gamepad.
+- Routines: automations built in a visual node editor (triggers, actions, conditions, sensors) and
+  run by the keyboard itself.
+- Safe mode: hold Esc while plugging the keyboard in to start without the gamepad or routines.
 - Live key tester and travel calibration.
 - Everything is configured from the browser and saved on the keyboard.
 
