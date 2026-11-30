@@ -67,12 +67,17 @@ function typing(dur: number): Phase {
   }
 }
 
+/** Checking the passphrase: a blue bar sweeping left to right with the progress. */
 const deriving: Phase = {
   step: 'work',
   dur: 1.1,
-  draw: (_s, t) => {
-    const v = Math.round(40 + 90 * Math.abs(Math.sin(t * 3.5)))
-    return fill([v + 40, Math.round(v / 2), 0])
+  draw: (s) => {
+    const done = (s / 1.1) * 16.5
+    return Array.from({ length: LEDS }, (_, i): RGB => {
+      // Side bars: left one at the start, right one at the end.
+      const x = KEY_LAYOUT[i]?.x ?? (i < 90 ? 0 : 16.5)
+      return x <= done ? [0, 90, 255] : [0, 8, 30]
+    })
   },
 }
 const flash = (step: DemoStep, rgb: RGB): Phase => ({ step, dur: 0.7, draw: () => fill(rgb) })

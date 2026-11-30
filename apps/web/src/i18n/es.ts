@@ -893,7 +893,7 @@ export const es = {
     demo: {
       boot: 'Al conectar el teclado se iluminan las letras: espera tu frase.',
       type: 'Escribes la frase (no llega al ordenador). La fila F cuenta los caracteres.',
-      work: 'Enter: el teclado comprueba la frase (un segundo).',
+      work: 'Enter: el teclado comprueba la frase; una barra azul muestra el avance.',
       ok: 'Correcta: destello verde.',
       ready: 'Listo: macros y rutinas funcionan como siempre.',
       wrong: 'Incorrecta: destello rojo, otro intento.',

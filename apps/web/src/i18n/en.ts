@@ -894,7 +894,7 @@ export const en: Messages = {
     demo: {
       boot: 'When you plug it in, the letters light up: it waits for your passphrase.',
       type: 'You type the passphrase (it doesn’t reach the computer). The F row counts the characters.',
-      work: 'Enter: the keyboard checks the passphrase (a second).',
+      work: 'Enter: the keyboard checks the passphrase; a blue bar shows the progress.',
       ok: 'Right: green flash.',
       ready: 'Ready: macros and routines work as usual.',
       wrong: 'Wrong: red flash, another try.',

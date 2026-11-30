@@ -894,7 +894,7 @@ export const fr: Messages = {
     demo: {
       boot: 'Quand vous branchez le clavier, les lettres s’allument : il attend votre phrase secrète.',
       type: 'Vous tapez la phrase secrète (elle n’atteint pas l’ordinateur). Les touches F comptent les caractères.',
-      work: 'Enter : le clavier vérifie la phrase secrète (une seconde).',
+      work: 'Enter : le clavier vérifie la phrase secrète ; une barre bleue montre la progression.',
       ok: 'Correcte : flash vert.',
       ready: 'Prêt : les macros et routines fonctionnent comme d’habitude.',
       wrong: 'Erronée : flash rouge, nouvel essai.',

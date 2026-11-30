@@ -894,7 +894,7 @@ export const de: Messages = {
     demo: {
       boot: 'Beim Einstecken leuchten die Buchstaben: Die Tastatur wartet auf deine Passphrase.',
       type: 'Du tippst die Passphrase ein (sie erreicht den Computer nicht). Die F-Tasten zählen die Zeichen.',
-      work: 'Enter: Die Tastatur prüft die Passphrase (eine Sekunde).',
+      work: 'Enter: Die Tastatur prüft die Passphrase; ein blauer Balken zeigt den Fortschritt.',
       ok: 'Richtig: grünes Aufblitzen.',
       ready: 'Fertig: Makros und Routinen funktionieren wie gewohnt.',
       wrong: 'Falsch: rotes Aufblitzen, neuer Versuch.',

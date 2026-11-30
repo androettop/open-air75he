@@ -894,7 +894,7 @@ export const pt: Messages = {
     demo: {
       boot: 'Ao conectar o teclado, as letras acendem: ele espera sua frase secreta.',
       type: 'Você digita a frase secreta (ela não chega ao computador). As teclas F contam os caracteres.',
-      work: 'Enter: o teclado verifica a frase secreta (um segundo).',
+      work: 'Enter: o teclado verifica a frase secreta; uma barra azul mostra o progresso.',
       ok: 'Correta: flash verde.',
       ready: 'Pronto: macros e rotinas funcionam como sempre.',
       wrong: 'Incorreta: flash vermelho, outra tentativa.',
