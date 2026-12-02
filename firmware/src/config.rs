@@ -19,10 +19,10 @@ const FACTORY_MAC: usize = 2;
 const FACTORY_NAMES: [&[u8]; 3] = [b"Gaming", b"Windows", b"macOS"];
 /// Mac top row: display brightness, Mission Control, Launchpad, backlight, media, volume.
 const MAC_TOP_ROW: [u16; 12] = [
-    kc::consumer(0x070),
-    kc::consumer(0x06F),
-    kc::consumer(0x29F),
-    kc::consumer(0x2A2),
+    kc::consumer(kc::C_SCREEN_DOWN),
+    kc::consumer(kc::C_SCREEN_UP),
+    kc::consumer(kc::C_MISSION_CONTROL),
+    kc::consumer(kc::C_LAUNCHPAD),
     kc::RGB_DIMMER,
     kc::RGB_BRIGHTER,
     kc::consumer(kc::C_PREV),
