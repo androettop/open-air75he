@@ -1,3 +1,10 @@
+## [1.8.0](https://github.com/androettop/open-air75he/compare/v1.7.1...v1.8.0) (2026-12-02)
+
+### Features
+
+* **web:** Dictation, fast forward, rewind, Eject and Lock screen keys in the palette ([945bf99](https://github.com/androettop/open-air75he/commit/945bf993a66190a007eb851c9588444357222c2d))
+* **web:** Mission Control, Launchpad and Spotlight search keys in the palette ([29e1f19](https://github.com/androettop/open-air75he/commit/29e1f193aea9ede1b53c47b55fdac4a8012d7b5a))
+
 ## [1.7.1](https://github.com/androettop/open-air75he/compare/v1.7.0...v1.7.1) (2026-11-30)
 
 ### Bug Fixes
