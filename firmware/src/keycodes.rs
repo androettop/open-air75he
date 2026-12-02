@@ -108,6 +108,12 @@ pub const C_PLAY_PAUSE: u16 = 0x00CD;
 pub const C_MUTE: u16 = 0x00E2;
 pub const C_VOL_UP: u16 = 0x00E9;
 pub const C_VOL_DOWN: u16 = 0x00EA;
+pub const C_SCREEN_UP: u16 = 0x006F;
+pub const C_SCREEN_DOWN: u16 = 0x0070;
+/// AC Desktop Show All Windows: Mission Control on macOS.
+pub const C_MISSION_CONTROL: u16 = 0x029F;
+/// AC Desktop Show All Applications: Launchpad on macOS.
+pub const C_LAUNCHPAD: u16 = 0x02A2;
 
 pub enum Kind {
     None,
