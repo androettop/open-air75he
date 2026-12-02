@@ -45,6 +45,8 @@ Open-source firmware and web configurator for the **NuPhy Air75 HE** Hall-effect
 
 Hardware, protocols, building and recovery: **[docs/TECHNICAL.md](docs/TECHNICAL.md)**.
 
+See [CONTRIBUTING.md](CONTRIBUTING.md) for contribution guidelines.
+
 ## Support
 
 If you find it useful, you can support the project on [Ko-fi](https://ko-fi.com/androettop).
