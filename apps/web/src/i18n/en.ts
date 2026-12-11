@@ -479,6 +479,9 @@ export const en: Messages = {
     error: 'Calibration failed',
   },
   firmware: {
+    restored: 'Settings restored',
+    restoredText: 'Your modes were read before the update and saved again on the new firmware.',
+    restoreError: 'Could not restore your settings',
     updateMode: 'Update mode',
     entering: 'Switching to update mode…',
     installed: 'Installed',

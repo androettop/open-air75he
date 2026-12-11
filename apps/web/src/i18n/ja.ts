@@ -480,6 +480,9 @@ export const ja: Messages = {
     error: 'キャリブレーションに失敗しました',
   },
   firmware: {
+    restored: '設定を復元しました',
+    restoredText: '更新前にモードを読み取り、新しいファームウェアに保存し直しました。',
+    restoreError: '設定を復元できませんでした',
     updateMode: 'アップデートモード',
     entering: 'アップデートモードに切り替え中…',
     installed: 'インストール済み',

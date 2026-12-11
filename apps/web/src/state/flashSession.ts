@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from 'react'
 import { PRODUCT_ID_IAP, VENDOR_ID, deviceKind, flashImage, requestBootloader, type DeviceKind, type FlashProgress, type ImageCheck } from '@open-air75he/protocol'
+import { dropBackup } from './modeBackup'
 
 /**
  * Firmware flashing session. Lives outside React and the connection: entering update mode makes the
@@ -54,6 +55,12 @@ export function resetFlash() {
   set(IDLE)
 }
 
+/** The update did not happen: there is nothing to write back afterwards. */
+function fail(e: unknown) {
+  dropBackup()
+  set({ phase: 'error', error: e instanceof Error ? e.message : String(e) })
+}
+
 async function waitForBootloader(timeoutMs: number): Promise<HIDDevice | null> {
   const end = Date.now() + timeoutMs
   while (Date.now() < end) {
@@ -72,23 +79,25 @@ async function flashTo(iap: HIDDevice) {
     await flashImage(iap, image.bytes, (progress) => set({ progress }))
     set({ phase: 'done' })
   } catch (e) {
-    set({ phase: 'error', error: e instanceof Error ? e.message : String(e) })
+    fail(e)
   }
 }
 
 /**
  * Flashes `image`. If the keyboard is in normal mode, it first switches it to update mode
- * (`release` drops the current connection) and waits for the bootloader to appear.
+ * (`release` drops the current connection) and waits for the bootloader to appear. `prepare`
+ * runs before the keyboard leaves normal mode.
  */
-export async function startFlash(image: ChosenImage, device: HIDDevice, kind: DeviceKind | null, release: () => Promise<void>) {
+export async function startFlash(image: ChosenImage, device: HIDDevice, kind: DeviceKind | null, release: () => Promise<void>, prepare: () => Promise<void>) {
   if (!image.check.ok) return
   set({ ...IDLE, phase: 'entering', image })
   if (kind === 'bootloader') return flashTo(device)
   try {
+    await prepare()
     await requestBootloader(device)
     await release()
   } catch (e) {
-    set({ phase: 'error', error: e instanceof Error ? e.message : String(e) })
+    fail(e)
     return
   }
   const iap = await waitForBootloader(8000)

@@ -480,6 +480,9 @@ export const zh: Messages = {
     error: '校准失败',
   },
   firmware: {
+    restored: '设置已恢复',
+    restoredText: '更新前读取了你的模式，并已重新保存到新固件中。',
+    restoreError: '无法恢复设置',
     updateMode: '升级模式',
     entering: '正在进入升级模式…',
     installed: '已安装',

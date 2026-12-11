@@ -479,6 +479,9 @@ export const de: Messages = {
     error: 'Kalibrierung fehlgeschlagen',
   },
   firmware: {
+    restored: 'Einstellungen wiederhergestellt',
+    restoredText: 'Deine Modi wurden vor dem Update gelesen und in der neuen Firmware erneut gespeichert.',
+    restoreError: 'Die Einstellungen konnten nicht wiederhergestellt werden',
     updateMode: 'Update-Modus',
     entering: 'Wechsel in den Update-Modus…',
     installed: 'Installiert',

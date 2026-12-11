@@ -479,6 +479,9 @@ export const pt: Messages = {
     error: 'A calibração falhou',
   },
   firmware: {
+    restored: 'Configuração restaurada',
+    restoredText: 'Seus modos foram lidos antes da atualização e salvos de novo no firmware novo.',
+    restoreError: 'Não foi possível restaurar a configuração',
     updateMode: 'Modo de atualização',
     entering: 'Entrando no modo de atualização…',
     installed: 'Instalado',

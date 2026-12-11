@@ -478,6 +478,9 @@ export const es = {
     error: 'Falló la calibración',
   },
   firmware: {
+    restored: 'Configuración restaurada',
+    restoredText: 'Tus modos se leyeron antes de actualizar y se volvieron a guardar en el firmware nuevo.',
+    restoreError: 'No se pudo restaurar la configuración',
     updateMode: 'Modo actualización',
     entering: 'Pasando a modo actualización…',
     installed: 'Instalado',

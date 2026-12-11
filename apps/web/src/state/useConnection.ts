@@ -1,7 +1,19 @@
 import { useCallback, useEffect, useRef, type Dispatch, type RefObject, type SetStateAction } from 'react'
-import { Air75Device, HID_FILTERS, PROTOCOL_VERSION, deviceKind, isWebHidAvailable } from '@open-air75he/protocol'
+import { Air75Device, HID_FILTERS, PROTOCOL_VERSION, deviceKind, isWebHidAvailable, type DeviceInfo } from '@open-air75he/protocol'
+import { toaster } from '../components/ui/toaster-store'
+import i18n from '../i18n'
 import type { KeyboardState } from './keyboardContext'
 import { INITIAL, message, readMode, readShared } from './keyboardData'
+import { restoreModes } from './modeBackup'
+
+/** After a firmware update: writes back the modes read before it, and says so. */
+async function restoreAfterUpdate(api: Air75Device, info: DeviceInfo) {
+  try {
+    if (await restoreModes(api, info)) toaster.create({ type: 'success', title: i18n.t('firmware.restored'), description: i18n.t('firmware.restoredText') })
+  } catch (e) {
+    toaster.create({ type: 'error', title: i18n.t('firmware.restoreError'), description: message(e) })
+  }
+}
 
 /** WebHID connection: pick (on request only), open and read the keyboard, and track unplugging. */
 /** How long to wait for the keyboard to come back after a restart. */
@@ -33,6 +45,7 @@ export function useConnection(setState: Dispatch<SetStateAction<KeyboardState>>,
         setState({ ...INITIAL, status: 'ready', device, kind, demo, api, info, outdated: true })
         return
       }
+      await restoreAfterUpdate(api, info)
       const all = await readMode(api, info)
       const [colorMode, shared] = await Promise.all([api.getColorMode(), readShared(api, info.macros)])
       modeIndexRef.current = all.mode.index

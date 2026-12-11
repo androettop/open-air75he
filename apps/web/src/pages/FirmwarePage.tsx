@@ -7,6 +7,7 @@ import { KeyboardStage } from '../app/stage'
 import { Hint, Panel, Section } from '../components/common/Panel'
 import { toaster } from '../components/ui/toaster-store'
 import { useLocale } from '../i18n'
+import { backupModes } from '../state/modeBackup'
 import { authorizeFlash, flashSnapshot, isFlashActive, resetFlash, startFlash, useFlashSession, type ChosenImage } from '../state/flashSession'
 import { useKeyboard } from '../state/keyboardContext'
 
@@ -47,11 +48,15 @@ function overall(p: FlashProgress): number {
 
 /** Flashing state lives in `flashSession` so it survives the update-mode reconnection. */
 function useFlasher() {
-  const { device, kind, release } = useKeyboard()
+  const { device, kind, api, info, outdated, release } = useKeyboard()
   const session = useFlashSession()
   const busy = session.phase === 'entering' || session.phase === 'flashing'
   const flash = async (img: ChosenImage) => {
-    if (device) await startFlash(img, device, kind, release)
+    // The modes are read now and written back when the keyboard returns (see `modeBackup`).
+    const backup = async () => {
+      if (api && info && !outdated) await backupModes(api, info)
+    }
+    if (device) await startFlash(img, device, kind, release, backup)
   }
   return { ...session, busy, flash }
 }
