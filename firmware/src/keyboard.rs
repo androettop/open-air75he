@@ -3,129 +3,37 @@
 //! within `TAP_MS` with no other key pressed meanwhile. Snap Tap: of a held pair, only the last
 //! pressed key is reported.
 //!
-//! A key whose code is a dynamic keystroke (`DKS + n`) is not pressed or released as a whole: it
-//! follows its depth across two points of the travel and presses, taps and releases up to four
-//! bindings. Each binding is a virtual key after the physical ones, so it goes through the same
-//! code as a real key press (any kind of keycode, Snap Tap by the physical key).
-//!
-//! Mod taps and toggle keys work the same way, with virtual keys of their own: a mod tap key is
-//! undecided until it is released (tap), held past its time or another key goes down (hold); a
-//! toggle key leaves its key held after a tap.
+//! Dynamic keystrokes, mod taps and toggle keys (`advkeys`) are not pressed or released as a
+//! whole: what they send are virtual keys after the physical ones, which go through the same code
+//! as a real key press (any kind of keycode; Snap Tap by the physical key).
 //!
 //! Gamepad keys do nothing here (see `gamepad.rs`) unless the gamepad is on and not exclusive:
 //! then the key also sends whatever it has on the layers below.
 
-use crate::config::{Config, Dks, DKS_BINDINGS, DKS_MIN, DKS_PRESS, DKS_RELEASE, DKS_SLOTS, DKS_TAP, LAYERS, MOD_TAPS, PAIR_DEEPER, PAIR_FIRST, PAIR_LAST, PAIR_NEUTRAL, TOGGLE_KEYS};
+use crate::advkeys::{self, AdvKeys};
+use crate::config::{Config, LAYERS, PAIR_DEEPER, PAIR_FIRST, PAIR_LAST, PAIR_NEUTRAL};
 use crate::keycodes::{self as kc, Kind};
 use crate::macros::Recorder;
 use crate::matrix::{Matrix, HYST, N};
 
-const TAP_MS: u32 = 200;
+/// A key released sooner than this was tapped (`LT`, toggle keys).
+pub const TAP_MS: u32 = 200;
 /// A held key that does nothing until released (see `swallow_held`).
 const SWALLOWED: u16 = 0xFFFF;
 
 /// Length of the NKRO keyboard report (see `NKRO_REPORT_DESC` in main.rs).
 pub const NKRO_LEN: usize = 17;
 
-/// Physical keys, then the virtual ones: one per dynamic keystroke binding (slot · 4 + binding),
-/// two per mod tap (tap, hold) and one per toggle key.
-const MT_BASE: usize = N + DKS_SLOTS * DKS_BINDINGS;
-const TK_BASE: usize = MT_BASE + MOD_TAPS * 2;
-const KEYS: usize = TK_BASE + TOGGLE_KEYS;
-/// No key.
-const NONE: u8 = 0xFF;
+/// Physical keys, then the virtual keys of the advanced ones (`advkeys`).
+const KEYS: usize = N + advkeys::VIRTUAL;
 /// Depth from which a key counts as bottomed out (Rapid Shift sends both keys of a pair then).
 const BOTTOMED: u16 = 235;
-
-/// A mod tap and the key using it.
-#[derive(Clone, Copy)]
-struct ModTapState {
-    key: u8,
-    /// 0 idle, 1 pressed and undecided, 2 hold.
-    phase: u8,
-    since: u32,
-    /// Its tap key is down for one report.
-    tap: bool,
-}
-
-impl ModTapState {
-    const IDLE: Self = Self { key: NONE, phase: 0, since: 0, tap: false };
-}
-
-/// A toggle key.
-#[derive(Clone, Copy)]
-struct ToggleState {
-    /// Key holding it down now (`NONE`: not held).
-    key: u8,
-    /// This press turned it off: it sends nothing.
-    off: bool,
-    /// Left on by a tap.
-    latched: bool,
-    since: u32,
-}
-
-impl ToggleState {
-    const IDLE: Self = Self { key: NONE, off: false, latched: false, since: 0 };
-}
-
-/// Where the key of a dynamic keystroke is in its travel, and what it holds.
-#[derive(Clone, Copy)]
-struct DksState {
-    /// Key using the slot (the last one that went near its first point).
-    key: u8,
-    /// 0 above the first point, 1 past it, 2 past the deep point.
-    stage: u8,
-    /// Bindings held (one bit each).
-    held: u8,
-    /// Bindings down for one report: taps, and holds released before a report carried them.
-    tap: u8,
-    /// Held bindings that no report has carried yet.
-    fresh: u8,
-}
-
-impl DksState {
-    const IDLE: Self = Self { key: 0xFF, stage: 0, held: 0, tap: 0, fresh: 0 };
-
-    fn release(&mut self, bits: u8) {
-        self.tap |= self.fresh & bits;
-        self.held &= !bits;
-        self.fresh &= !bits;
-    }
-
-    /// The key crossed point `p` (0 down past the first point, 1 down past the deep one, 2 back
-    /// up past the deep one, 3 back up past the first).
-    fn cross(&mut self, d: &Dks, p: u8) {
-        for b in 0..DKS_BINDINGS {
-            let bit = 1u8 << b;
-            if d.codes[b] == kc::NO {
-                continue;
-            }
-            match (d.actions[b] >> (2 * p)) & 3 {
-                DKS_TAP => {
-                    self.release(bit);
-                    self.tap |= bit;
-                }
-                DKS_PRESS => {
-                    self.held |= bit;
-                    self.fresh |= bit;
-                }
-                DKS_RELEASE => self.release(bit),
-                _ => {}
-            }
-        }
-        // Nothing stays held once the key is back up.
-        if p == 3 {
-            self.release(0xFF);
-        }
-    }
-}
 
 pub struct Keyboard {
     /// Code each key (physical or virtual) is holding down.
     active: [u16; KEYS],
-    dks: [DksState; DKS_SLOTS],
-    mod_taps: [ModTapState; MOD_TAPS],
-    toggles: [ToggleState; TOGGLE_KEYS],
+    /// Dynamic keystrokes, mod taps and toggle keys.
+    adv: AdvKeys,
     /// Keys of Rapid Shift pairs that lose to their deeper partner (one bit each).
     shallower: u128,
     /// Press order, for Snap Tap.
@@ -177,9 +85,7 @@ impl Keyboard {
     pub const fn new() -> Self {
         Self {
             active: [kc::NO; KEYS],
-            dks: [DksState::IDLE; DKS_SLOTS],
-            mod_taps: [ModTapState::IDLE; MOD_TAPS],
-            toggles: [ToggleState::IDLE; TOGGLE_KEYS],
+            adv: AdvKeys::new(),
             shallower: 0,
             seq: [0; KEYS],
             counter: 0,
@@ -212,12 +118,7 @@ impl Keyboard {
         self.held = [0; LAYERS];
         self.active = [kc::NO; KEYS];
         self.mouse_held = 0;
-        for s in self.dks.iter_mut() {
-            s.release(0xFF);
-            s.tap = 0;
-        }
-        self.mod_taps = [ModTapState::IDLE; MOD_TAPS];
-        self.toggles = [ToggleState::IDLE; TOGGLE_KEYS];
+        self.adv.reset();
         self.shallower = 0;
     }
 
@@ -234,11 +135,11 @@ impl Keyboard {
 
     /// Keycode of key `i` on the active layers (highest first, `TRNS` falls through).
     pub fn resolve(&self, i: usize, cfg: &Config) -> u16 {
-        self.resolve_where(i, cfg, |c| c != kc::TRNS)
+        Self::resolve_in(self.layer_mask(), i, cfg, |c| c != kc::TRNS)
     }
 
-    fn resolve_where(&self, i: usize, cfg: &Config, take: impl Fn(u16) -> bool) -> u16 {
-        let mask = self.layer_mask();
+    /// First keycode of key `i` that `take` accepts, from the highest layer of `mask` down.
+    fn resolve_in(mask: u8, i: usize, cfg: &Config, take: impl Fn(u16) -> bool) -> u16 {
         for layer in (0..LAYERS).rev() {
             if mask & (1 << layer) == 0 {
                 continue;
@@ -285,107 +186,19 @@ impl Keyboard {
         self.held[l] = if on { self.held[l].saturating_add(1) } else { self.held[l].saturating_sub(1) };
     }
 
-    /// Physical key behind key `i`: itself, or the key using a virtual key's slot (`>= N` if no
-    /// key is holding it: a latched toggle key).
+    /// Physical key behind key `i`: itself, or the one using a virtual key (`>= N` if none is).
     fn physical(&self, i: usize) -> usize {
         if i < N {
             i
-        } else if i < MT_BASE {
-            self.dks[(i - N) / DKS_BINDINGS].key as usize
-        } else if i < TK_BASE {
-            self.mod_taps[(i - MT_BASE) / 2].key as usize
         } else {
-            self.toggles[i - TK_BASE].key as usize
+            self.adv.key(i - N)
         }
     }
 
-    /// Virtual key `i` is down.
-    fn virtual_down(&self, i: usize) -> bool {
-        if i < MT_BASE {
-            let s = &self.dks[(i - N) / DKS_BINDINGS];
-            (s.held | s.tap) >> ((i - N) % DKS_BINDINGS) & 1 != 0
-        } else if i < TK_BASE {
-            let s = &self.mod_taps[(i - MT_BASE) / 2];
-            if (i - MT_BASE) % 2 == 0 { s.tap } else { s.phase == 2 }
-        } else {
-            let s = &self.toggles[i - TK_BASE];
-            s.latched || (s.key != NONE && !s.off)
-        }
-    }
-
-    /// Keycode of virtual key `i`.
-    fn virtual_code(i: usize, cfg: &Config) -> u16 {
-        if i < MT_BASE {
-            cfg.dks[(i - N) / DKS_BINDINGS].codes[(i - N) % DKS_BINDINGS]
-        } else if i < TK_BASE {
-            let t = &cfg.mod_taps[(i - MT_BASE) / 2];
-            if (i - MT_BASE) % 2 == 0 { t.tap } else { t.hold }
-        } else {
-            cfg.toggle_keys[i - TK_BASE]
-        }
-    }
-
-    /// Mod taps and toggle keys: claims the keys newly pressed on them and follows the ones in
-    /// use. `taken` = keys used by dynamic keystrokes. Returns the keys they own now.
-    fn update_tap_keys(&mut self, m: &Matrix, cfg: &Config, taken: u128, ms: u32) -> u128 {
-        let mut owned = 0u128;
-        for s in &self.mod_taps {
-            if s.phase != 0 {
-                owned |= 1 << s.key;
-            }
-        }
-        for s in &self.toggles {
-            if s.key != NONE {
-                owned |= 1 << s.key;
-            }
-        }
-        for i in 0..N {
-            if !m.is_pressed(i) || (taken | owned) >> i & 1 != 0 || self.active[i] != kc::NO {
-                continue;
-            }
-            let kind = kc::classify(self.resolve(i, cfg));
-            if matches!(kind, Kind::None) {
-                continue;
-            }
-            // Another key going down settles the undecided mod taps as holds.
-            for s in self.mod_taps.iter_mut().filter(|s| s.phase == 1) {
-                s.phase = 2;
-            }
-            match kind {
-                Kind::ModTap(n) if self.mod_taps[n as usize].phase == 0 => {
-                    let s = &mut self.mod_taps[n as usize];
-                    (s.key, s.phase, s.since) = (i as u8, 1, ms);
-                }
-                Kind::ToggleKey(n) if self.toggles[n as usize].key == NONE => {
-                    let s = &mut self.toggles[n as usize];
-                    // Pressing it while it is on turns it off.
-                    (s.key, s.off, s.since) = (i as u8, s.latched, ms);
-                    s.latched = false;
-                }
-                _ => continue,
-            }
-            owned |= 1 << i;
-            self.counter = self.counter.wrapping_add(1);
-            self.seq[i] = self.counter;
-        }
-        for (s, t) in self.mod_taps.iter_mut().zip(&cfg.mod_taps) {
-            if s.phase == 0 {
-                continue;
-            }
-            if !m.is_pressed(s.key as usize) {
-                s.tap = s.phase == 1;
-                s.phase = 0;
-            } else if s.phase == 1 && ms.wrapping_sub(s.since) >= t.term as u32 * 10 {
-                s.phase = 2;
-            }
-        }
-        for s in self.toggles.iter_mut() {
-            if s.key != NONE && !m.is_pressed(s.key as usize) {
-                s.latched = !s.off && ms.wrapping_sub(s.since) < TAP_MS;
-                s.key = NONE;
-            }
-        }
-        owned
+    /// Call when no report is waiting to be sent: every one carrying the taps of the advanced
+    /// keys has gone out. True if there were taps (they are released in the next update).
+    pub fn taps_reported(&mut self) -> bool {
+        self.adv.reported()
     }
 
     /// Rapid Shift pairs: of two held keys the shallower one is not sent. True if that changed.
@@ -415,89 +228,25 @@ impl Keyboard {
         changed
     }
 
-    /// Dynamic keystrokes: follows the depth of their keys. Returns the keys they own now (one
-    /// bit each), which don't act as normal keys.
-    fn update_dks(&mut self, m: &Matrix, cfg: &Config, ev: &mut Events) -> u128 {
-        // A key past its first point keeps its slot until it is back up, whatever the layers do.
-        let mut keys = 0u128;
-        for s in &self.dks {
-            if s.stage > 0 {
-                keys |= 1 << s.key;
-            }
-        }
-        // Keys on their way down whose code now is a dynamic keystroke take its slot if it is free.
-        for i in 0..N {
-            if m.depth(i) < DKS_MIN as u16 || keys >> i & 1 != 0 || self.active[i] != kc::NO {
-                continue;
-            }
-            if let Kind::Dks(n) = kc::classify(self.resolve(i, cfg)) {
-                keys |= 1 << i;
-                let s = &mut self.dks[n as usize];
-                if s.stage == 0 {
-                    s.key = i as u8;
-                }
-            }
-        }
-        for n in 0..DKS_SLOTS {
-            let mut s = self.dks[n];
-            if s.key as usize >= N || keys >> s.key & 1 == 0 {
-                continue;
-            }
-            let d = &cfg.dks[n];
-            let depth = m.depth(s.key as usize);
-            let (top, bottom) = (d.top as u16, d.bottom as u16);
-            // A fast press can cross both points in one scan.
-            for _ in 0..2 {
-                let point = match s.stage {
-                    0 if depth >= top => 0,
-                    1 if depth >= bottom => 1,
-                    2 if depth + HYST < bottom => 2,
-                    1 if depth + HYST < top => 3,
-                    _ => break,
-                };
-                s.stage = [1, 2, 1, 0][point as usize];
-                s.cross(d, point);
-                if point == 0 {
-                    // Press order of the physical key, for Snap Tap.
-                    self.counter = self.counter.wrapping_add(1);
-                    self.seq[s.key as usize] = self.counter;
-                }
-                ev.report_changed = true;
-            }
-            self.dks[n] = s;
-        }
-        keys
-    }
-
-    /// Call when no report is waiting to be sent: every one carrying the dynamic keystroke taps
-    /// has gone out. True if there were taps (they are released in the next update).
-    pub fn dks_reported(&mut self) -> bool {
-        let mut any = false;
-        for s in self.dks.iter_mut() {
-            any |= s.tap != 0;
-            s.tap = 0;
-            s.fresh = 0;
-        }
-        for s in self.mod_taps.iter_mut() {
-            any |= s.tap;
-            s.tap = false;
-        }
-        any
-    }
-
     pub fn update(&mut self, m: &Matrix, cfg: &Config, gp: GamepadKeys, ms: u32) -> Events {
         let mut ev = Events::default();
-        let mut owned = self.update_dks(m, cfg, &mut ev);
-        owned |= self.update_tap_keys(m, cfg, owned, ms);
+        let (mask, active) = (self.layer_mask(), &self.active);
+        // What a key not held yet would send, for the advanced keys to take theirs.
+        let scan = self.adv.scan(m, cfg, ms, |i| if active[i] != kc::NO { kc::NO } else { Self::resolve_in(mask, i, cfg, |c| c != kc::TRNS) });
+        ev.report_changed = scan.changed;
+        for i in (0..N).filter(|i| scan.pressed >> i & 1 != 0) {
+            self.counter = self.counter.wrapping_add(1);
+            self.seq[i] = self.counter;
+        }
         // Virtual keys first: a hold (a layer, a modifier) applies to the key that settled it.
         for i in (N..KEYS).chain(0..N) {
-            let pressed = if i < N { m.is_pressed(i) && owned >> i & 1 == 0 } else { self.virtual_down(i) };
+            let pressed = if i < N { m.is_pressed(i) && scan.owned >> i & 1 == 0 } else { self.adv.is_down(i - N) };
             let was = self.active[i] != kc::NO;
             if pressed && !was {
-                let mut code = if i < N { self.resolve(i, cfg) } else { Self::virtual_code(i, cfg) };
+                let mut code = if i < N { self.resolve(i, cfg) } else { AdvKeys::code(i - N, cfg) };
                 if i < N && gp.on && !gp.exclusive && matches!(kc::classify(code), Kind::Gamepad(_)) {
                     // Also type what the key has below its gamepad binding.
-                    let below = self.resolve_where(i, cfg, |c| c != kc::TRNS && !matches!(kc::classify(c), Kind::Gamepad(_)));
+                    let below = Self::resolve_in(self.layer_mask(), i, cfg, |c| c != kc::TRNS && !matches!(kc::classify(c), Kind::Gamepad(_)));
                     if below != kc::NO {
                         code = below;
                     }
@@ -570,13 +319,9 @@ impl Keyboard {
         self.tap.take().is_some()
     }
 
-    /// Physical key `k` is held: as a normal key, past the first point of a dynamic keystroke, as
-    /// the hold of a mod tap or on a toggle key.
+    /// Physical key `k` is held, as a normal key or as an advanced one.
     fn is_down(&self, k: usize) -> bool {
-        self.active[k] != kc::NO
-            || self.dks.iter().any(|s| s.stage > 0 && s.key as usize == k)
-            || self.mod_taps.iter().any(|s| s.phase == 2 && s.key as usize == k)
-            || self.toggles.iter().any(|s| !s.off && s.key as usize == k)
+        self.active[k] != kc::NO || self.adv.holds(k)
     }
 
     /// Snap Tap: physical key `i` is not sent because of the key it is paired with.

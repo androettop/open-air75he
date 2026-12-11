@@ -139,14 +139,14 @@ const MODE_BASE: u32 = 0x0803_D800;
 const GLOBAL_SECTOR: u32 = 0x0803_9000;
 /// Advanced keys of every mode, one mode after another: dynamic keystrokes, mod taps, toggle
 /// keys, Snap Tap pair modes.
-const DKS_SECTOR: u32 = 0x0803_7000;
-const ADV_LEN: usize = DKS_SLOTS * DKS_LEN + MOD_TAPS * MOD_TAP_LEN + TOGGLE_KEYS * 2 + SOCD_PAIRS;
-const DKS_BLOCK_LEN: usize = MODES * ADV_LEN;
+const ADVANCED_SECTOR: u32 = 0x0803_7000;
+const ADVANCED_LEN: usize = DKS_SLOTS * DKS_LEN + MOD_TAPS * MOD_TAP_LEN + TOGGLE_KEYS * 2 + SOCD_PAIRS;
+const ADVANCED_BLOCK_LEN: usize = MODES * ADVANCED_LEN;
 /// Where versions up to 1.3 stored it (read only: it is the bootloader's sector).
 const OLD_GLOBAL_SECTOR: u32 = safety::BOOT_MARKER_SECTOR;
 const MAGIC_MODE: u32 = 0x5046_3741; // "A7FP"
 const MAGIC_GLOBAL: u32 = 0x4C47_3741; // "A7GL"
-const MAGIC_DKS: u32 = 0x4B44_3741; // "A7DK"
+const MAGIC_ADVANCED: u32 = 0x4B41_3741; // "A7AK"
 const VERSION: u32 = 5;
 
 /// One mode.
@@ -162,7 +162,7 @@ pub struct Config {
     /// Snap Tap pairs are applied (stored inverted next to game mode).
     pub snap_tap: bool,
     pub name: [u8; NAME_LEN],
-    /// Dynamic keystrokes, used by the keys with a `DKS + n` keycode (stored in `DKS_SECTOR`).
+    /// Dynamic keystrokes, used by the keys with a `DKS + n` keycode (stored in `ADVANCED_SECTOR`).
     pub dks: [Dks; DKS_SLOTS],
     /// Mod taps, used by the keys with a `MOD_TAP + n` keycode.
     pub mod_taps: [ModTap; MOD_TAPS],
@@ -342,9 +342,9 @@ impl Config {
                 Self::deserialize_into(self, b);
             }
         }
-        if let Some(b) = flash_block(DKS_SECTOR, MAGIC_DKS, DKS_BLOCK_LEN) {
-            if b.len() == DKS_BLOCK_LEN {
-                self.read_advanced(&b[index.min(MODES - 1) * ADV_LEN..][..ADV_LEN]);
+        if let Some(b) = flash_block(ADVANCED_SECTOR, MAGIC_ADVANCED, ADVANCED_BLOCK_LEN) {
+            if b.len() == ADVANCED_BLOCK_LEN {
+                self.read_advanced(&b[index.min(MODES - 1) * ADVANCED_LEN..][..ADVANCED_LEN]);
             }
         }
     }
@@ -389,9 +389,9 @@ impl Config {
 }
 
 /// Writes every mode's advanced keys (nothing if they are already stored).
-pub fn save_dks(modes: &[Config; MODES]) {
-    write_block_with(DKS_SECTOR, MAGIC_DKS, DKS_BLOCK_LEN, |b| {
-        for (out, m) in b.chunks_exact_mut(ADV_LEN).zip(modes) {
+pub fn save_advanced(modes: &[Config; MODES]) {
+    write_block_with(ADVANCED_SECTOR, MAGIC_ADVANCED, ADVANCED_BLOCK_LEN, |b| {
+        for (out, m) in b.chunks_exact_mut(ADVANCED_LEN).zip(modes) {
             m.write_advanced(out);
         }
     });

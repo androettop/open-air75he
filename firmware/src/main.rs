@@ -11,6 +11,7 @@
 #![no_std]
 #![no_main]
 
+mod advkeys;
 mod clock;
 mod config;
 mod confproto;
@@ -152,7 +153,7 @@ impl State {
         for (i, p) in self.modes.iter().enumerate() {
             p.save(i);
         }
-        config::save_dks(&self.modes);
+        config::save_advanced(&self.modes);
     }
 
     /// Switches mode; unsaved changes to the previous one are kept in RAM.
@@ -750,8 +751,8 @@ fn main() -> ! {
                         pending_mouse = None;
                     }
                 }
-                // Dynamic keystroke taps end once every report carrying them has gone out.
-                if !pending_report && !pending_consumer && pending_mouse.is_none() && kbd.dks_reported() {
+                // Taps of the advanced keys end once every report carrying them has gone out.
+                if !pending_report && !pending_consumer && pending_mouse.is_none() && kbd.taps_reported() {
                     pending_report = true;
                     pending_consumer = true;
                 }
