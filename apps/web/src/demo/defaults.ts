@@ -1,6 +1,6 @@
 // Factory configuration of the three modes, as the firmware builds it (firmware/src/config.rs).
 
-import { DEFAULT_KEY_SETTINGS, KC_GAME_MODE, KC_RGB_BRIGHTER, KC_RGB_COLOR_MODE, KC_RGB_DIMMER, KC_RGB_NEXT_EFFECT, KC_RGB_NEXT_SIDE, KC_RGB_PRESET, KC_TRNS, KEY_LAYOUT, type DksKey, type KeySettings, type Lighting, type SocdPair } from '@open-air75he/protocol'
+import { DEFAULT_KEY_SETTINGS, KC_GAME_MODE, KC_RGB_BRIGHTER, KC_RGB_COLOR_MODE, KC_RGB_DIMMER, KC_RGB_NEXT_EFFECT, KC_RGB_NEXT_SIDE, KC_RGB_PRESET, KC_TRNS, DKS_SLOTS, KEY_LAYOUT, EMPTY_DKS, type Dks, type KeySettings, type Lighting, type SocdPair } from '@open-air75he/protocol'
 
 export const KEYS = KEY_LAYOUT.length
 export const LAYERS = 8
@@ -29,7 +29,7 @@ export interface ModeConfig {
   keymaps: number[][]
   keySettings: KeySettings[]
   socd: SocdPair[]
-  dks: DksKey[]
+  dks: Dks[]
   lighting: Lighting
   customColors: Rgb[]
   gameMode: boolean
@@ -97,7 +97,7 @@ export function factoryMode(index: number): ModeConfig {
     keymaps,
     keySettings: Array.from({ length: KEYS }, () => ({ ...settings })),
     socd: gaming ? [[keyIndex(0x04), keyIndex(0x07)]] : [],
-    dks: [],
+    dks: Array.from({ length: DKS_SLOTS }, () => EMPTY_DKS),
     lighting,
     customColors: Array.from({ length: KEYS }, (): Rgb => [255, 255, 255]),
     gameMode: gaming,

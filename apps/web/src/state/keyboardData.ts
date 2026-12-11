@@ -37,7 +37,7 @@ export async function readMode(api: Air75Device, info: DeviceInfo) {
     api.getMode(),
     api.getKeySettings(keys),
     api.getSocd(),
-    api.getDks(info.dksSlots, keys),
+    api.getDks(info.dksSlots),
     api.getLighting(),
     api.getCustomColors(keys),
     ...Array.from({ length: layers }, (_, layer) => api.getKeymap(layer, keys)),

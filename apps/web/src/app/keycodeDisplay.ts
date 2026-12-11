@@ -1,4 +1,4 @@
-import { describeKeycode, gamepadLayout, isGamepadCode, macroSlot, type GamepadStatus, type Locale, type MacroSummary } from '@open-air75he/protocol'
+import { describeKeycode, dksSlot, gamepadLayout, isGamepadCode, macroSlot, type GamepadStatus, type Locale, type MacroSummary } from '@open-air75he/protocol'
 import i18n from '../i18n'
 
 /** Gamepad input of a keycode, for `GamepadIcon` (the on / off key gets the controller icon). */
@@ -9,6 +9,7 @@ export function gamepadInput(code: number): number | null {
 
 /** Outline colors of gamepad and macro keys, on the keyboard and in the palette. */
 export const MACRO_TINT = '#d97706'
+export const DKS_TINT = '#0d9488'
 
 export interface KeycodeDisplay {
   label: string
@@ -29,7 +30,7 @@ export function keycodeDisplay(code: number, locale: Locale, macros: readonly (M
     const named = m.name.trim()
     return { label: named || info.label[locale], name: i18n.t('macros.keyName', { n, name: named || info.label[locale], lng: locale }), empty: false, tint: MACRO_TINT }
   }
-  return { label: info.label[locale], name: info.name[locale], empty: false }
+  return { label: info.label[locale], name: info.name[locale], empty: false, tint: dksSlot(code) !== null ? DKS_TINT : undefined }
 }
 
 /** The gamepad keys do nothing now: disabled, or enabled but waiting for a restart. */

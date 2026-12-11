@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type SetStateAction } from 'react'
-import { type ColorMode, type DksKey, type KeySettings, type Lighting, type SocdPair } from '@open-air75he/protocol'
+import { EMPTY_DKS, type ColorMode, type KeySettings, type Lighting, type SocdPair } from '@open-air75he/protocol'
 import type { ModeFile } from '../app/modeFile'
 import { History } from './history'
 import { AUTOSAVE_MS, INITIAL, readMode } from './keyboardData'
@@ -117,7 +117,8 @@ export function KeyboardProvider({ children }: { children: ReactNode }) {
         keySettings: new Map(p.keySettings.map((k, i) => [i, k])),
         customColors: new Map(p.customColors.map((c, i) => [i, c])),
         socd: p.socd,
-        dks: (p.dks ?? []).slice(0, stateRef.current.info?.dksSlots ?? 0),
+        // A file without them (or with fewer) clears the rest: its keymap may use any slot.
+        dks: new Map(stateRef.current.dks.map((_, i) => [i, p.dks?.[i] ?? EMPTY_DKS])),
         lighting: p.lighting,
         options: { gameMode: p.gameMode, snapTap: p.snapTap ?? true, brightness: p.brightness, name: p.name },
       }),
@@ -141,7 +142,6 @@ export function KeyboardProvider({ children }: { children: ReactNode }) {
 
   const setSocd = useCallback((pairs: readonly SocdPair[], opts?: ChangeOptions) => change({ socd: pairs }, opts), [change])
 
-  const setDks = useCallback((list: readonly DksKey[], opts?: ChangeOptions) => change({ dks: list }, opts), [change])
 
   const setLighting = useCallback((l: Lighting, opts?: ChangeOptions) => change({ lighting: l }, opts), [change])
 
@@ -224,7 +224,6 @@ export function KeyboardProvider({ children }: { children: ReactNode }) {
       setLayer,
       setKeySettings,
       setSocd,
-      setDks,
       setLighting,
       setCustomColors,
       setColorMode,
@@ -262,7 +261,6 @@ export function KeyboardProvider({ children }: { children: ReactNode }) {
       setLayer,
       setKeySettings,
       setSocd,
-      setDks,
       setLighting,
       setCustomColors,
       setColorMode,

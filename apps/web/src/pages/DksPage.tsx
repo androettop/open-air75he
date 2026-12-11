@@ -1,5 +1,5 @@
 import { useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent, type PointerEvent } from 'react'
-import { Box, Button, Grid, HStack, IconButton, Slider, Stack, Tabs, Text, chakra } from '@chakra-ui/react'
+import { Box, Button, Grid, HStack, IconButton, NativeSelect, Slider, Stack, Tabs, Text, chakra } from '@chakra-ui/react'
 import { useTranslation } from 'react-i18next'
 import type { IconType } from 'react-icons'
 import { LuArrowDown, LuArrowDownToLine, LuArrowUp, LuArrowUpFromLine, LuCpu, LuMousePointerClick, LuX } from 'react-icons/lu'
@@ -9,21 +9,29 @@ import {
   DKS_MIN,
   DKS_MIN_GAP,
   DKS_POINTS,
+  EMPTY_DKS,
+  KC_DKS,
+  KC_GAMEPAD_TOGGLE,
+  KC_NO,
+  KC_TRNS,
   KEYCODES,
   KEY_LAYOUT,
   clampDksPoints,
-  describeKeycode,
-  emptyDks,
+  dksSlot,
+  isGamepadCode,
   mmToUnits,
   unitsToMm,
+  type Dks,
   type DksBinding,
-  type DksKey,
   type KeycodeCategory,
   type KeycodeInfo,
   type Locale,
+  type MacroSummary,
 } from '@open-air75he/protocol'
 import { actionsOf, segmentAt, segmentsOf, withSegment } from '../app/dks'
-import { formatMm } from '../app/keys'
+import { keycodeDisplay } from '../app/keycodeDisplay'
+import { formatMm, resolveKey } from '../app/keys'
+import { layerColor, layerNameKey } from '../app/layers'
 import { navigate } from '../app/routes'
 import { KeyboardStage } from '../app/stage'
 import { HScroll } from '../components/common/HScroll'
@@ -35,7 +43,8 @@ import { Keycap } from '../components/keymap/Keycap'
 import { toaster } from '../components/ui/toaster-store'
 import { useTooltipScope } from '../components/ui/tooltip-scope'
 import { useLocale } from '../i18n'
-import { useKeyboard } from '../state/keyboardContext'
+import { useKeyboard, useKeyboardSelect } from '../state/keyboardContext'
+import { keyId } from '../state/patch'
 import { useDepthFeed, type LiveFeed } from '../state/live'
 import { LAYER_COLORS } from '../theme/system'
 
@@ -56,28 +65,35 @@ const POINTS: Record<Point, { icon: IconType; label: 'down' | 'bottomOut' | 'lif
   up: { icon: LuArrowUp, label: 'up', hint: 'upHint', deep: false },
 }
 
-/** Keys a binding can send: keyboard usages (the firmware stores one byte). */
-const HID_KEYS = KEYCODES.filter((k) => k.code >= 0x04 && k.code <= 0xe7)
-const PALETTE_ORDER: KeycodeCategory[] = ['letters', 'numbers', 'basic', 'modifiers', 'symbols', 'navigation', 'function', 'numpad']
-const PALETTE = PALETTE_ORDER.map((category) => ({ category, items: HID_KEYS.filter((k) => k.category === category) })).filter((g) => g.items.length > 0)
+/** A binding can send any key but gamepad inputs (they are read from the key itself), transparent and "none". */
+const bindable = (code: number) => code !== KC_NO && code !== KC_TRNS && !isGamepadCode(code) && code !== KC_GAMEPAD_TOGGLE && dksSlot(code) === null
+const PALETTE_ORDER: KeycodeCategory[] = ['letters', 'numbers', 'basic', 'modifiers', 'symbols', 'navigation', 'function', 'numpad', 'media', 'mouse', 'layers', 'lighting', 'settings', 'macros', 'special']
+const PALETTE = PALETTE_ORDER.map((category) => ({ category, items: KEYCODES.filter((k) => k.category === category && bindable(k.code)) })).filter((g) => g.items.length > 0)
 
 const errorText = (e: unknown) => (e instanceof Error ? e.message : String(e))
 const keyLabel = (i: number) => KEY_LAYOUT[i]?.label || KEY_LAYOUT[i]?.name || `#${i}`
 const slotColor = (slot: number) => LAYER_COLORS[slot % LAYER_COLORS.length]
-const codeLabel = (code: number, locale: Locale) => describeKeycode(code).label[locale]
 const isModifier = (code: number) => code >= 0xe0 && code <= 0xe7
+type Macros = readonly (MacroSummary | null)[]
+
+/** A key of the layer that is a dynamic keystroke, and the slot it uses. */
+interface Entry {
+  key: number
+  slot: number
+}
 
 /** The keys a dynamic key sends, e.g. `W · Shift`. */
-const summary = (d: DksKey, locale: Locale) =>
+const summary = (d: Dks, locale: Locale, macros: Macros) =>
   d.bindings
     .filter((b) => b.code !== 0 && b.actions.some((a) => a !== 'none'))
-    .map((b) => codeLabel(b.code, locale))
+    .map((b) => keycodeDisplay(b.code, locale, macros).label)
     .join(' · ')
 
-function SlotChip({ dks, slot, selected, onSelect, onRemove }: { dks: DksKey; slot: number; selected: boolean; onSelect: () => void; onRemove: () => void }) {
+function SlotChip({ dks, entry, selected, onSelect, onRemove }: { dks: Dks; entry: Entry; selected: boolean; onSelect: () => void; onRemove: () => void }) {
   const { t } = useTranslation()
   const locale = useLocale()
-  const color = slotColor(slot)
+  const macros = useKeyboardSelect((k) => k.macros)
+  const color = slotColor(entry.slot)
   return (
     <HStack gap="0" h="11" rounded="md" borderWidth={selected ? '2px' : '1px'} borderColor={selected ? 'brand.solid' : 'line.subtle'} bg={selected ? 'brand.subtle' : undefined} minW="0">
       <chakra.button
@@ -97,24 +113,15 @@ function SlotChip({ dks, slot, selected, onSelect, onRemove }: { dks: DksKey; sl
       >
         <Box w="1" alignSelf="stretch" my="2" rounded="full" flexShrink="0" style={{ background: color }} />
         <Text fontSize="sm" fontWeight="600" color="ink.strong" flexShrink="0">
-          {keyLabel(dks.key)}
+          {keyLabel(entry.key)}
         </Text>
         <Text fontSize="xs" color="ink.faint" truncate>
-          {summary(dks, locale) || t('dks.nothing')}
+          {summary(dks, locale, macros) || t('dks.nothing')}
         </Text>
       </chakra.button>
-      <IconButton size="xs" variant="ghost" color="ink.muted" aria-label={t('dks.remove', { key: keyLabel(dks.key) })} onClick={onRemove}>
+      <IconButton size="xs" variant="ghost" color="ink.muted" aria-label={t('dks.remove', { key: keyLabel(entry.key) })} onClick={onRemove}>
         <LuX />
       </IconButton>
-    </HStack>
-  )
-}
-
-function EmptyChip({ next }: { next: boolean }) {
-  const { t } = useTranslation()
-  return (
-    <HStack h="11" px="2.5" justify="center" rounded="md" borderWidth="1px" borderStyle="dashed" borderColor="line.subtle" color="ink.faint" fontSize="xs" minW="0">
-      <Text truncate>{next ? t('dks.emptySlot') : ''}</Text>
     </HStack>
   )
 }
@@ -142,18 +149,18 @@ function PointSlider({ label, units, min, max, color, onChange }: { label: strin
 }
 
 /** How far down the key is now: 0 above the first point, 1 past it, 2 past the deep one. */
-function useLiveStage(feed: LiveFeed<readonly number[]>, dks: DksKey): number {
+function useLiveStage(feed: LiveFeed<readonly number[]>, keyIndex: number, dks: Dks): number {
   return useSyncExternalStore(feed.subscribe, () => {
-    const d = (feed.get()[dks.key] ?? 0) * FULL
+    const d = (feed.get()[keyIndex] ?? 0) * FULL
     return d >= dks.bottom ? 2 : d >= dks.top ? 1 : 0
   })
 }
 
 /** Column headers of the editor: the four points, lit while the key is past them. */
-function PointHeaders({ dks, feed, color }: { dks: DksKey; feed: LiveFeed<readonly number[]>; color: string }) {
+function PointHeaders({ dks, keyIndex, feed, color }: { dks: Dks; keyIndex: number; feed: LiveFeed<readonly number[]>; color: string }) {
   const { t } = useTranslation()
   const locale = useLocale()
-  const stage = useLiveStage(feed, dks)
+  const stage = useLiveStage(feed, keyIndex, dks)
   return (
     <Grid templateColumns="repeat(4, minmax(0, 1fr))">
       {DKS_POINTS.map((p) => {
@@ -281,32 +288,37 @@ function Track({ binding, name, color, onChange }: TrackProps) {
 }
 
 interface EditorProps {
-  dks: DksKey
+  dks: Dks
+  /** Key using it, for the live position. */
+  keyIndex: number
   color: string
   feed: LiveFeed<readonly number[]>
   /** Binding whose key the palette changes. */
   binding: number
   onBinding: (b: number) => void
-  onChange: (d: DksKey) => void
+  onChange: (d: Dks) => void
 }
 
-function Editor({ dks, color, feed, binding, onBinding, onChange }: EditorProps) {
+function Editor({ dks, keyIndex, color, feed, binding, onBinding, onChange }: EditorProps) {
   const { t } = useTranslation()
   const locale = useLocale()
-  const setActions = (b: number, actions: DksBinding['actions']) => onChange({ ...dks, bindings: dks.bindings.map((x, i) => (i === b ? { ...x, actions } : x)) as unknown as DksKey['bindings'] })
+  const macros = useKeyboardSelect((k) => k.macros)
+  const setActions = (b: number, actions: DksBinding['actions']) => onChange({ ...dks, bindings: dks.bindings.map((x, i) => (i === b ? { ...x, actions } : x)) as unknown as Dks['bindings'] })
   return (
     <Stack gap="2">
       <Grid templateColumns="44px minmax(0, 1fr)" columnGap="3" rowGap="1.5" alignItems="center">
         <Box />
-        <PointHeaders dks={dks} feed={feed} color={color} />
+        <PointHeaders dks={dks} keyIndex={keyIndex} feed={feed} color={color} />
         {BINDINGS.map((i) => {
           const b = dks.bindings[i]
-          const name = b.code ? describeKeycode(b.code).name[locale] : t('dks.binding', { n: i + 1 })
+          const shown = keycodeDisplay(b.code, locale, macros)
+          const name = b.code ? shown.name : t('dks.binding', { n: i + 1 })
           return (
             <Box key={i} display="contents">
               <Keycap
                 size={36}
-                legend={b.code ? codeLabel(b.code, locale) : '+'}
+                legend={b.code ? shown.label : '+'}
+                tint={b.code ? shown.tint : undefined}
                 sublegend={isModifier(b.code) ? (b.code < 0xe4 ? t('palette.left') : t('palette.right')) : undefined}
                 empty={b.code === 0}
                 active={i === binding}
@@ -329,20 +341,26 @@ function Editor({ dks, color, feed, binding, onBinding, onChange }: EditorProps)
 function KeyPalette({ current, disabled, onPick }: { current: number; disabled: boolean; onPick: (code: number) => void }) {
   const { t } = useTranslation()
   const locale = useLocale()
+  const macros = useKeyboardSelect((k) => k.macros)
   const [tab, setTab] = useState<string>(PALETTE[0].category)
   const tips = useTooltipScope({ openDelay: 250 })
-  const cap = (k: KeycodeInfo) => (
-    <Keycap
-      key={k.code}
-      size={PALETTE_CAP}
-      legend={k.label[locale]}
-      sublegend={isModifier(k.code) ? (k.code < 0xe4 ? t('palette.left') : t('palette.right')) : undefined}
-      description={k.name[locale]}
-      active={k.code === current}
-      disabled={disabled}
-      onClick={() => onPick(k.code)}
-    />
-  )
+  const cap = (k: KeycodeInfo) => {
+    const d = keycodeDisplay(k.code, locale, macros)
+    return (
+      <Keycap
+        key={k.code}
+        size={PALETTE_CAP}
+        legend={d.label}
+        sublegend={isModifier(k.code) ? (k.code < 0xe4 ? t('palette.left') : t('palette.right')) : undefined}
+        tint={d.tint}
+        dim={d.empty}
+        description={d.name}
+        active={k.code === current}
+        disabled={disabled}
+        onClick={() => onPick(k.code)}
+      />
+    )
+  }
   return (
     <Tabs.Root value={tab} onValueChange={(e) => setTab(e.value)} lazyMount variant="line" size="sm" display="flex" flexDirection="column" flex="1" minH="0" gap="2" {...tips.props}>
       <HScroll active={tab}>
@@ -366,49 +384,17 @@ function KeyPalette({ current, disabled, onPick }: { current: number; disabled: 
   )
 }
 
-export default function DksPage() {
-  const { t } = useTranslation()
-  const { info, dks, setDks } = useKeyboard()
-  const keys = info?.keys ?? KEY_LAYOUT.length
-  const max = info?.dksSlots ?? 0
-  const feed = useDepthFeed(keys, max > 0)
-  const [selectedKey, setSelectedKey] = useState<number | null>(null)
-  const [binding, setBinding] = useState(0)
-
-  // The selected dynamic key, or the first one.
-  const slot = Math.max(0, dks.findIndex((d) => d.key === selectedKey))
-  const current = dks[slot] as DksKey | undefined
-  const full = dks.length >= max
-
-  const save = (next: readonly DksKey[]) => {
-    setDks(next).catch((e: unknown) => toaster.create({ type: 'error', title: t('dks.saveError'), description: errorText(e) }))
-  }
-  const update = (d: DksKey) => save(dks.map((x) => (x.key === d.key ? d : x)))
-  const select = (key: number) => {
-    setSelectedKey(key)
-    setBinding(0)
-  }
-
-  const onKeyGesture = (g: KeyGesture) => {
-    if (g.phase !== 'start' || max === 0) return
-    if (dks.some((d) => d.key === g.index)) {
-      select(g.index)
-    } else if (full) {
-      toaster.create({ type: 'warning', title: t('dks.full') })
-    } else {
-      save([...dks, emptyDks(g.index)])
-      select(g.index)
-    }
-  }
-
+/** How the keyboard shows the layer's dynamic keys, and their live depth. */
+function useStageLooks(entries: readonly Entry[], entry: Entry | undefined, dks: readonly Dks[], feed: LiveFeed<readonly number[]>) {
   const visuals = useMemo<KeyVisual[]>(
     () =>
       KEY_LAYOUT.map((pos) => {
-        const i = dks.findIndex((d) => d.key === pos.index)
-        if (i < 0) return { state: 'idle' }
-        return { tint: i === slot ? undefined : slotColor(i), state: i === slot ? 'selected' : 'idle', sublegend: 'DKS', marker: dks[i].top / FULL }
+        const e = entries.find((x) => x.key === pos.index)
+        if (!e) return { state: 'idle' }
+        const selected = e.key === entry?.key
+        return { tint: selected ? undefined : slotColor(e.slot), state: selected ? 'selected' : 'idle', sublegend: 'DKS', marker: (dks[e.slot]?.top ?? 0) / FULL }
       }),
-    [dks, slot],
+    [entries, entry, dks],
   )
 
   // Live depth on the keyboard: dynamic keys fill in their colour once past their first point.
@@ -418,12 +404,158 @@ export default function DksPage() {
       look: (i) => {
         const depth = feed.get()[i] ?? 0
         if (depth <= 0) return null
-        const s = dks.findIndex((d) => d.key === i)
-        return { fill: depth, fillColor: s >= 0 && depth * FULL >= dks[s].top ? slotColor(s) : IDLE_FILL }
+        const e = entries.find((x) => x.key === i)
+        return { fill: depth, fillColor: e && depth * FULL >= (dks[e.slot]?.top ?? FULL) ? slotColor(e.slot) : IDLE_FILL }
       },
     }),
-    [feed, dks],
+    [feed, entries, dks],
   )
+  return { visuals, live }
+}
+
+function LayerSelect({ layer, layers, onChange }: { layer: number; layers: number; onChange: (layer: number) => void }) {
+  const { t } = useTranslation()
+  return (
+    <HStack gap="2">
+      <Box boxSize="2.5" rounded="sm" flexShrink="0" style={{ background: layerColor(layer) }} />
+      <NativeSelect.Root size="sm">
+        <NativeSelect.Field value={layer} onChange={(e) => onChange(Number(e.currentTarget.value))} aria-label={t('dks.layer')}>
+          {Array.from({ length: layers }, (_, l) => l).map((l) => (
+            <option key={l} value={l}>
+              {t('dks.layer')} {l} · {t(layerNameKey(l))}
+            </option>
+          ))}
+        </NativeSelect.Field>
+        <NativeSelect.Indicator />
+      </NativeSelect.Root>
+    </HStack>
+  )
+}
+
+/** The dynamic keys of a layer and how to change them. */
+function useLayerDks(layer: number) {
+  const { t } = useTranslation()
+  const { info, dks, keymaps, change } = useKeyboard()
+  const max = Math.min(info?.dksSlots ?? 0, dks.length)
+
+  // Dynamic keys of this layer, and the slots in use on any layer.
+  const entries = useMemo<Entry[]>(
+    () =>
+      (keymaps[layer] ?? []).flatMap((code, key) => {
+        const slot = dksSlot(code)
+        return slot !== null && slot < max ? [{ key, slot }] : []
+      }),
+    [keymaps, layer, max],
+  )
+  const used = useMemo(() => new Set(keymaps.flatMap((codes) => codes.flatMap((c) => dksSlot(c) ?? []))), [keymaps])
+  const free = Array.from({ length: max }, (_, i) => i).find((i) => !used.has(i))
+
+  const fail = (e: unknown) => toaster.create({ type: 'error', title: t('dks.saveError'), description: errorText(e) })
+  const update = (slot: number, d: Dks) => {
+    change({ dks: new Map([[slot, d]]) }).catch(fail)
+  }
+
+  /** Makes `key` dynamic on this layer; it starts out sending what it sent, held all the way. */
+  const add = (key: number, slot: number) => {
+    const code = resolveKey(keymaps, (2 << layer) - 1, key).code
+    const first: DksBinding = bindable(code) ? { code, actions: ['press', 'none', 'none', 'release'] } : EMPTY_DKS.bindings[0]
+    const start: Dks = { ...EMPTY_DKS, bindings: [first, EMPTY_DKS.bindings[1], EMPTY_DKS.bindings[2], EMPTY_DKS.bindings[3]] }
+    change({ keymap: new Map([[keyId(layer, key), KC_DKS + slot]]), dks: new Map([[slot, start]]) }).catch(fail)
+  }
+
+  /** Back to a normal key: the first key it sent, or nothing. */
+  const remove = (e: Entry) => {
+    const code = dks[e.slot]?.bindings[0].code || (layer === 0 ? KC_NO : KC_TRNS)
+    change({ keymap: new Map([[keyId(layer, e.key), code]]) }).catch(fail)
+  }
+
+  return { max, dks, entries, used: used.size, free, update, add, remove }
+}
+
+interface KeyListProps {
+  layer: number
+  onLayer: (layer: number) => void
+  entries: readonly Entry[]
+  dks: readonly Dks[]
+  selected: Entry | undefined
+  count: number
+  max: number
+  full: boolean
+  onSelect: (key: number) => void
+  onRemove: (e: Entry) => void
+  onChange: (d: Dks) => void
+}
+
+/** Left column: layer, its dynamic keys, and the two points of the selected one. */
+function KeyList({ layer, onLayer, entries, dks, selected, count, max, full, onSelect, onRemove, onChange }: KeyListProps) {
+  const { t } = useTranslation()
+  const layers = useKeyboardSelect((k) => k.info?.layers ?? 8)
+  const current = selected && dks[selected.slot]
+  const color = slotColor(selected?.slot ?? 0)
+  return (
+    <Section
+      title={t('dks.title')}
+      minH="0"
+      aside={
+        <Text fontSize="xs" fontFamily="mono" color="ink.faint">
+          {t('dks.of', { count, max })}
+        </Text>
+      }
+    >
+      <LayerSelect layer={layer} layers={layers} onChange={onLayer} />
+      {entries.length > 0 && (
+        <Grid templateColumns="repeat(2, minmax(0, 1fr))" gap="2" overflowY="auto" minH="11" flexShrink="1" p="0.5" m="-0.5">
+          {entries.map((e) => (
+            <SlotChip key={e.key} dks={dks[e.slot]} entry={e} selected={e.key === selected?.key} onSelect={() => onSelect(e.key)} onRemove={() => onRemove(e)} />
+          ))}
+        </Grid>
+      )}
+      {current && (
+        <Stack gap="3" flexShrink="0">
+          <PointSlider label={t('dks.top')} units={current.top} min={DKS_MIN} max={DKS_MAX - DKS_MIN_GAP} color={color} onChange={(v) => onChange({ ...current, ...clampDksPoints(v, current.bottom, 'top') })} />
+          <PointSlider label={t('dks.bottom')} units={current.bottom} min={DKS_MIN + DKS_MIN_GAP} max={DKS_MAX} color={color} onChange={(v) => onChange({ ...current, ...clampDksPoints(current.top, v, 'bottom') })} />
+        </Stack>
+      )}
+      <HStack gap="2.5" align="flex-start" color={current ? 'ink.faint' : 'brand.fg'} fontSize="xs" flexShrink="0">
+        <Box pt="0.5" flexShrink="0">
+          <LuMousePointerClick />
+        </Box>
+        <Text lineHeight="1.4">{full ? t('dks.full') : t('dks.addHint')}</Text>
+      </HStack>
+    </Section>
+  )
+}
+
+export default function DksPage() {
+  const { t } = useTranslation()
+  const info = useKeyboardSelect((k) => k.info)
+  const [layer, setLayer] = useState(0)
+  const [selectedKey, setSelectedKey] = useState<number | null>(null)
+  const [binding, setBinding] = useState(0)
+  const { max, dks, entries, used, free, update, add, remove } = useLayerDks(layer)
+  const feed = useDepthFeed(info?.keys ?? KEY_LAYOUT.length, max > 0)
+
+  // The selected dynamic key, or the first one.
+  const entry = entries.find((e) => e.key === selectedKey) ?? entries[0]
+  const current = entry && dks[entry.slot]
+  const { visuals, live } = useStageLooks(entries, entry, dks, feed)
+
+  const select = (key: number) => {
+    setSelectedKey(key)
+    setBinding(0)
+  }
+  const selectLayer = (l: number) => {
+    setLayer(l)
+    setSelectedKey(null)
+    setBinding(0)
+  }
+  const onKeyGesture = (g: KeyGesture) => {
+    if (g.phase !== 'start') return
+    if (entries.some((e) => e.key === g.index)) return select(g.index)
+    if (free === undefined) return void toaster.create({ type: 'warning', title: t('dks.full') })
+    add(g.index, free)
+    select(g.index)
+  }
 
   if (info && max === 0) {
     return (
@@ -436,48 +568,18 @@ export default function DksPage() {
     )
   }
 
-  const color = slotColor(slot)
-  const points = (top: number, bottom: number, moved: 'top' | 'bottom') => current && update({ ...current, ...clampDksPoints(top, bottom, moved) })
-  const pick = (code: number) => {
-    if (!current) return
-    update({ ...current, bindings: current.bindings.map((b, i) => (i === binding ? { ...b, code } : b)) as unknown as DksKey['bindings'] })
-  }
+  const change = (d: Dks) => entry && update(entry.slot, d)
+  const code = current?.bindings[binding].code ?? 0
+  const pick = (c: number) => current && change({ ...current, bindings: current.bindings.map((b, i) => (i === binding ? { ...b, code: c } : b)) as unknown as Dks['bindings'] })
 
   return (
     <>
       <KeyboardStage ariaLabel={t('dks.keyboardAria')} visuals={visuals} live={live} onKeyGesture={onKeyGesture} />
       <Panel columns="minmax(0, 1fr) minmax(0, 1.5fr) minmax(0, 1.2fr)" flex="1" minH="0">
-        <Section
-          title={t('dks.title')}
-          aside={
-            <Text fontSize="xs" fontFamily="mono" color="ink.faint">
-              {t('dks.of', { count: dks.length, max })}
-            </Text>
-          }
-        >
-          <Grid templateColumns="repeat(2, minmax(0, 1fr))" gap="2">
-            {Array.from({ length: max }, (_, i) => {
-              const d = dks[i]
-              if (!d) return <EmptyChip key={`empty-${i}`} next={i === dks.length} />
-              return <SlotChip key={d.key} dks={d} slot={i} selected={i === slot} onSelect={() => select(d.key)} onRemove={() => save(dks.filter((x) => x !== d))} />
-            })}
-          </Grid>
-          {current ? (
-            <Stack gap="3">
-              <PointSlider label={t('dks.top')} units={current.top} min={DKS_MIN} max={DKS_MAX - DKS_MIN_GAP} color={color} onChange={(v) => points(v, current.bottom, 'top')} />
-              <PointSlider label={t('dks.bottom')} units={current.bottom} min={DKS_MIN + DKS_MIN_GAP} max={DKS_MAX} color={color} onChange={(v) => points(current.top, v, 'bottom')} />
-            </Stack>
-          ) : null}
-          <HStack gap="2.5" align="flex-start" color={current ? 'ink.faint' : 'brand.fg'} fontSize="xs">
-            <Box pt="0.5" flexShrink="0">
-              <LuMousePointerClick />
-            </Box>
-            <Text lineHeight="1.4">{full ? t('dks.full') : t('dks.addHint')}</Text>
-          </HStack>
-        </Section>
+        <KeyList layer={layer} onLayer={selectLayer} entries={entries} dks={dks} selected={entry} count={used} max={max} full={free === undefined} onSelect={select} onRemove={remove} onChange={change} />
         {current ? (
-          <Section title={t('dks.editorTitle', { key: keyLabel(current.key) })}>
-            <Editor key={current.key} dks={current} color={color} feed={feed} binding={binding} onBinding={setBinding} onChange={update} />
+          <Section title={t('dks.editorTitle', { key: keyLabel(entry.key) })}>
+            <Editor key={`${layer}:${entry.key}`} dks={current} keyIndex={entry.key} color={slotColor(entry.slot)} feed={feed} binding={binding} onBinding={setBinding} onChange={change} />
           </Section>
         ) : (
           <Section title={t('dks.introTitle')}>
@@ -491,15 +593,15 @@ export default function DksPage() {
           title={t('dks.paletteTitle', { n: binding + 1 })}
           minH="0"
           aside={
-            current && current.bindings[binding].code !== 0 ? (
+            code !== 0 && (
               <Button size="2xs" variant="ghost" color="ink.muted" onClick={() => pick(0)}>
                 {t('dks.clearKey')}
               </Button>
-            ) : undefined
+            )
           }
         >
-          <KeyPalette current={current?.bindings[binding].code ?? 0} disabled={!current} onPick={pick} />
-          {current ? <Hint>{t('dks.replaces')}</Hint> : null}
+          <KeyPalette current={code} disabled={!current} onPick={pick} />
+          {current && <Hint>{t('dks.replaces')}</Hint>}
         </Section>
       </Panel>
     </>

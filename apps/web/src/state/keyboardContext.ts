@@ -2,7 +2,7 @@ import { createContext, useContext, useSyncExternalStore } from 'react'
 import type { ModeFile } from '../app/modeFile'
 import type { History } from './history'
 import type { Patch } from './patch'
-import type { Air75Device, ColorMode, DeviceInfo, DeviceKind, DksKey, GamepadSettings, GamepadStatus, KeySettings, Lighting, Macro, MacroSummary, ModeState, SocdPair } from '@open-air75he/protocol'
+import type { Air75Device, ColorMode, DeviceInfo, DeviceKind, Dks, GamepadSettings, GamepadStatus, KeySettings, Lighting, Macro, MacroSummary, ModeState, SocdPair } from '@open-air75he/protocol'
 
 type ConnectionStatus = 'idle' | 'connecting' | 'ready' | 'error'
 
@@ -24,7 +24,8 @@ export interface KeyboardState {
   keySettings: KeySettings[]
   socd: SocdPair[]
   /** Dynamic keystroke keys. */
-  dks: DksKey[]
+  /** Dynamic keystrokes of the mode, one per slot (none on firmware without them). */
+  dks: Dks[]
   lighting: Lighting | null
   /** Per-key colors of the Custom effect. */
   customColors: [number, number, number][]
@@ -68,7 +69,6 @@ interface KeyboardActions {
   setLayer: (layer: number, codes: readonly number[], opts?: ChangeOptions) => Promise<void>
   setKeySettings: (changes: ReadonlyMap<number, KeySettings>, opts?: ChangeOptions) => Promise<void>
   setSocd: (pairs: readonly SocdPair[], opts?: ChangeOptions) => Promise<void>
-  setDks: (list: readonly DksKey[], opts?: ChangeOptions) => Promise<void>
   setLighting: (l: Lighting, opts?: ChangeOptions) => Promise<void>
   setCustomColors: (changes: ReadonlyMap<number, readonly [number, number, number]>, opts?: ChangeOptions) => Promise<void>
   setColorMode: (m: ColorMode, opts?: ChangeOptions) => Promise<void>

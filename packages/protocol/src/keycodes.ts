@@ -51,10 +51,14 @@ export const KC_MACRO = 0x2800
 export const MACRO_SLOTS = 32
 /** Locks the encrypted macros and routines (the keyboard asks for the passphrase again). */
 export const KC_LOCK = 0x2900
+/** `KC_DKS + n`: the key is dynamic keystroke n (what it sends depends on how deep it is). */
+export const KC_DKS = 0x2a00
+export const DKS_SLOTS = 16
 
 export const isGamepadCode = (code: number) => code >= KC_GAMEPAD && code <= 0x2619 && code !== KC_GAMEPAD + 11
 export const isMouseCode = (code: number) => (code >= KC_MOUSE && code <= KC_MOUSE + 4) || (code >= KC_MOUSE + 0x10 && code <= KC_MOUSE + 0x19)
 /** Macro slot of a macro keycode, or null. */
+export const dksSlot = (code: number): number | null => (code >= KC_DKS && code < KC_DKS + DKS_SLOTS ? code - KC_DKS : null)
 export const macroSlot = (code: number): number | null => (code >= KC_MACRO && code < KC_MACRO + MACRO_SLOTS ? code - KC_MACRO : null)
 
 /** Layer n while held. */
@@ -593,6 +597,7 @@ export const KEYCODES: readonly KeycodeInfo[] = [
   ...LAYER_CODES,
 ]
 
+const DKS_WORD = tr('Pulsación dinámica', 'Dynamic keystroke', 'Toque dinâmico', 'Frappe dynamique', 'Dynamischer Tastendruck', 'ダイナミックキーストローク', '动态键程')
 const BY_CODE = new Map(KEYCODES.map((k) => [k.code, k]))
 
 export function describeKeycode(code: number): KeycodeInfo {
@@ -608,6 +613,8 @@ export function describeKeycode(code: number): KeycodeInfo {
       category: 'layers',
     }
   }
+  const dks = dksSlot(code)
+  if (dks !== null) return { code, label: same(`DKS ${dks + 1}`), name: each((l) => `${DKS_WORD[l]} ${dks + 1}`), category: 'special' }
   const hex = `0x${code.toString(16).padStart(4, '0')}`
   return { code, label: same(hex), name: each((l) => `${CODE[l]} ${hex}`), category: 'special' }
 }
