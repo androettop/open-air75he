@@ -1,3 +1,9 @@
+## [1.10.0](https://github.com/androettop/open-air75he/compare/v1.9.0...v1.10.0) (2026-12-11)
+
+### Features
+
+* MIDI keys, touch sliders, magnetic field view and automatic calibration ([cbd4b12](https://github.com/androettop/open-air75he/commit/cbd4b12af19b2bb9bf86780cf11ccbb1abb3b097))
+
 ## [1.9.0](https://github.com/androettop/open-air75he/compare/v1.8.0...v1.9.0) (2026-12-11)
 
 ### Features
