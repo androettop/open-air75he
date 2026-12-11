@@ -1,7 +1,7 @@
 import { useRef, useState, type FormEvent } from 'react'
 import { Box, Button, CloseButton, Dialog, Field, HStack, IconButton, Input, Kbd, Menu, Portal, Spinner, Text, chakra } from '@chakra-ui/react'
 import { useTranslation } from 'react-i18next'
-import { LuCheck, LuChevronDown, LuDownload, LuLanguages, LuPencil, LuRedo2, LuRotateCcw, LuUndo2, LuUpload } from 'react-icons/lu'
+import { LuCheck, LuChevronDown, LuDownload, LuGamepad2, LuLanguages, LuPencil, LuRedo2, LuRotateCcw, LuUndo2, LuUpload } from 'react-icons/lu'
 import { LANGUAGES, useLocale } from '../i18n'
 import { toaster } from '../components/ui/toaster-store'
 import { Tooltip } from '../components/ui/tooltip'
@@ -74,10 +74,10 @@ function RenameDialog({ open, onClose }: { open: boolean; onClose: () => void })
   )
 }
 
-/** Active mode: switch, rename, export, import and reset. */
+/** Active mode: switch, game mode, rename, export, import and reset. */
 export function ModeMenu() {
   const { t } = useTranslation()
-  const { api, info, mode, switchMode, importMode, resetDefaults } = useKeyboard()
+  const { api, info, mode, switchMode, importMode, resetDefaults, setOptions } = useKeyboard()
   const [busy, setBusy] = useState(false)
   /** Every mode's name, read when the menu opens. */
   const [names, setNames] = useState<string[]>([])
@@ -155,6 +155,18 @@ export function ModeMenu() {
                   </Menu.Item>
                 ))}
               </Menu.ItemGroup>
+              <Menu.Separator />
+              <Menu.CheckboxItem
+                value="gameMode"
+                checked={mode.gameMode}
+                onCheckedChange={(gameMode) => void setOptions({ gameMode }).catch((e: unknown) => toaster.create({ type: 'error', title: t('topbar.gameModeError'), description: errorText(e) }))}
+              >
+                <LuGamepad2 /> {t('topbar.gameMode')}
+                <Box as="span" ms="auto" ps="4" fontSize="xs" color="ink.faint">
+                  Fn + G
+                </Box>
+                <Menu.ItemIndicator />
+              </Menu.CheckboxItem>
               <Menu.Separator />
               <Menu.Item value="rename" onSelect={() => setRenaming(true)}>
                 <LuPencil /> {t('topbar.rename')}

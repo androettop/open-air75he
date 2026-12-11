@@ -10,7 +10,7 @@ export function gamepadInput(code: number): number | null {
 /** Outline colors of gamepad and macro keys, on the keyboard and in the palette. */
 export const MACRO_TINT = '#d97706'
 /** Keys with an advanced function: dynamic keystroke, mod tap, toggle key. */
-export const ADVANCED_TINT = '#0d9488'
+export const ADVANCED_TINT = '#eab308'
 
 export interface KeycodeDisplay {
   label: string

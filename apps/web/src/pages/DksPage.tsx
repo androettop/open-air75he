@@ -25,6 +25,8 @@ const IDLE_FILL = '#9e9ea7'
 const STEP_MM = 0.05
 /** Diameter of a tap, and height of a hold bar (px). */
 const NODE = 22
+/** Height of a binding's row (px). */
+const ROW = 34
 const BINDINGS = [0, 1, 2, 3] as const
 const COLOR = ADVANCED_TINT
 
@@ -170,7 +172,7 @@ function Track({ binding, name, color, onChange }: TrackProps) {
   const preview = drag && { from: Math.min(drag.from, drag.to), to: Math.max(drag.from, drag.to) }
 
   return (
-    <Box ref={track} position="relative" h="9" cursor="pointer" touchAction="none" onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onPointerCancel={() => setDrag(null)}>
+    <Box ref={track} position="relative" cursor="pointer" style={{ height: ROW }} touchAction="none" onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onPointerCancel={() => setDrag(null)}>
       {/* Rail through the four points. */}
       <Box aria-hidden position="absolute" top="50%" h="1px" bg="line.subtle" style={{ left: '12.5%', right: '12.5%' }} />
       <Grid templateColumns="repeat(4, minmax(0, 1fr))" h="full">
@@ -224,8 +226,7 @@ function Editor({ dks, keyIndex, color, feed, binding, onBinding, onChange }: Ed
   const macros = useKeyboardSelect((k) => k.macros)
   const setActions = (b: number, actions: DksBinding['actions']) => onChange({ ...dks, bindings: dks.bindings.map((x, i) => (i === b ? { ...x, actions } : x)) as unknown as Dks['bindings'] })
   return (
-    <Stack gap="2">
-      <Grid templateColumns="44px minmax(0, 1fr)" columnGap="3" rowGap="1.5" alignItems="center">
+    <Grid templateColumns="44px minmax(0, 1fr)" columnGap="3" rowGap="1" alignItems="center">
         <Box />
         <PointHeaders dks={dks} keyIndex={keyIndex} feed={feed} color={color} />
         {BINDINGS.map((i) => {
@@ -235,7 +236,7 @@ function Editor({ dks, keyIndex, color, feed, binding, onBinding, onChange }: Ed
           return (
             <Box key={i} display="contents">
               <Keycap
-                size={36}
+                size={ROW}
                 legend={b.code ? shown.label : '+'}
                 tint={b.code ? shown.tint : undefined}
                 sublegend={isModifier(b.code) ? (b.code < 0xe4 ? t('palette.left') : t('palette.right')) : undefined}
@@ -250,9 +251,7 @@ function Editor({ dks, keyIndex, color, feed, binding, onBinding, onChange }: Ed
             </Box>
           )
         })}
-      </Grid>
-      <Hint>{t('dks.gridHint')}</Hint>
-    </Stack>
+    </Grid>
   )
 }
 
@@ -362,14 +361,14 @@ export default function DksPage() {
           addHint={t('dks.addHint')}
         >
           {current && (
-            <Stack gap="3" flexShrink="0">
+            <Stack gap="1" flexShrink="0">
               <PointSlider label={t('dks.top')} units={current.top} min={DKS_MIN} max={DKS_MAX - DKS_MIN_GAP} color={COLOR} onChange={(v) => change({ ...current, ...clampDksPoints(v, current.bottom, 'top') })} />
               <PointSlider label={t('dks.bottom')} units={current.bottom} min={DKS_MIN + DKS_MIN_GAP} max={DKS_MAX} color={COLOR} onChange={(v) => change({ ...current, ...clampDksPoints(current.top, v, 'bottom') })} />
             </Stack>
           )}
         </KeyList>
         {current ? (
-          <Section title={t('dks.editorTitle', { key: keyLabel(entry.key) })}>
+          <Section title={t('dks.editorTitle', { key: keyLabel(entry.key) })} aside={<Hint>{t('dks.gridHint')}</Hint>}>
             <Editor key={`${layer}:${entry.key}`} dks={current} keyIndex={entry.key} color={COLOR} feed={feed} binding={binding} onBinding={setBinding} onChange={change} />
           </Section>
         ) : (

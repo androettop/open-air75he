@@ -211,12 +211,15 @@ export function KeyList({ title, count, max, layer, onLayer, entries, selected, 
         </KeyChips>
       )}
       {children}
-      <HStack gap="2.5" align="flex-start" color={selected ? 'ink.faint' : 'brand.fg'} fontSize="xs" flexShrink="0">
-        <Box pt="0.5" flexShrink="0">
-          <LuMousePointerClick />
-        </Box>
-        <Text lineHeight="1.4">{count >= max ? t('advanced.full') : addHint}</Text>
-      </HStack>
+      {/* How to start; once there are keys, only that there is no room for more. */}
+      {(entries.length === 0 || count >= max) && (
+        <HStack gap="2.5" align="flex-start" color="brand.fg" fontSize="xs" flexShrink="0">
+          <Box pt="0.5" flexShrink="0">
+            <LuMousePointerClick />
+          </Box>
+          <Text lineHeight="1.4">{count >= max ? t('advanced.full') : addHint}</Text>
+        </HStack>
+      )}
     </Section>
   )
 }

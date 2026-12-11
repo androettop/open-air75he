@@ -1,7 +1,7 @@
 import { useMemo, useRef, useState } from 'react'
-import { Box, Button, Grid, HStack, IconButton, Kbd, NativeSelect, Stack, Switch, Text } from '@chakra-ui/react'
+import { Box, Button, Grid, HStack, IconButton, NativeSelect, Stack, Switch, Text } from '@chakra-ui/react'
 import { Trans, useTranslation } from 'react-i18next'
-import { LuArrowLeftRight, LuGamepad2, LuMousePointerClick, LuPlus, LuX } from 'react-icons/lu'
+import { LuArrowLeftRight, LuMousePointerClick, LuPlus, LuX } from 'react-icons/lu'
 import { KEY_LAYOUT, SOCD_MODES, type SocdMode, type SocdPair } from '@open-air75he/protocol'
 import { keyIndex } from '../app/keys'
 import { KeyboardStage } from '../app/stage'
@@ -108,48 +108,6 @@ function EmptySlot({ from, to, next }: { from: number | null; to: number | null;
         <Text truncate>{next ? t('snaptap.emptySlot') : ''}</Text>
       )}
     </HStack>
-  )
-}
-
-function GameModeSection() {
-  const { t } = useTranslation()
-  const { mode, setOptions } = useKeyboard()
-  if (!mode) return null
-  const change = (gameMode: boolean) =>
-    setOptions({ gameMode }).catch((err: unknown) => toaster.create({ type: 'error', title: t('snaptap.gameModeError'), description: errorText(err) }))
-  return (
-    <Section
-      title={t('snaptap.gameMode')}
-      aside={
-        <HStack gap="1" fontSize="xs">
-          <Kbd size="sm">Fn</Kbd>+<Kbd size="sm">G</Kbd>
-        </HStack>
-      }
-    >
-      <Stack gap="3" p="3" rounded="md" borderWidth="1px" borderColor={mode.gameMode ? 'brand.solid' : 'line.subtle'}>
-        <HStack gap="3">
-          <Box display="grid" placeItems="center" boxSize="9" rounded="md" borderWidth="1px" borderColor="line.subtle" color={mode.gameMode ? 'brand.fg' : 'ink.muted'} flexShrink="0" fontSize="lg">
-            <LuGamepad2 />
-          </Box>
-          <Stack gap="0" flex="1" minW="0">
-            <Text fontSize="sm" fontWeight="600" color="ink.strong">
-              {t('snaptap.gameModeSwitch')}
-            </Text>
-            <Text fontSize="xs" color={mode.gameMode ? 'brand.fg' : 'ink.faint'}>
-              {mode.gameMode ? t('snaptap.gameModeOn') : t('snaptap.gameModeOff')}
-            </Text>
-          </Stack>
-          <Switch.Root checked={mode.gameMode} onCheckedChange={(e) => void change(e.checked)} colorPalette="brand">
-            <Switch.HiddenInput />
-            <Switch.Control>
-              <Switch.Thumb />
-            </Switch.Control>
-            <Switch.Label srOnly>{t('snaptap.gameModeSwitch')}</Switch.Label>
-          </Switch.Root>
-        </HStack>
-      </Stack>
-      <Hint>{t('snaptap.gameModeText')}</Hint>
-    </Section>
   )
 }
 
@@ -267,7 +225,7 @@ export default function SnapTapPage() {
     <>
       <KeyboardStage ariaLabel={t('snaptap.keyboardAria')} visuals={visuals} onKeyGesture={onKeyGesture} drag />
       <AdvancedNav />
-      <Panel columns="minmax(0, 2.4fr) minmax(0, 1fr) minmax(0, 1.1fr)" flex="1" minH="0">
+      <Panel columns="minmax(0, 3fr) minmax(0, 1fr)" flex="1" minH="0">
         <Section
           title={t('snaptap.title')}
           aside={
@@ -323,7 +281,6 @@ export default function SnapTapPage() {
           <Hint>{enabled ? t('snaptap.description') : t('snaptap.offHint')}</Hint>
           {pairModes && enabled && <Hint>{t('snaptap.modesHint')}</Hint>}
         </Section>
-        <GameModeSection />
       </Panel>
     </>
   )
