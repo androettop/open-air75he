@@ -8,7 +8,7 @@ import { SectionTabs } from './app/SectionTabs'
 import { InterferenceBackdrop } from './app/InterferenceBackdrop'
 import { StageHost } from './app/stage'
 import CalibrationPage from './pages/CalibrationPage'
-import DksPage from './pages/DksPage'
+import AdvancedPage from './pages/AdvancedPage'
 import FirmwarePage from './pages/FirmwarePage'
 import KeymapPage from './pages/KeymapPage'
 import GamepadPage from './pages/GamepadPage'
@@ -18,7 +18,6 @@ import PerformancePage from './pages/PerformancePage'
 import RoutinesPage from './pages/RoutinesPage'
 import SecurityPage from './pages/SecurityPage'
 import { SecureGate } from './components/security/SecureGate'
-import SnapTapPage from './pages/SnapTapPage'
 import TesterPage from './pages/TesterPage'
 import { isFlashActive, useFlashSession } from './state/flashSession'
 import { useKeyboard, useKeyboardSelect } from './state/keyboardContext'
@@ -40,8 +39,7 @@ const GatedRoutines = () => (
 const PAGES: Record<RouteId, ComponentType> = {
   keymap: KeymapPage,
   performance: PerformancePage,
-  dks: DksPage,
-  snaptap: SnapTapPage,
+  advanced: AdvancedPage,
   lighting: LightingPage,
   macros: GatedMacros,
   gamepad: GamepadPage,

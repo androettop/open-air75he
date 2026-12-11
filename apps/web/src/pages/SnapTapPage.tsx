@@ -1,10 +1,11 @@
 import { useMemo, useRef, useState } from 'react'
-import { Box, Button, Grid, HStack, IconButton, Kbd, Stack, Switch, Text } from '@chakra-ui/react'
+import { Box, Button, Grid, HStack, IconButton, Kbd, NativeSelect, Stack, Switch, Text } from '@chakra-ui/react'
 import { Trans, useTranslation } from 'react-i18next'
 import { LuArrowLeftRight, LuGamepad2, LuMousePointerClick, LuPlus, LuX } from 'react-icons/lu'
-import { KEY_LAYOUT, type SocdPair } from '@open-air75he/protocol'
+import { KEY_LAYOUT, SOCD_MODES, type SocdMode, type SocdPair } from '@open-air75he/protocol'
 import { keyIndex } from '../app/keys'
 import { KeyboardStage } from '../app/stage'
+import { AdvancedNav } from '../components/advanced/shared'
 import { Hint, Panel, Section } from '../components/common/Panel'
 import { type KeyGesture, type KeyVisual } from '../components/keyboard/KeyboardView'
 import { toaster } from '../components/ui/toaster-store'
@@ -46,23 +47,47 @@ function Cap({ children, color }: { children: string; color?: string }) {
   )
 }
 
-function PairSlot({ a, b, index, onRemove }: { a: number; b: number; index: number; onRemove: () => void }) {
+interface PairSlotProps {
+  a: number
+  b: number
+  index: number
+  /** How the pair picks its key; undefined on firmware where it is always the last one pressed. */
+  mode?: SocdMode
+  onMode: (mode: SocdMode) => void
+  onRemove: () => void
+}
+
+function PairSlot({ a, b, index, mode, onMode, onRemove }: PairSlotProps) {
   const { t } = useTranslation()
   const color = pairColor(index)
+  const names = { a: keyLabel(a), b: keyLabel(b) }
   return (
-    <HStack gap="2" ps="2.5" pe="1" h="14" rounded="md" borderWidth="1px" borderColor="line.subtle" minW="0">
-      <Box w="1" alignSelf="stretch" my="2" rounded="full" flexShrink="0" style={{ background: color }} />
-      <HStack gap="1.5" flex="1" minW="0" justify="center">
-        <Cap color={color}>{keyLabel(a)}</Cap>
-        <Box color="ink.faint" flexShrink="0">
-          <LuArrowLeftRight />
-        </Box>
-        <Cap color={color}>{keyLabel(b)}</Cap>
+    <Stack gap="1" ps="2.5" pe="1" py="1" minH="14" justify="center" rounded="md" borderWidth="1px" borderColor="line.subtle" minW="0" borderLeftWidth="4px" style={{ borderLeftColor: color }}>
+      <HStack gap="2" minW="0">
+        <HStack gap="1.5" flex="1" minW="0" justify="center">
+          <Cap color={color}>{names.a}</Cap>
+          <Box color="ink.faint" flexShrink="0">
+            <LuArrowLeftRight />
+          </Box>
+          <Cap color={color}>{names.b}</Cap>
+        </HStack>
+        <IconButton size="xs" variant="ghost" color="ink.muted" aria-label={t('snaptap.remove', names)} onClick={onRemove}>
+          <LuX />
+        </IconButton>
       </HStack>
-      <IconButton size="xs" variant="ghost" color="ink.muted" aria-label={t('snaptap.remove', { a: keyLabel(a), b: keyLabel(b) })} onClick={onRemove}>
-        <LuX />
-      </IconButton>
-    </HStack>
+      {mode && (
+        <NativeSelect.Root size="xs" pe="1.5">
+          <NativeSelect.Field value={mode} onChange={(e) => onMode(e.currentTarget.value as SocdMode)} aria-label={t('snaptap.mode', names)}>
+            {SOCD_MODES.map((m) => (
+              <option key={m} value={m}>
+                {t(`snaptap.modes.${m}`, names)}
+              </option>
+            ))}
+          </NativeSelect.Field>
+          <NativeSelect.Indicator />
+        </NativeSelect.Root>
+      )}
+    </Stack>
   )
 }
 
@@ -129,9 +154,58 @@ function GameModeSection() {
   )
 }
 
+/** The mode's pairs, the mode of each, and how to save them. */
+function usePairs() {
+  const { t } = useTranslation()
+  const { info, socd, socdModes, setSocd } = useKeyboard()
+  const pairModes = info?.pairModes ?? false
+  /** Saves the pairs with the mode of each (`modes` by position; `last` where missing). */
+  const save = async (pairs: readonly SocdPair[], modes: readonly SocdMode[] = socdModes) => {
+    try {
+      await setSocd(pairs, pairModes ? socdModes.map((_, i) => (i < pairs.length ? (modes[i] ?? 'last') : 'last')) : undefined)
+    } catch (e) {
+      toaster.create({ type: 'error', title: t('snaptap.saveError'), description: errorText(e) })
+    }
+  }
+  return { socd, socdModes, pairModes, max: info?.socdPairs ?? 8, save }
+}
+
+interface PairGridProps {
+  enabled: boolean
+  /** Pair being made: its first key, and the key under the pointer. */
+  pending: number | null
+  target: number | null
+}
+
+/** Every pair slot: the pairs, then the free ones. */
+function PairGrid({ enabled, pending, target }: PairGridProps) {
+  const { t } = useTranslation()
+  const { socd, socdModes, pairModes, max, save } = usePairs()
+  return (
+    <Grid templateColumns="repeat(4, minmax(0, 1fr))" gap="2" opacity={enabled ? 1 : 0.5} title={enabled ? undefined : t('snaptap.offHint')}>
+      {Array.from({ length: max }, (_, i) => i).map((i) => {
+        const pair = socd[i]
+        if (!pair) return <EmptySlot key={`empty-${i}`} from={pending} to={target} next={i === socd.length} />
+        return (
+          <PairSlot
+            key={`${pair[0]}-${pair[1]}`}
+            a={pair[0]}
+            b={pair[1]}
+            index={i}
+            mode={pairModes ? (socdModes[i] ?? 'last') : undefined}
+            onMode={(m) => void save(socd, socdModes.map((x, j) => (j === i ? m : x)))}
+            onRemove={() => void save(socd.filter((_, j) => j !== i), socdModes.filter((_, j) => j !== i))}
+          />
+        )
+      })}
+    </Grid>
+  )
+}
+
 export default function SnapTapPage() {
   const { t } = useTranslation()
-  const { info, socd, mode, setSocd, setOptions } = useKeyboard()
+  const { mode, setOptions } = useKeyboard()
+  const { socd, socdModes, pairModes, max, save } = usePairs()
   const enabled = mode?.snapTap ?? true
   const setEnabled = (snapTap: boolean) =>
     setOptions({ snapTap }).catch((err: unknown) => toaster.create({ type: 'error', title: t('snaptap.saveError'), description: errorText(err) }))
@@ -140,16 +214,6 @@ export default function SnapTapPage() {
   const [target, setTarget] = useState<number | null>(null)
   /** The current gesture started on this key, which was already pending before it. */
   const gesture = useRef<{ from: number; wasPending: boolean } | null>(null)
-  const max = info?.socdPairs ?? 8
-
-  const save = async (pairs: readonly SocdPair[]) => {
-    try {
-      await setSocd(pairs)
-    } catch (e) {
-      toaster.create({ type: 'error', title: t('snaptap.saveError'), description: errorText(e) })
-    }
-  }
-
   const used = useMemo(() => new Map(socd.flatMap(([a, b], p) => [[a, p] as const, [b, p] as const])), [socd])
   const full = socd.length >= max
 
@@ -158,7 +222,7 @@ export default function SnapTapPage() {
       toaster.create({ type: 'warning', title: t('snaptap.invalid'), description: t('snaptap.invalidText', { max }) })
       return
     }
-    void save([...socd, [a, b]])
+    void save([...socd, [a, b]], [...socdModes.slice(0, socd.length), 'last'])
   }
 
   // Click two keys, or press on one and release on the other.
@@ -202,11 +266,10 @@ export default function SnapTapPage() {
     [used, socd, pending, target],
   )
 
-  const slots = Array.from({ length: max }, (_, i) => i)
-
   return (
     <>
       <KeyboardStage ariaLabel={t('snaptap.keyboardAria')} visuals={visuals} onKeyGesture={onKeyGesture} drag />
+      <AdvancedNav />
       <Panel columns="minmax(0, 2.4fr) minmax(0, 1fr) minmax(0, 1.1fr)" flex="1" minH="0">
         <Section
           title={t('snaptap.title')}
@@ -245,13 +308,7 @@ export default function SnapTapPage() {
               </Button>
             )}
           </HStack>
-          <Grid templateColumns="repeat(4, minmax(0, 1fr))" gap="2" opacity={enabled ? 1 : 0.5} title={enabled ? undefined : t('snaptap.offHint')}>
-            {slots.map((i) => {
-              const pair = socd[i]
-              if (pair) return <PairSlot key={`${pair[0]}-${pair[1]}`} a={pair[0]} b={pair[1]} index={i} onRemove={() => void save(socd.filter((_, j) => j !== i))} />
-              return <EmptySlot key={`empty-${i}`} from={pending} to={target} next={i === socd.length} />
-            })}
-          </Grid>
+          <PairGrid enabled={enabled} pending={pending} target={target} />
         </Section>
         <Section title={t('snaptap.quickTitle')}>
           <Grid templateColumns="repeat(2, minmax(0, 1fr))" gap="1.5">
@@ -267,6 +324,7 @@ export default function SnapTapPage() {
             })}
           </Grid>
           <Hint>{enabled ? t('snaptap.description') : t('snaptap.offHint')}</Hint>
+          {pairModes && enabled && <Hint>{t('snaptap.modesHint')}</Hint>}
         </Section>
         <GameModeSection />
       </Panel>

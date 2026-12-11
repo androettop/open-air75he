@@ -340,7 +340,7 @@ function Assignment({ layer, selected, code }: { layer: number; selected: number
         size={60}
         icon={pad !== null ? <GamepadIcon input={pad} /> : undefined}
         legend={code === KC_TRNS ? '▽' : shown.label}
-        sublegend={target !== undefined ? `L${target}` : undefined}
+        sublegend={target !== undefined ? `L${target}` : shown.sub}
         tint={target !== undefined ? layerColor(target) : shown.tint}
         dim={code === KC_TRNS || code === KC_NO}
         empty={shown.empty}
@@ -620,7 +620,7 @@ export default function KeymapPage() {
         return {
           legend: code === KC_NO ? '' : d.label,
           padInput: gamepadInput(code) ?? undefined,
-          sublegend: target !== undefined ? `L${target}` : d.empty ? '∅' : undefined,
+          sublegend: target !== undefined ? `L${target}` : d.empty ? '∅' : d.sub,
           tint: target !== undefined ? layerColor(target) : d.tint,
           state: i === selected ? 'selected' : d.empty ? 'dim' : 'idle',
         }

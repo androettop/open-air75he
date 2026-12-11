@@ -1,8 +1,8 @@
 import { useSyncExternalStore } from 'react'
 import type { IconType } from 'react-icons'
-import { LuActivity, LuCpu, LuGamepad2, LuGauge, LuLayers, LuLayers2, LuRuler, LuShieldCheck, LuSparkles, LuSwords, LuWorkflow, LuZap } from 'react-icons/lu'
+import { LuActivity, LuCpu, LuGamepad2, LuGauge, LuLayers, LuLayers2, LuRuler, LuShieldCheck, LuSparkles, LuWorkflow, LuZap } from 'react-icons/lu'
 
-export type RouteId = 'keymap' | 'performance' | 'dks' | 'snaptap' | 'lighting' | 'macros' | 'gamepad' | 'routines' | 'security' | 'tester' | 'calibration' | 'firmware'
+export type RouteId = 'keymap' | 'performance' | 'advanced' | 'lighting' | 'macros' | 'gamepad' | 'routines' | 'security' | 'tester' | 'calibration' | 'firmware'
 
 /** Texts live in the `routes.<id>.{label,title,description}` i18n keys. */
 export interface RouteDef {
@@ -17,8 +17,7 @@ export interface RouteDef {
 export const ROUTES: readonly RouteDef[] = [
   { id: 'keymap', icon: LuLayers, needsCustom: true },
   { id: 'performance', icon: LuGauge, needsCustom: true },
-  { id: 'dks', icon: LuLayers2, needsCustom: true },
-  { id: 'snaptap', icon: LuSwords, needsCustom: true },
+  { id: 'advanced', icon: LuLayers2, needsCustom: true },
   { id: 'lighting', icon: LuSparkles, needsCustom: true },
   { id: 'macros', icon: LuZap, needsCustom: true },
   { id: 'gamepad', icon: LuGamepad2, needsCustom: true },
@@ -32,15 +31,37 @@ export const ROUTES: readonly RouteDef[] = [
 /** Default view (also for unknown or old links such as `#/home`). */
 const DEFAULT_ROUTE: RouteId = 'keymap'
 
-const parse = (): RouteId => {
-  const id = window.location.hash.replace(/^#\/?/, '')
-  return ROUTES.some((r) => r.id === id && !r.soon) ? (id as RouteId) : DEFAULT_ROUTE
-}
-
 const subscribe = (cb: () => void) => {
   window.addEventListener('hashchange', cb)
   return () => window.removeEventListener('hashchange', cb)
 }
+
+/** Functions of the Advanced view (`#/advanced/<tab>`). */
+export const ADVANCED_TABS = ['dks', 'modtap', 'toggle', 'pairs'] as const
+export type AdvancedTab = (typeof ADVANCED_TABS)[number]
+
+/** Links from before they were grouped. */
+const OLD_LINKS: Record<string, AdvancedTab> = { dks: 'dks', snaptap: 'pairs' }
+
+const segments = () => window.location.hash.replace(/^#\/?/, '').split('/')
+
+const parse = (): RouteId => {
+  const [id] = segments()
+  if (id in OLD_LINKS) return 'advanced'
+  return ROUTES.some((r) => r.id === id && !r.soon) ? (id as RouteId) : DEFAULT_ROUTE
+}
+
+const parseTab = (): AdvancedTab => {
+  const [id, tab] = segments()
+  return OLD_LINKS[id] ?? ADVANCED_TABS.find((t) => t === tab) ?? 'dks'
+}
+
+/** Function shown in the Advanced view. */
+export function useAdvancedTab(): AdvancedTab {
+  return useSyncExternalStore(subscribe, parseTab, () => 'dks')
+}
+
+export const advancedHref = (tab: AdvancedTab) => `#/advanced/${tab}`
 
 export function useRoute(): RouteId {
   return useSyncExternalStore(subscribe, parse, () => DEFAULT_ROUTE)

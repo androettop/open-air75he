@@ -2,7 +2,7 @@ import { createContext, useContext, useSyncExternalStore } from 'react'
 import type { ModeFile } from '../app/modeFile'
 import type { History } from './history'
 import type { Patch } from './patch'
-import type { Air75Device, ColorMode, DeviceInfo, DeviceKind, Dks, GamepadSettings, GamepadStatus, KeySettings, Lighting, Macro, MacroSummary, ModeState, SocdPair } from '@open-air75he/protocol'
+import type { Air75Device, ColorMode, DeviceInfo, DeviceKind, Dks, ModTap, SocdMode, GamepadSettings, GamepadStatus, KeySettings, Lighting, Macro, MacroSummary, ModeState, SocdPair } from '@open-air75he/protocol'
 
 type ConnectionStatus = 'idle' | 'connecting' | 'ready' | 'error'
 
@@ -26,6 +26,11 @@ export interface KeyboardState {
   /** Dynamic keystroke keys. */
   /** Dynamic keystrokes of the mode, one per slot (none on firmware without them). */
   dks: Dks[]
+  /** Mod taps and toggle keys (keycodes) of the mode, one per slot. */
+  modTaps: ModTap[]
+  toggleKeys: number[]
+  /** Mode of each Snap Tap pair slot, by position in `socd` (`last` past the end). */
+  socdModes: SocdMode[]
   lighting: Lighting | null
   /** Per-key colors of the Custom effect. */
   customColors: [number, number, number][]
@@ -68,7 +73,7 @@ interface KeyboardActions {
   setKey: (layer: number, index: number, code: number, opts?: ChangeOptions) => Promise<void>
   setLayer: (layer: number, codes: readonly number[], opts?: ChangeOptions) => Promise<void>
   setKeySettings: (changes: ReadonlyMap<number, KeySettings>, opts?: ChangeOptions) => Promise<void>
-  setSocd: (pairs: readonly SocdPair[], opts?: ChangeOptions) => Promise<void>
+  setSocd: (pairs: readonly SocdPair[], modes?: readonly SocdMode[], opts?: ChangeOptions) => Promise<void>
   setLighting: (l: Lighting, opts?: ChangeOptions) => Promise<void>
   setCustomColors: (changes: ReadonlyMap<number, readonly [number, number, number]>, opts?: ChangeOptions) => Promise<void>
   setColorMode: (m: ColorMode, opts?: ChangeOptions) => Promise<void>

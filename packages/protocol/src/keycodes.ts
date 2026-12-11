@@ -54,11 +54,22 @@ export const KC_LOCK = 0x2900
 /** `KC_DKS + n`: the key is dynamic keystroke n (what it sends depends on how deep it is). */
 export const KC_DKS = 0x2a00
 export const DKS_SLOTS = 16
+/** `KC_MOD_TAP + n`: the key is mod tap n (one key when tapped, another while held). */
+export const KC_MOD_TAP = 0x2b00
+export const MOD_TAP_SLOTS = 16
+/** `KC_TOGGLE_KEY + n`: the key is toggle key n (a tap leaves its key held until the next). */
+export const KC_TOGGLE_KEY = 0x2c00
+export const TOGGLE_KEY_SLOTS = 16
 
 export const isGamepadCode = (code: number) => code >= KC_GAMEPAD && code <= 0x2619 && code !== KC_GAMEPAD + 11
 export const isMouseCode = (code: number) => (code >= KC_MOUSE && code <= KC_MOUSE + 4) || (code >= KC_MOUSE + 0x10 && code <= KC_MOUSE + 0x19)
 /** Macro slot of a macro keycode, or null. */
 export const dksSlot = (code: number): number | null => (code >= KC_DKS && code < KC_DKS + DKS_SLOTS ? code - KC_DKS : null)
+export const modTapSlot = (code: number): number | null => (code >= KC_MOD_TAP && code < KC_MOD_TAP + MOD_TAP_SLOTS ? code - KC_MOD_TAP : null)
+export const toggleKeySlot = (code: number): number | null => (code >= KC_TOGGLE_KEY && code < KC_TOGGLE_KEY + TOGGLE_KEY_SLOTS ? code - KC_TOGGLE_KEY : null)
+/** A key another one can send (a dynamic keystroke binding, a mod tap, a toggle key): not one of those, a gamepad input, transparent or none. */
+export const isBindable = (code: number) =>
+  code !== KC_NO && code !== KC_TRNS && !isGamepadCode(code) && code !== KC_GAMEPAD_TOGGLE && dksSlot(code) === null && modTapSlot(code) === null && toggleKeySlot(code) === null
 export const macroSlot = (code: number): number | null => (code >= KC_MACRO && code < KC_MACRO + MACRO_SLOTS ? code - KC_MACRO : null)
 
 /** Layer n while held. */
@@ -598,6 +609,7 @@ export const KEYCODES: readonly KeycodeInfo[] = [
 ]
 
 const DKS_WORD = tr('Pulsación dinámica', 'Dynamic keystroke', 'Toque dinâmico', 'Frappe dynamique', 'Dynamischer Tastendruck', 'ダイナミックキーストローク', '动态键程')
+const TOGGLE_WORD = tr('Tecla de alternancia', 'Toggle key', 'Tecla de alternância', 'Touche à bascule', 'Umschalttaste', 'トグルキー', '切换键')
 const BY_CODE = new Map(KEYCODES.map((k) => [k.code, k]))
 
 export function describeKeycode(code: number): KeycodeInfo {
@@ -615,6 +627,10 @@ export function describeKeycode(code: number): KeycodeInfo {
   }
   const dks = dksSlot(code)
   if (dks !== null) return { code, label: same(`DKS ${dks + 1}`), name: each((l) => `${DKS_WORD[l]} ${dks + 1}`), category: 'special' }
+  const mt = modTapSlot(code)
+  if (mt !== null) return { code, label: same(`MT ${mt + 1}`), name: same(`Mod Tap ${mt + 1}`), category: 'special' }
+  const tk = toggleKeySlot(code)
+  if (tk !== null) return { code, label: same(`TK ${tk + 1}`), name: each((l) => `${TOGGLE_WORD[l]} ${tk + 1}`), category: 'special' }
   const hex = `0x${code.toString(16).padStart(4, '0')}`
   return { code, label: same(hex), name: each((l) => `${CODE[l]} ${hex}`), category: 'special' }
 }

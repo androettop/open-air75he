@@ -13,7 +13,11 @@ import {
   type ConfirmPurpose,
   type DeviceInfo,
   DKS_SLOTS,
+  MOD_TAP_SLOTS,
+  TOGGLE_KEY_SLOTS,
   type Dks,
+  type ModTap,
+  type SocdMode,
   type EnrollState,
   type GamepadSettings,
   type GamepadStatus,
@@ -327,6 +331,9 @@ export class DemoDevice extends Air75Device {
       encrypted: this.passphrase !== null,
       dataLocked: !this.available,
       dksSlots: DKS_SLOTS,
+      modTapSlots: MOD_TAP_SLOTS,
+      toggleKeySlots: TOGGLE_KEY_SLOTS,
+      pairModes: true,
     })
   }
 
@@ -369,6 +376,33 @@ export class DemoDevice extends Air75Device {
 
   override setSocd(pairs: readonly SocdPair[]): Promise<void> {
     this.mode.socd = pairs.slice(0, SOCD_PAIRS).map(([a, b]) => [a, b] as const)
+    return Promise.resolve()
+  }
+
+  override getModTaps(): Promise<ModTap[]> {
+    return Promise.resolve(clone(this.mode.modTaps))
+  }
+
+  override setModTap(slot: number, m: ModTap): Promise<void> {
+    if (slot < MOD_TAP_SLOTS) this.mode.modTaps[slot] = clone(m)
+    return Promise.resolve()
+  }
+
+  override getToggleKeys(): Promise<number[]> {
+    return Promise.resolve([...this.mode.toggleKeys])
+  }
+
+  override setToggleKey(slot: number, code: number): Promise<void> {
+    if (slot < TOGGLE_KEY_SLOTS) this.mode.toggleKeys[slot] = code
+    return Promise.resolve()
+  }
+
+  override getSocdModes(): Promise<SocdMode[]> {
+    return Promise.resolve([...this.mode.socdModes])
+  }
+
+  override setSocdModes(modes: readonly SocdMode[]): Promise<void> {
+    this.mode.socdModes = Array.from({ length: SOCD_PAIRS }, (_, i) => modes[i] ?? 'last')
     return Promise.resolve()
   }
 

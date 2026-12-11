@@ -13,7 +13,7 @@ const errorText = (e: unknown) => (e instanceof Error ? e.message : String(e))
 
 /** Builds the mode file from the current state. */
 function useExport() {
-  const { mode, keymaps, keySettings, socd, dks, lighting, customColors } = useKeyboard()
+  const { mode, keymaps, keySettings, socd, dks, modTaps, toggleKeys, socdModes, lighting, customColors } = useKeyboard()
   return () => {
     if (!mode || !lighting) return
     const file: ModeFile = {
@@ -27,6 +27,9 @@ function useExport() {
       keySettings,
       socd,
       dks,
+      modTaps,
+      toggleKeys,
+      socdModes: socdModes.slice(0, socd.length),
       lighting,
       customColors,
     }

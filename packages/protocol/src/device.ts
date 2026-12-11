@@ -51,6 +51,11 @@ export interface DeviceInfo {
   dataLocked: boolean
   /** Dynamic keystroke keys per mode (0: the firmware predates them). */
   dksSlots: number
+  /** Mod taps and toggle keys per mode (0: the firmware predates them). */
+  modTapSlots: number
+  toggleKeySlots: number
+  /** The Snap Tap pairs have a mode each (Rapid Shift and the rest). */
+  pairModes: boolean
 }
 
 export type EnrollState = 'idle' | 'first' | 'confirm' | 'match' | 'mismatch' | 'tooShort'
@@ -261,6 +266,26 @@ function decodeDks(r: Uint8Array, o: number): Dks {
   return { top: r[o], bottom: r[o + 1], bindings: [binding(0), binding(1), binding(2), binding(3)] }
 }
 
+/** Mod tap: sends `tap` when tapped and `hold` while held (keycodes; 0 = none). */
+export interface ModTap {
+  tap: number
+  hold: number
+  /** Time after which the key is a hold (ms); another key going down also makes it one. */
+  term: number
+}
+
+export const MOD_TAP_TERM_MIN = 50
+export const MOD_TAP_TERM_MAX = 1000
+export const EMPTY_MOD_TAP: ModTap = { tap: 0, hold: 0, term: 200 }
+
+/**
+ * How a Snap Tap pair picks the key to send while both are held: the last one pressed (Snap Tap),
+ * the one pressed deeper (Rapid Shift; both once both are bottomed out), neither, or always its
+ * first or second key.
+ */
+export type SocdMode = 'last' | 'deeper' | 'neutral' | 'first' | 'second'
+export const SOCD_MODES: readonly SocdMode[] = ['last', 'deeper', 'neutral', 'first', 'second']
+
 /** Snap Tap pair (key indices). */
 export type SocdPair = readonly [number, number]
 
@@ -430,6 +455,9 @@ const CMD = {
   switchKeys: 0x67,
   modeNames: 0x68,
   dks: 0x69,
+  modTap: 0x6a,
+  toggleKey: 0x6b,
+  socdModes: 0x6c,
 } as const
 
 const NODE_CHUNK = 4
@@ -530,6 +558,9 @@ export class Air75Device {
       encrypted: (r[10] & 2) !== 0,
       dataLocked: (r[10] & 4) !== 0,
       dksSlots: r[14],
+      modTapSlots: r[16],
+      toggleKeySlots: r[17],
+      pairModes: r[18] >= SOCD_MODES.length,
     }
   }
 
@@ -635,6 +666,48 @@ export class Air75Device {
   async setDks(slot: number, dks: Dks): Promise<void> {
     const r = await this.channel.request([CMD.dks, 1, slot, ...encodeDks(dks)])
     if (r[1] !== 0) throw new DeviceError(`The keyboard rejected dynamic keystroke ${slot + 1}`)
+  }
+
+  /** The mode's mod taps, one per slot. */
+  async getModTaps(slots: number): Promise<ModTap[]> {
+    const out: ModTap[] = []
+    for (let slot = 0; slot < slots; slot++) {
+      const r = await this.channel.request([CMD.modTap, 0, slot])
+      out.push({ tap: r[3] | (r[4] << 8), hold: r[5] | (r[6] << 8), term: r[7] * 10 })
+    }
+    return out
+  }
+
+  async setModTap(slot: number, m: ModTap): Promise<void> {
+    const term = Math.round(Math.min(Math.max(m.term, MOD_TAP_TERM_MIN), MOD_TAP_TERM_MAX) / 10)
+    const r = await this.channel.request([CMD.modTap, 1, slot, m.tap & 0xff, m.tap >> 8, m.hold & 0xff, m.hold >> 8, term])
+    if (r[1] !== 0) throw new DeviceError(`The keyboard rejected mod tap ${slot + 1}`)
+  }
+
+  /** Keycode of each of the mode's toggle keys. */
+  async getToggleKeys(slots: number): Promise<number[]> {
+    const out: number[] = []
+    for (let slot = 0; slot < slots; slot++) {
+      const r = await this.channel.request([CMD.toggleKey, 0, slot])
+      out.push(r[3] | (r[4] << 8))
+    }
+    return out
+  }
+
+  async setToggleKey(slot: number, code: number): Promise<void> {
+    const r = await this.channel.request([CMD.toggleKey, 1, slot, code & 0xff, code >> 8])
+    if (r[1] !== 0) throw new DeviceError(`The keyboard rejected toggle key ${slot + 1}`)
+  }
+
+  /** Mode of each Snap Tap pair, by position (all `last` on firmware without them). */
+  async getSocdModes(pairs: number, supported: boolean): Promise<SocdMode[]> {
+    if (!supported) return Array.from({ length: pairs }, () => 'last')
+    const r = await this.channel.request([CMD.socdModes, 0])
+    return Array.from({ length: pairs }, (_, k) => SOCD_MODES[r[3 + k]] ?? 'last')
+  }
+
+  async setSocdModes(modes: readonly SocdMode[]): Promise<void> {
+    await this.channel.request([CMD.socdModes, 1, ...modes.map((m) => SOCD_MODES.indexOf(m))])
   }
 
   async getMode(): Promise<ModeState> {

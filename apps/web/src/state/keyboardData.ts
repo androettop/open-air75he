@@ -14,6 +14,9 @@ export const INITIAL: KeyboardState = {
   keySettings: [],
   socd: [],
   dks: [],
+  modTaps: [],
+  toggleKeys: [],
+  socdModes: [],
   lighting: null,
   customColors: [],
   colorMode: null,
@@ -33,16 +36,19 @@ export const message = (e: unknown) => (e instanceof Error ? e.message : String(
 export async function readMode(api: Air75Device, info: DeviceInfo) {
   const { keys, layers } = info
   // The HID channel queues requests, so they are sent one at a time in this order.
-  const [mode, keySettings, socd, dks, lighting, customColors, ...keymaps] = await Promise.all([
+  const [mode, keySettings, socd, dks, modTaps, toggleKeys, socdModes, lighting, customColors, ...keymaps] = await Promise.all([
     api.getMode(),
     api.getKeySettings(keys),
     api.getSocd(),
     api.getDks(info.dksSlots),
+    api.getModTaps(info.modTapSlots),
+    api.getToggleKeys(info.toggleKeySlots),
+    api.getSocdModes(info.socdPairs, info.pairModes),
     api.getLighting(),
     api.getCustomColors(keys),
     ...Array.from({ length: layers }, (_, layer) => api.getKeymap(layer, keys)),
   ])
-  return { mode, keymaps: keymaps as number[][], keySettings, socd, dks, lighting, customColors }
+  return { mode, keymaps: keymaps as number[][], keySettings, socd, dks, modTaps, toggleKeys, socdModes, lighting, customColors }
 }
 
 /** Reads what all modes share: macros and gamepad settings. */

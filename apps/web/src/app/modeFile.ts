@@ -1,4 +1,4 @@
-import { DKS_BINDINGS, DKS_MAX, DKS_MIN, DKS_MIN_GAP, DKS_SLOTS, type Dks, type KeySettings, type Lighting, type SocdPair } from '@open-air75he/protocol'
+import { DKS_BINDINGS, DKS_MAX, DKS_MIN, DKS_MIN_GAP, DKS_SLOTS, MOD_TAP_SLOTS, MOD_TAP_TERM_MAX, MOD_TAP_TERM_MIN, SOCD_MODES, TOGGLE_KEY_SLOTS, type Dks, type ModTap, type SocdMode, type KeySettings, type Lighting, type SocdPair } from '@open-air75he/protocol'
 
 /** Exported mode file (JSON). */
 export interface ModeFile {
@@ -15,6 +15,11 @@ export interface ModeFile {
   /** Missing in files from before dynamic keystrokes (= none). */
   /** Dynamic keystrokes by slot (the keys using them are in `keymaps`, as `KC_DKS + slot`). */
   dks?: Dks[]
+  /** Mod taps and toggle keys by slot (`KC_MOD_TAP + slot`, `KC_TOGGLE_KEY + slot`). */
+  modTaps?: ModTap[]
+  toggleKeys?: number[]
+  /** Mode of each pair in `socd`. */
+  socdModes?: SocdMode[]
   lighting: Lighting
   customColors: [number, number, number][]
 }
@@ -50,6 +55,12 @@ function checkDks(v: unknown): v is Dks {
       return isInt(code, 0, 0xffff) && Array.isArray(actions) && actions.length === 4 && actions.every((a) => DKS_ACTIONS.includes(a))
     })
   )
+}
+
+function checkModTap(v: unknown): v is ModTap {
+  if (typeof v !== 'object' || v === null) return false
+  const m = v as Record<string, unknown>
+  return isInt(m.tap, 0, 0xffff) && isInt(m.hold, 0, 0xffff) && isInt(m.term, MOD_TAP_TERM_MIN, MOD_TAP_TERM_MAX)
 }
 
 function checkLighting(v: unknown): v is Lighting {
@@ -97,6 +108,9 @@ export function parseModeFile(text: string, keys: number, layers: number): ModeF
     Array.isArray(p.socd) &&
     p.socd.every((pair) => Array.isArray(pair) && pair.length === 2 && pair.every((i) => isInt(i, 0, keys - 1))) &&
     (p.dks === undefined || (Array.isArray(p.dks) && p.dks.length <= DKS_SLOTS && p.dks.every(checkDks))) &&
+    (p.modTaps === undefined || (Array.isArray(p.modTaps) && p.modTaps.length <= MOD_TAP_SLOTS && p.modTaps.every(checkModTap))) &&
+    (p.toggleKeys === undefined || (Array.isArray(p.toggleKeys) && p.toggleKeys.length <= TOGGLE_KEY_SLOTS && p.toggleKeys.every((c) => isInt(c, 0, 0xffff)))) &&
+    (p.socdModes === undefined || (Array.isArray(p.socdModes) && p.socdModes.every((m) => (SOCD_MODES as readonly unknown[]).includes(m)))) &&
     checkLighting(p.lighting) &&
     Array.isArray(p.customColors) &&
     p.customColors.length === keys &&
