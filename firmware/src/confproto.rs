@@ -1,7 +1,7 @@
-//! Configuration protocol v3 (commands 0x40..0x65 on interface 1, 64-byte reports).
+//! Configuration protocol v3 (commands 0x40..0x69 on interface 1, 64-byte reports).
 //! See docs/CONFIG_PROTOCOL.md. Every response starts with the command byte.
 
-use crate::config::{Config, LAYERS, MODES, NAME_LEN, SOCD_PAIRS};
+use crate::config::{Config, Dks, DKS_BINDINGS, DKS_LEN, DKS_SLOTS, LAYERS, MODES, NAME_LEN, SOCD_PAIRS};
 use crate::keyboard::Keyboard;
 use crate::macros::{self, Staging, MACROS, MAX_STEPS};
 use crate::routines::{self, Routines, ROUTINES};
@@ -95,6 +95,10 @@ pub const ROUTINE_PEEK: u8 = 0x66;
 pub const SWITCH: u8 = 0x67;
 /// `[68]` → `[68, modes, name × modes]`: every mode's name (12 bytes each).
 pub const MODE_NAMES: u8 = 0x68;
+/// `[69, 0 read | 1 write, slot, (write: key, top, bottom, usage × 4, actions × 4)]`
+/// → `[69, OK/ERR, slot, key, top, bottom, usage × 4, actions × 4]`: a dynamic keystroke key
+/// (key `0xFF` = unused slot). Writing a key that another slot holds frees that slot.
+pub const DKS: u8 = 0x69;
 const PEEK_CHUNK: usize = 15;
 /// GET_INFO status flags.
 pub const STATUS_SAFE_MODE: u8 = 1 << 0;
@@ -187,7 +191,7 @@ pub struct Ctx<'a> {
 }
 
 pub fn is_config_cmd(cmd: u8) -> bool {
-    (0x40..=0x68).contains(&cmd)
+    (0x40..=0x69).contains(&cmd)
 }
 
 /// Macro steps and routine nodes can be read or changed: available, and when encrypted, the user
@@ -251,6 +255,8 @@ pub fn handle(req: &[u8], c: Ctx) -> ([u8; 64], After) {
             out[11] = MACROS as u8;
             out[12] = MAX_STEPS as u8;
             out[13] = c.status.usb_layout;
+            out[14] = DKS_SLOTS as u8;
+            out[15] = DKS_BINDINGS as u8;
         }
         GET_KEYMAP => {
             let (layer, start) = (arg(1) as usize, arg(2) as usize);
@@ -588,6 +594,26 @@ pub fn handle(req: &[u8], c: Ctx) -> ([u8; 64], After) {
             out[1] = MODES as u8;
             for (k, name) in c.mode_names.iter().enumerate() {
                 out[2 + NAME_LEN * k..2 + NAME_LEN * (k + 1)].copy_from_slice(name);
+            }
+        }
+        DKS => {
+            let slot = arg(2) as usize;
+            if slot >= DKS_SLOTS {
+                out[1] = ERR;
+            } else {
+                if arg(1) == 1 {
+                    let bytes: [u8; DKS_LEN] = core::array::from_fn(|i| arg(3 + i));
+                    let d = Dks::from_bytes(&bytes);
+                    // One dynamic keystroke per key: it moves here from any other slot.
+                    for o in c.cfg.dks.iter_mut() {
+                        if d.used() && o.key == d.key {
+                            *o = Dks::UNUSED;
+                        }
+                    }
+                    c.cfg.dks[slot] = d;
+                }
+                out[2] = slot as u8;
+                out[3..3 + DKS_LEN].copy_from_slice(&c.cfg.dks[slot].to_bytes());
             }
         }
         SEC_STATUS => put_security(&mut out, c.security),

@@ -34,6 +34,61 @@ const MAC_TOP_ROW: [u16; 12] = [
 ];
 pub const SOCD_PAIRS: usize = 8;
 pub const NAME_LEN: usize = 12;
+/// Dynamic keystroke keys per mode.
+pub const DKS_SLOTS: usize = 4;
+/// Bindings of a dynamic keystroke key.
+pub const DKS_BINDINGS: usize = 4;
+/// Stored size of one `Dks`.
+pub const DKS_LEN: usize = 3 + 2 * DKS_BINDINGS;
+
+/// Dynamic keystroke: one key sends up to four keys depending on how deep it is pressed. Four
+/// points of the travel can act on each binding: going down past `top`, going down past `bottom`,
+/// coming back up past `bottom`, and coming back up past `top`.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub struct Dks {
+    /// Key index; `0xFF` = unused slot.
+    pub key: u8,
+    /// First point (travel units, like the actuation point).
+    pub top: u8,
+    /// Deep point.
+    pub bottom: u8,
+    /// HID usage of each binding (0 = none).
+    pub codes: [u8; DKS_BINDINGS],
+    /// What each binding does at each point: 2 bits per point (`DKS_*`), first point in bits 0–1.
+    pub actions: [u8; DKS_BINDINGS],
+}
+
+/// Actions of a binding at a point (0 = nothing).
+pub const DKS_TAP: u8 = 1;
+pub const DKS_PRESS: u8 = 2;
+pub const DKS_RELEASE: u8 = 3;
+/// Closest the two points can be (travel units): room for the hysteresis between them.
+pub const DKS_MIN_GAP: u8 = 20;
+
+impl Dks {
+    pub const UNUSED: Self = Self { key: 0xFF, top: 70, bottom: 215, codes: [0; DKS_BINDINGS], actions: [0; DKS_BINDINGS] };
+
+    pub fn used(&self) -> bool {
+        (self.key as usize) < N
+    }
+
+    pub fn sanitized(self) -> Self {
+        if !self.used() {
+            return Self::UNUSED;
+        }
+        let top = self.top.clamp(5, 245 - DKS_MIN_GAP);
+        Self { top, bottom: self.bottom.clamp(top + DKS_MIN_GAP, 245), ..self }
+    }
+
+    pub fn to_bytes(self) -> [u8; DKS_LEN] {
+        let (c, a) = (self.codes, self.actions);
+        [self.key, self.top, self.bottom, c[0], c[1], c[2], c[3], a[0], a[1], a[2], a[3]]
+    }
+
+    pub fn from_bytes(b: &[u8]) -> Self {
+        Self { key: b[0], top: b[1], bottom: b[2], codes: [b[3], b[4], b[5], b[6]], actions: [b[7], b[8], b[9], b[10]] }.sanitized()
+    }
+}
 
 const MODE_BASE: u32 = 0x0803_D800;
 const GLOBAL_SECTOR: u32 = 0x0803_9000;
@@ -56,6 +111,7 @@ pub struct Config {
     /// Snap Tap pairs are applied (stored inverted next to game mode).
     pub snap_tap: bool,
     pub name: [u8; NAME_LEN],
+    pub dks: [Dks; DKS_SLOTS],
 }
 
 pub struct Global {
@@ -72,8 +128,10 @@ pub struct Global {
 }
 
 /// Keymap + per-key settings + Snap Tap + lighting (keys 6, bars 5, brightness 1, custom 3·N) +
-/// game mode + name.
-const MODE_LEN: usize = MODE_LEN_V1 + 1;
+/// game mode + name + side bar brightness + dynamic keystrokes.
+const MODE_LEN: usize = MODE_LEN_V2 + DKS_SLOTS * DKS_LEN;
+/// Mode block before dynamic keystrokes.
+const MODE_LEN_V2: usize = MODE_LEN_V1 + 1;
 /// Mode block before the side bars had their own brightness.
 const MODE_LEN_V1: usize = LAYERS * N * 2 + N * 4 + SOCD_PAIRS * 2 + 6 + 5 + 1 + N * 3 + 1 + NAME_LEN;
 // The whole block must fit in a 2 KB sector.
@@ -158,6 +216,7 @@ impl Config {
         self.brightness = 60;
         self.game_mode = gaming;
         self.snap_tap = true;
+        self.dks = [Dks::UNUSED; DKS_SLOTS];
     }
 
     fn serialize(&self, b: &mut [u8]) {
@@ -181,6 +240,9 @@ impl Config {
         w.bytes(&[self.game_mode as u8 | (!self.snap_tap as u8) << 1]);
         w.bytes(&self.name);
         w.bytes(&[self.light.side.val]);
+        for d in &self.dks {
+            w.bytes(&d.to_bytes());
+        }
     }
 
     /// Reads a stored block over the factory defaults (fields missing in older blocks keep them).
@@ -210,8 +272,14 @@ impl Config {
         for ch in c.name.iter_mut() {
             *ch = r.u8();
         }
-        if b.len() >= MODE_LEN {
+        if b.len() >= MODE_LEN_V2 {
             c.light.side.val = r.u8();
+        }
+        if b.len() >= MODE_LEN {
+            for d in c.dks.iter_mut() {
+                *d = Dks::from_bytes(&b[r.o..r.o + DKS_LEN]);
+                r.o += DKS_LEN;
+            }
         }
     }
 
@@ -220,7 +288,7 @@ impl Config {
     pub fn load_into(&mut self, index: usize) {
         self.set_factory(index);
         if let Some(b) = flash_block(mode_sector(index), MAGIC_MODE, MODE_LEN) {
-            if b.len() == MODE_LEN || b.len() == MODE_LEN_V1 {
+            if matches!(b.len(), MODE_LEN | MODE_LEN_V2 | MODE_LEN_V1) {
                 Self::deserialize_into(self, b);
             }
         }

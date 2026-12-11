@@ -10,7 +10,7 @@ pub const N: usize = KEYS.len();
 pub const FULL: u16 = 250;
 const CALIB_SCANS: u32 = 128;
 /// Hysteresis without Rapid Trigger (travel units).
-const HYST: u16 = 8;
+pub const HYST: u16 = 8;
 /// Rest dead zone in ADC counts (~0.02 mm), above the ±3..5 count sensor noise.
 const DEADZONE: u32 = 8;
 
@@ -147,6 +147,11 @@ impl Matrix {
 
     pub fn is_pressed(&self, i: usize) -> bool {
         self.pressed[i]
+    }
+
+    /// Depth in travel units (0..=`FULL`).
+    pub fn depth(&self, i: usize) -> u16 {
+        self.depth[i]
     }
 
     /// Depth in permille of travel (0..=1000).

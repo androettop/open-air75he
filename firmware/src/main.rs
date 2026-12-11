@@ -734,7 +734,7 @@ fn main() -> ! {
                 if pending_report {
                     let rep = if silenced { [0; keyboard::NKRO_LEN] } else { kbd.keyboard_report(&st.cfg, extra) };
                     if keyboard.push_raw_input(&rep).is_ok() {
-                        // A report carrying an LT tap needs a follow-up release.
+                        // A report carrying a tap (LT, dynamic keystroke) needs a follow-up release.
                         pending_report = kbd.tap_sent();
                     }
                 }

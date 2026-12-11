@@ -4,8 +4,8 @@ Rust firmware (`no_std`, `thumbv7em-none-eabihf`) for the NuPhy Air75 HE (AT32F4
 `0x08005000`, after the IAP bootloader, so the keyboard can always be reflashed over USB.
 
 Features: Hall-effect key sensing with per-key actuation and Rapid Trigger, 8-layer keymaps in
-3 modes M1–M3 (selected by the side switch), Snap Tap, on-board lighting effects, QMK OpenRGB support
-and a USB configuration protocol used by the web configurator.
+3 modes M1–M3 (selected by the side switch), Snap Tap, dynamic keystrokes, on-board lighting effects,
+QMK OpenRGB support and a USB configuration protocol used by the web configurator.
 
 ## Build
 

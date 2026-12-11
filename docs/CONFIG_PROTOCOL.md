@@ -6,7 +6,7 @@ selects the protocol:
 | First byte | Protocol |
 |---|---|
 | `0x01`–`0x09` | QMK OpenRGB rev. D ([OpenRGB](#openrgb)) |
-| `0x40`–`0x68` | Configuration (below) |
+| `0x40`–`0x69` | Configuration (below) |
 | `55 06 00 02 01 00 00 00 01` | Enter the bootloader ([BOOTLOADER.md](BOOTLOADER.md#entering-it)) |
 
 Each response echoes the command in byte 0. 16-bit values are little-endian. `OK = 0`, `ERR = 1`;
@@ -21,7 +21,7 @@ unknown commands reply `[cmd, ERR]`. Code: `firmware/src/confproto.rs`, `package
   pressing a key, set per position with `SWITCH` (by default M1, M2, M3); the same on every mode and
   layer.
 - Each mode: 8 layers (0 base, 1 Fn), key settings, 8 Snap Tap pairs and whether they apply,
-  lighting, game mode, 12-byte name.
+  4 dynamic keystroke keys, lighting, game mode, 12-byte name.
 - Macros and gamepad settings are shared by all modes.
 - Commands act on the active mode. Changes stay in RAM until `SAVE`.
 
@@ -29,7 +29,7 @@ unknown commands reply `[cmd, ERR]`. Code: `firmware/src/confproto.rs`, `package
 
 | Cmd | Name | Request | Response |
 |---|---|---|---|
-| `0x40` | GET_INFO | — | `[40, proto=3, fw_major, fw_minor, fw_patch, keys=84, layers=8, leds=96, modes=3, snap_tap_pairs=8, status, macros=32, macro_steps=120, usb_layout]` |
+| `0x40` | GET_INFO | — | `[40, proto=3, fw_major, fw_minor, fw_patch, keys=84, layers=8, leds=96, modes=3, snap_tap_pairs=8, status, macros=32, macro_steps=120, usb_layout, dks_slots=4, dks_bindings=4]` |
 | `0x41` | GET_KEYMAP | `[41, layer, start, count≤29]` | `[41, layer, start, count, code u16 × count]` or `[41, ERR]` |
 | `0x42` | SET_KEYMAP | `[42, layer, start, count≤29, code u16 × count]` | `[42, OK/ERR]` |
 | `0x43` | GET_PRESSED | — | `[43, 11-byte bitmap]`, bit `i` = key `i` |
@@ -70,6 +70,7 @@ unknown commands reply `[cmd, ERR]`. Code: `firmware/src/confproto.rs`, `package
 | `0x66` | ROUTINE_PEEK | `[66, slot, start]` | `[66, slot, start, count, i32 × count]`: live value of each node from `start` (sensors; 0 for the rest, and for random numbers). The keyboard evaluates them about 10 times a second for 2 s after each request. |
 | `0x67` | SWITCH | `[67, 0 read / 1 write, keycode u16 × 3]` | `[67, position, keycode u16 × 3]`: what each position of the switch on the back does (left to right); writing saves |
 | `0x68` | MODE_NAMES | — | `[68, modes, name × modes]` (12 bytes each) |
+| `0x69` | DKS | `[69, 0 read / 1 write, slot, (write: dks)]` | `[69, OK/ERR, slot, dks]`: a [dynamic keystroke](#dynamic-keystrokes) key |
 
 `op`: 0 read, 1 set.
 
@@ -79,6 +80,7 @@ unknown commands reply `[cmd, ERR]`. Code: `firmware/src/confproto.rs`, `package
 |---|---|
 | GET_INFO `status` | 0: safe mode ([TECHNICAL.md](TECHNICAL.md#safe-mode)). 1: macros and routines encrypted. 2: macros and routines unavailable (locked or safe mode). |
 | GET_INFO `usb_layout` | Gamepad interface present since boot: 0 none, 1 HID, 2 XInput. |
+| GET_INFO `dks_slots` | Dynamic keystroke keys per mode; 0 on firmware up to 1.8, which has no `DKS` command. |
 | GET_MODE / SET_OPTIONS `flags` | 0: game mode. 1: Snap Tap off (pairs kept but not applied). |
 | GET_LAYER_STATE `config_rev` | Increments when a key changes a setting (lighting, performance, game mode…), so the configurator re-reads the mode. |
 | GET_LAYER_STATE `live_flags` | 0: gamepad on. 1: a macro is playing (`playing_macro`, else `FF`). 2: recording a macro. 3: encrypted. 4: macros and routines available. 5: reading confirmed on the keyboard. 6: the keyboard is taking keys for itself (passphrase, confirmation). |
@@ -93,6 +95,29 @@ are clamped.
 | `actuation` | 5–245 | Actuation point. |
 | `flags` | bits 0–1 | 0: Rapid Trigger. 1: continuous RT (re-arms at any depth). |
 | `rt_press`, `rt_release` | 1–200 | Travel down / up needed to re-press / release. |
+
+### Dynamic keystrokes
+
+A dynamic keystroke (DKS) key sends up to four keys depending on how deep it is pressed. It does
+that instead of whatever the key has in the keymap, on every layer; Rapid Trigger and Snap Tap do
+not apply to what it sends.
+
+`dks` = `key, top, bottom, usage × 4, actions × 4` (11 bytes), one per slot:
+
+| Field | Range | Meaning |
+|---|---|---|
+| `key` | 0–83, `FF` | Key index; `FF` = unused slot. Writing a key that another slot holds frees that slot. |
+| `top` | 5–225 | First point, in depth units. |
+| `bottom` | `top + 20`–245 | Deep point. |
+| `usage` | HID keyboard usage | Key of each binding (`04`–`E7`; 0 = none). |
+| `actions` | 2 bits per point | What each binding does at each point, point 0 in bits 0–1. |
+
+The key crosses four points, in this order on a full press: 0 going down past `top`, 1 going down
+past `bottom`, 2 coming back up past `bottom`, 3 coming back up past `top` (the way up has 8 units
+of hysteresis). Actions: 0 nothing, 1 tap (pressed in one report, released in the next), 2 press and
+hold, 3 release. Everything still held is released at point 3. A key held from point 0 to point 3
+behaves like a normal key with its actuation point at `top`; one held from 1 to 2 is down only
+while the key is bottomed out.
 
 ### Lighting
 
