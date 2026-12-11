@@ -24,7 +24,7 @@ const FULL = 250
 /** Firmware hysteresis (units) of the fixed actuation point and of RT's reset. */
 const HYST = 8
 /** Seconds of history drawn by the travel trace. */
-const TRACE_S = 4
+const TRACE_S = 2.5
 /** A key counts as being pressed (and becomes the one shown) past this depth (0..1). */
 const ACTIVE_DEPTH = 0.04
 
@@ -251,36 +251,64 @@ function SettingsSection({ current, mixed, disabled, onChange }: SettingsSection
   )
 }
 
+/** Colour of each key's line in the travel trace, in order of appearance (then reused). */
+const TRACE_COLORS = ['#7a62f4', '#2f9e8f', '#e5484d', '#f5a524', '#3e9bf5', '#d6409f', '#46a758', '#f76b15']
+
+interface Track {
+  color: string
+  samples: { t: number; d: number; down: boolean }[]
+  state: RtState
+}
+
 /**
- * Depth over the last seconds (higher = deeper), drawn on a canvas each frame. The line is
- * coloured where the key is down, following the firmware's actuation / Rapid Trigger logic.
+ * Depth over the last seconds (higher = deeper), drawn on a canvas each frame: one line per key
+ * pressed in that time, each in its colour and named at its end. A line is bold where its key is
+ * down, following the firmware's actuation / Rapid Trigger logic with that key's settings.
  */
-function TravelTrace({ feed, settings, keyIndex }: { feed: LiveFeed<readonly number[]>; settings: KeySettings; keyIndex: number | null }) {
+function TravelTrace({ feed, keySettings, focus }: { feed: LiveFeed<readonly number[]>; keySettings: readonly KeySettings[]; focus: number | null }) {
   const canvas = useRef<HTMLCanvasElement>(null)
   const active = usePageActive()
-  const live = useRef(settings)
+  const locale = useLocale()
+  const live = useRef({ keySettings, focus, locale })
 
   useEffect(() => {
-    live.current = settings
-  }, [settings])
+    live.current = { keySettings, focus, locale }
+  }, [keySettings, focus, locale])
 
   useEffect(() => {
     const el = canvas.current
     const ctx = el?.getContext('2d')
     if (!el || !ctx || !active) return
-    // Another key: start over.
-    const samples: { t: number; d: number; down: boolean }[] = []
-    let state: RtState = { pressed: false, active: false, extreme: 0 }
+    const tracks = new Map<number, Track>()
+    let nextColor = 0
     let frame = 0
+
+    /** Adds this frame's depth of every key being pressed or still on screen. */
+    const sample = (now: number) => {
+      const depths = feed.get()
+      const { keySettings: all } = live.current
+      depths.forEach((raw, i) => {
+        let track = tracks.get(i)
+        if (!track) {
+          if (raw <= ACTIVE_DEPTH) return
+          track = { color: TRACE_COLORS[nextColor++ % TRACE_COLORS.length], samples: [], state: { pressed: false, active: false, extreme: 0 } }
+          tracks.set(i, track)
+        }
+        const d = Math.min(FULL, raw * FULL)
+        track.state = step(track.state, all[i] ?? DEFAULT_KEY_SETTINGS, d)
+        track.samples.push({ t: now, d, down: track.state.pressed })
+        while (track.samples.length > 2 && track.samples[1].t < now - TRACE_S) track.samples.shift()
+        // Gone from the window and at rest: drop it (its colour is free again once all are gone).
+        if (track.samples.every((p) => p.d <= 0.5) && track.samples[0].t < now - TRACE_S) tracks.delete(i)
+      })
+      if (tracks.size === 0) nextColor = 0
+    }
+
     const draw = () => {
       frame = requestAnimationFrame(draw)
-      const s = live.current
       const now = performance.now() / 1000
-      const d = keyIndex === null ? 0 : Math.min(FULL, (feed.get()[keyIndex] ?? 0) * FULL)
-      state = step(state, s, d)
-      const buf = samples
-      buf.push({ t: now, d, down: state.pressed })
-      while (buf.length > 2 && buf[1].t < now - TRACE_S) buf.shift()
+      sample(now)
+      const { keySettings: all, focus: shown, locale: loc } = live.current
 
       const dpr = window.devicePixelRatio || 1
       const w = el.clientWidth
@@ -295,7 +323,7 @@ function TravelTrace({ feed, settings, keyIndex }: { feed: LiveFeed<readonly num
       const x = (t: number) => w - ((now - t) / TRACE_S) * w
       const grid = getComputedStyle(el).color
 
-      // Rest and bottom-out guides, and the actuation point.
+      // Rest and bottom-out guides, and the actuation point of the key shown on the left.
       ctx.globalAlpha = 0.35
       ctx.strokeStyle = grid
       ctx.lineWidth = 1
@@ -306,39 +334,46 @@ function TravelTrace({ feed, settings, keyIndex }: { feed: LiveFeed<readonly num
       ctx.moveTo(0, y(FULL) + 0.5)
       ctx.lineTo(w, y(FULL) + 0.5)
       ctx.stroke()
+      const act = (shown === null ? DEFAULT_KEY_SETTINGS : (all[shown] ?? DEFAULT_KEY_SETTINGS)).actuation
       ctx.globalAlpha = 0.9
       ctx.strokeStyle = ACT_COLOR
       ctx.setLineDash([4, 4])
       ctx.beginPath()
-      ctx.moveTo(0, y(s.actuation))
-      ctx.lineTo(w, y(s.actuation))
+      ctx.moveTo(0, y(act))
+      ctx.lineTo(w, y(act))
       ctx.stroke()
       ctx.setLineDash([])
 
-      // Area under the line, then the line coloured by state.
-      ctx.globalAlpha = 0.12
-      ctx.fillStyle = grid
-      ctx.beginPath()
-      ctx.moveTo(x(buf[0].t), y(0))
-      for (const p of buf) ctx.lineTo(x(p.t), y(p.d))
-      ctx.lineTo(w, y(0))
-      ctx.fill()
-      ctx.globalAlpha = 1
-      ctx.lineWidth = 2
+      // Each key's line: faint while up, bold while down; its name at the right end.
       ctx.lineJoin = 'round'
-      for (let i = 1; i < buf.length; i++) {
-        const a = buf[i - 1]
-        const b = buf[i]
-        ctx.strokeStyle = b.down ? ACT_COLOR : grid
-        ctx.beginPath()
-        ctx.moveTo(x(a.t), y(a.d))
-        ctx.lineTo(x(b.t), y(b.d))
-        ctx.stroke()
+      ctx.font = '600 11px Inter Variable, system-ui, sans-serif'
+      ctx.textAlign = 'right'
+      ctx.textBaseline = 'bottom'
+      for (const [i, track] of tracks) {
+        const buf = track.samples
+        ctx.strokeStyle = track.color
+        for (let k = 1; k < buf.length; k++) {
+          const a = buf[k - 1]
+          const b = buf[k]
+          ctx.globalAlpha = b.down ? 1 : 0.5
+          ctx.lineWidth = b.down ? 2.5 : 1.5
+          ctx.beginPath()
+          ctx.moveTo(x(a.t), y(a.d))
+          ctx.lineTo(x(b.t), y(b.d))
+          ctx.stroke()
+        }
+        const last = buf[buf.length - 1]
+        if (last && last.d > 0.5) {
+          ctx.globalAlpha = 1
+          ctx.fillStyle = track.color
+          ctx.fillText(keyName(KEY_LAYOUT[i]?.name ?? '', loc), w - 4, Math.max(14, y(last.d) - 3))
+        }
       }
+      ctx.globalAlpha = 1
     }
     frame = requestAnimationFrame(draw)
     return () => cancelAnimationFrame(frame)
-  }, [feed, keyIndex, active])
+  }, [feed, active])
 
   return <chakra.canvas ref={canvas} position="absolute" inset="0" w="full" h="full" display="block" color="ink.faint" aria-hidden />
 }
@@ -371,7 +406,7 @@ function useDepthGauge(feed: LiveFeed<readonly number[]>, keyIndex: number | nul
   return { text, fill, act }
 }
 
-function TravelSection({ feed, keyIndex, settings }: { feed: LiveFeed<readonly number[]>; keyIndex: number | null; settings: KeySettings }) {
+function TravelSection({ feed, keyIndex, settings, keySettings }: { feed: LiveFeed<readonly number[]>; keyIndex: number | null; settings: KeySettings; keySettings: readonly KeySettings[] }) {
   const { t } = useTranslation()
   const locale = useLocale()
   const { text, fill, act } = useDepthGauge(feed, keyIndex, settings)
@@ -400,7 +435,8 @@ function TravelSection({ feed, keyIndex, settings }: { feed: LiveFeed<readonly n
               </HStack>
             )}
             <HStack gap="2">
-              <Box w="3" h="2px" flexShrink="0" style={{ background: ACT_COLOR }} />
+              {/* Lines are bold while their key is down (each key has its own colour). */}
+              <Box w="3" h="3px" rounded="full" flexShrink="0" bg="ink.muted" />
               <Text>{t('performance.traceDown')}</Text>
             </HStack>
           </Stack>
@@ -410,7 +446,7 @@ function TravelSection({ feed, keyIndex, settings }: { feed: LiveFeed<readonly n
           <Box position="absolute" insetX="0" h="2px" style={{ bottom: `${act * 100}%`, background: ACT_COLOR }} />
         </Box>
         <Box position="relative" flex="1" minW="0" rounded="md" borderWidth="1px" borderColor="line.subtle" overflow="hidden">
-          <TravelTrace feed={feed} settings={settings} keyIndex={keyIndex} />
+          <TravelTrace feed={feed} keySettings={keySettings} focus={keyIndex} />
           {keyIndex === null && (
             <Text position="absolute" inset="0" display="grid" placeItems="center" p="3" textAlign="center" fontSize="xs" color="ink.faint">
               {t('performance.travelIdle')}
@@ -429,7 +465,7 @@ function TravelSection({ feed, keyIndex, settings }: { feed: LiveFeed<readonly n
 function LiveTravel({ feed, fallback, keySettings }: { feed: LiveFeed<readonly number[]>; fallback: number | null; keySettings: readonly KeySettings[] }) {
   const focus = useLastPressed(feed) ?? fallback
   const settings = focus === null ? DEFAULT_KEY_SETTINGS : (keySettings[focus] ?? DEFAULT_KEY_SETTINGS)
-  return <TravelSection feed={feed} keyIndex={focus} settings={settings} />
+  return <TravelSection feed={feed} keyIndex={focus} settings={settings} keySettings={keySettings} />
 }
 
 /** The key being pressed (deepest past `ACTIVE_DEPTH`), kept after release; re-renders only when it changes. */
