@@ -1,4 +1,5 @@
-import type { Air75Device, ColorMode, Dks, ModTap, SocdMode, KeySettings, Lighting, SocdPair } from '@open-air75he/protocol'
+import { EMPTY_DKS, EMPTY_MOD_TAP, type Air75Device, type ColorMode, type DeviceInfo, type Dks, type ModTap, type KeySettings, type Lighting, type SocdPair } from '@open-air75he/protocol'
+import type { ModeFile } from '../app/modeFile'
 import type { KeyboardState, ModeOptions } from './keyboardContext'
 
 type RGB3 = readonly [number, number, number]
@@ -18,8 +19,6 @@ export interface Patch {
   /** Mod taps and toggle keys (keycodes) by slot. */
   modTaps?: ReadonlyMap<number, ModTap>
   toggleKeys?: ReadonlyMap<number, number>
-  /** Mode of every Snap Tap pair slot. */
-  socdModes?: readonly SocdMode[]
   lighting?: Lighting
   colorMode?: ColorMode
   options?: Required<ModeOptions>
@@ -46,7 +45,6 @@ export function capture(s: KeyboardState, patch: Patch): Patch {
   if (patch.dks) out.dks = new Map([...patch.dks.keys()].flatMap((i) => (s.dks[i] ? [[i, s.dks[i]] as const] : [])))
   if (patch.modTaps) out.modTaps = new Map([...patch.modTaps.keys()].flatMap((i) => (s.modTaps[i] ? [[i, s.modTaps[i]] as const] : [])))
   if (patch.toggleKeys) out.toggleKeys = new Map([...patch.toggleKeys.keys()].flatMap((i) => (s.toggleKeys[i] !== undefined ? [[i, s.toggleKeys[i]] as const] : [])))
-  if (patch.socdModes) out.socdModes = s.socdModes
   if (patch.lighting && s.lighting) out.lighting = s.lighting
   if (patch.colorMode && s.colorMode) out.colorMode = s.colorMode
   if (patch.options && s.mode) out.options = { gameMode: s.mode.gameMode, snapTap: s.mode.snapTap, brightness: s.mode.brightness, name: s.mode.name }
@@ -84,7 +82,6 @@ export function applyPatch(s: KeyboardState, p: Patch): KeyboardState {
     const toggles = p.toggleKeys
     next.toggleKeys = s.toggleKeys.map((d, i) => toggles.get(i) ?? d)
   }
-  if (p.socdModes) next.socdModes = [...p.socdModes]
   if (p.lighting) next.lighting = p.lighting
   if (p.colorMode) next.colorMode = p.colorMode
   if (p.options && s.mode) next.mode = { ...s.mode, ...p.options }
@@ -94,8 +91,8 @@ export function applyPatch(s: KeyboardState, p: Patch): KeyboardState {
 /** Above this many keys in one layer, the whole layer is sent in one request. */
 const LAYER_BATCH = 6
 
-/** Sends the patch to the keyboard (`after` is the state with the patch applied). */
-export async function sendPatch(api: Air75Device, p: Patch, after: KeyboardState): Promise<void> {
+/** Sends the patch to the keyboard. `keymaps`: every layer with the patch applied. */
+export async function sendPatch(api: Air75Device, p: Patch, { info, keymaps }: Pick<KeyboardState, 'info' | 'keymaps'>): Promise<void> {
   const jobs: Promise<void>[] = []
   if (p.keymap) {
     const byLayer = new Map<number, number[]>()
@@ -104,7 +101,7 @@ export async function sendPatch(api: Air75Device, p: Patch, after: KeyboardState
       byLayer.set(layer, [...(byLayer.get(layer) ?? []), index])
     }
     for (const [layer, indices] of byLayer) {
-      const codes = after.keymaps[layer] ?? []
+      const codes = keymaps[layer] ?? []
       if (indices.length > LAYER_BATCH) jobs.push(api.setKeymap(layer, codes))
       else for (const i of indices) jobs.push(api.setKey(layer, i, codes[i] ?? 0))
     }
@@ -112,11 +109,10 @@ export async function sendPatch(api: Air75Device, p: Patch, after: KeyboardState
   // The HID channel queues requests, so they are sent one at a time, in this order.
   if (p.keySettings) jobs.push(api.setKeySettings(p.keySettings))
   if (p.customColors) jobs.push(api.setCustomColors(p.customColors))
-  if (p.socd) jobs.push(api.setSocd(p.socd))
-  if (p.dks) for (const [slot, d] of p.dks) if (slot < (after.info?.dksSlots ?? 0)) jobs.push(api.setDks(slot, d))
-  if (p.modTaps) for (const [slot, m] of p.modTaps) if (slot < (after.info?.modTapSlots ?? 0)) jobs.push(api.setModTap(slot, m))
-  if (p.toggleKeys) for (const [slot, c] of p.toggleKeys) if (slot < (after.info?.toggleKeySlots ?? 0)) jobs.push(api.setToggleKey(slot, c))
-  if (p.socdModes && after.info?.pairModes) jobs.push(api.setSocdModes(p.socdModes))
+  if (p.socd) jobs.push(api.setSocd(p.socd, info?.pairModes ?? false))
+  if (p.dks) for (const [slot, d] of p.dks) if (slot < (info?.dksSlots ?? 0)) jobs.push(api.setDks(slot, d))
+  if (p.modTaps) for (const [slot, m] of p.modTaps) if (slot < (info?.modTapSlots ?? 0)) jobs.push(api.setModTap(slot, m))
+  if (p.toggleKeys) for (const [slot, c] of p.toggleKeys) if (slot < (info?.toggleKeySlots ?? 0)) jobs.push(api.setToggleKey(slot, c))
   if (p.lighting) jobs.push(api.setLighting(p.lighting))
   if (p.colorMode) jobs.push(api.setColorMode(p.colorMode))
   if (p.options) jobs.push(api.setOptions(p.options))
@@ -151,7 +147,6 @@ export function laneOf(p: Patch): string {
   if (p.dks) parts.push(`dks:${short(p.dks.keys())}`)
   if (p.modTaps) parts.push(`mt:${short(p.modTaps.keys())}`)
   if (p.toggleKeys) parts.push(`tk:${short(p.toggleKeys.keys())}`)
-  if (p.socdModes) parts.push('socdModes')
   if (p.lighting) parts.push('lighting')
   if (p.colorMode) parts.push('color')
   if (p.options) parts.push('options')
@@ -186,7 +181,6 @@ export function mergePatch(a: Patch, b: Patch, keepFirst: boolean): Patch {
     dks: mergeMap(a.dks, b.dks, keepFirst),
     modTaps: mergeMap(a.modTaps, b.modTaps, keepFirst),
     toggleKeys: mergeMap(a.toggleKeys, b.toggleKeys, keepFirst),
-    socdModes: pick(a.socdModes, b.socdModes),
     lighting: pick(a.lighting, b.lighting),
     colorMode: pick(a.colorMode, b.colorMode),
     options: pick(a.options, b.options),
@@ -208,8 +202,23 @@ export function fullPatch(s: KeyboardState): Patch {
     dks: new Map(s.dks.map((d, i) => [i, d])),
     modTaps: new Map(s.modTaps.map((d, i) => [i, d])),
     toggleKeys: new Map(s.toggleKeys.map((d, i) => [i, d])),
-    socdModes: s.socdModes,
     lighting: s.lighting ?? undefined,
     options: s.mode ? { gameMode: s.mode.gameMode, snapTap: s.mode.snapTap, brightness: s.mode.brightness, name: s.mode.name } : undefined,
+  }
+}
+
+/** A mode from a file as a patch for a keyboard: whatever the file lacks goes back to empty. */
+export function modePatch(f: ModeFile, info: DeviceInfo): Patch {
+  const slots = <T,>(count: number, of: (i: number) => T) => new Map(Array.from({ length: count }, (_, i) => [i, of(i)] as const))
+  return {
+    keymap: new Map(f.keymaps.flatMap((codes, layer) => codes.map((c, i) => [keyId(layer, i), c] as const))),
+    keySettings: new Map(f.keySettings.map((k, i) => [i, k])),
+    customColors: new Map(f.customColors.map((c, i) => [i, c])),
+    socd: f.socd.map(([a, b], i) => ({ a, b, mode: f.socdModes?.[i] ?? 'last' })),
+    dks: slots(info.dksSlots, (i) => f.dks?.[i] ?? EMPTY_DKS),
+    modTaps: slots(info.modTapSlots, (i) => f.modTaps?.[i] ?? EMPTY_MOD_TAP),
+    toggleKeys: slots(info.toggleKeySlots, (i) => f.toggleKeys?.[i] ?? 0),
+    lighting: f.lighting,
+    options: { gameMode: f.gameMode, snapTap: f.snapTap ?? true, brightness: f.brightness, name: f.name },
   }
 }

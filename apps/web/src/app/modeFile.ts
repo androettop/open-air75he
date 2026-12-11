@@ -1,4 +1,5 @@
-import { DKS_BINDINGS, DKS_MAX, DKS_MIN, DKS_MIN_GAP, DKS_SLOTS, MOD_TAP_SLOTS, MOD_TAP_TERM_MAX, MOD_TAP_TERM_MIN, SOCD_MODES, TOGGLE_KEY_SLOTS, type Dks, type ModTap, type SocdMode, type KeySettings, type Lighting, type SocdPair } from '@open-air75he/protocol'
+import { DKS_BINDINGS, DKS_MAX, DKS_MIN, DKS_MIN_GAP, DKS_SLOTS, MOD_TAP_SLOTS, MOD_TAP_TERM_MAX, MOD_TAP_TERM_MIN, SOCD_MODES, TOGGLE_KEY_SLOTS, type Dks, type ModTap, type SocdMode, type KeySettings, type Lighting } from '@open-air75he/protocol'
+import type { ModeData } from '../state/keyboardContext'
 
 /** Exported mode file (JSON). */
 export interface ModeFile {
@@ -11,8 +12,8 @@ export interface ModeFile {
   brightness: number
   keymaps: number[][]
   keySettings: KeySettings[]
-  socd: SocdPair[]
-  /** Missing in files from before dynamic keystrokes (= none). */
+  /** Snap Tap pairs (key indices). */
+  socd: [number, number][]
   /** Dynamic keystrokes by slot (the keys using them are in `keymaps`, as `KC_DKS + slot`). */
   dks?: Dks[]
   /** Mod taps and toggle keys by slot (`KC_MOD_TAP + slot`, `KC_TOGGLE_KEY + slot`). */
@@ -81,6 +82,27 @@ function checkLighting(v: unknown): v is Lighting {
     byte(side.speed) &&
     typeof side.rainbow === 'boolean'
   )
+}
+
+/** A mode as a file. */
+export function modeFileOf(d: ModeData): ModeFile {
+  return {
+    format: 'open-air75he-mode',
+    version: 2,
+    name: d.mode.name,
+    gameMode: d.mode.gameMode,
+    snapTap: d.mode.snapTap,
+    brightness: d.mode.brightness,
+    keymaps: d.keymaps,
+    keySettings: d.keySettings,
+    socd: d.socd.map((p) => [p.a, p.b]),
+    socdModes: d.socd.map((p) => p.mode),
+    dks: d.dks,
+    modTaps: d.modTaps,
+    toggleKeys: d.toggleKeys,
+    lighting: d.lighting,
+    customColors: d.customColors,
+  }
 }
 
 /** Validates an imported file against the connected keyboard's shape. */

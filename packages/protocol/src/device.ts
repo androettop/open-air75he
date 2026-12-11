@@ -286,8 +286,12 @@ export const EMPTY_MOD_TAP: ModTap = { tap: 0, hold: 0, term: 200 }
 export type SocdMode = 'last' | 'deeper' | 'neutral' | 'first' | 'second'
 export const SOCD_MODES: readonly SocdMode[] = ['last', 'deeper', 'neutral', 'first', 'second']
 
-/** Snap Tap pair (key indices). */
-export type SocdPair = readonly [number, number]
+/** Snap Tap pair: two keys (indices) and how it picks the one to send. */
+export interface SocdPair {
+  a: number
+  b: number
+  mode: SocdMode
+}
 
 export interface ModeState {
   index: number
@@ -640,20 +644,23 @@ export class Air75Device {
     }
   }
 
-  async getSocd(): Promise<SocdPair[]> {
+  /** The mode's Snap Tap pairs. `modes`: the firmware has a mode per pair (else all are `last`). */
+  async getSocd(modes: boolean): Promise<SocdPair[]> {
     const r = await this.channel.request([CMD.getSocd])
+    const m = modes ? await this.channel.request([CMD.socdModes, 0]) : null
     const pairs: SocdPair[] = []
     for (let k = 0; k < r[1]; k++) {
       const a = r[2 + 2 * k]
       const b = r[3 + 2 * k]
-      if (a !== 0xff && b !== 0xff) pairs.push([a, b])
+      if (a !== 0xff && b !== 0xff) pairs.push({ a, b, mode: (m && SOCD_MODES[m[3 + k]]) || 'last' })
     }
     return pairs
   }
 
-  async setSocd(pairs: readonly SocdPair[]): Promise<void> {
-    const r = await this.channel.request([CMD.setSocd, pairs.length, ...pairs.flat()])
+  async setSocd(pairs: readonly SocdPair[], modes: boolean): Promise<void> {
+    const r = await this.channel.request([CMD.setSocd, pairs.length, ...pairs.flatMap((p) => [p.a, p.b])])
     if (r[1] !== 0) throw new DeviceError('The keyboard rejected the Snap Tap pairs')
+    if (modes) await this.channel.request([CMD.socdModes, 1, ...pairs.map((p) => SOCD_MODES.indexOf(p.mode))])
   }
 
   /** The mode's dynamic keystrokes, one per slot (none on firmware without them). */
@@ -697,17 +704,6 @@ export class Air75Device {
   async setToggleKey(slot: number, code: number): Promise<void> {
     const r = await this.channel.request([CMD.toggleKey, 1, slot, code & 0xff, code >> 8])
     if (r[1] !== 0) throw new DeviceError(`The keyboard rejected toggle key ${slot + 1}`)
-  }
-
-  /** Mode of each Snap Tap pair, by position (all `last` on firmware without them). */
-  async getSocdModes(pairs: number, supported: boolean): Promise<SocdMode[]> {
-    if (!supported) return Array.from({ length: pairs }, () => 'last')
-    const r = await this.channel.request([CMD.socdModes, 0])
-    return Array.from({ length: pairs }, (_, k) => SOCD_MODES[r[3 + k]] ?? 'last')
-  }
-
-  async setSocdModes(modes: readonly SocdMode[]): Promise<void> {
-    await this.channel.request([CMD.socdModes, 1, ...modes.map((m) => SOCD_MODES.indexOf(m))])
   }
 
   async getMode(): Promise<ModeState> {

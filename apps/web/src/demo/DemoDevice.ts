@@ -17,7 +17,6 @@ import {
   TOGGLE_KEY_SLOTS,
   type Dks,
   type ModTap,
-  type SocdMode,
   type EnrollState,
   type GamepadSettings,
   type GamepadStatus,
@@ -375,7 +374,7 @@ export class DemoDevice extends Air75Device {
   }
 
   override setSocd(pairs: readonly SocdPair[]): Promise<void> {
-    this.mode.socd = pairs.slice(0, SOCD_PAIRS).map(([a, b]) => [a, b] as const)
+    this.mode.socd = clone(pairs.slice(0, SOCD_PAIRS))
     return Promise.resolve()
   }
 
@@ -394,15 +393,6 @@ export class DemoDevice extends Air75Device {
 
   override setToggleKey(slot: number, code: number): Promise<void> {
     if (slot < TOGGLE_KEY_SLOTS) this.mode.toggleKeys[slot] = code
-    return Promise.resolve()
-  }
-
-  override getSocdModes(): Promise<SocdMode[]> {
-    return Promise.resolve([...this.mode.socdModes])
-  }
-
-  override setSocdModes(modes: readonly SocdMode[]): Promise<void> {
-    this.mode.socdModes = Array.from({ length: SOCD_PAIRS }, (_, i) => modes[i] ?? 'last')
     return Promise.resolve()
   }
 

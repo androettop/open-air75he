@@ -48,16 +48,15 @@ function Cap({ children, color }: { children: string; color?: string }) {
 }
 
 interface PairSlotProps {
-  a: number
-  b: number
+  pair: SocdPair
   index: number
-  /** How the pair picks its key; undefined on firmware where it is always the last one pressed. */
-  mode?: SocdMode
+  /** The pair's mode can be chosen. */
+  modes: boolean
   onMode: (mode: SocdMode) => void
   onRemove: () => void
 }
 
-function PairSlot({ a, b, index, mode, onMode, onRemove }: PairSlotProps) {
+function PairSlot({ pair: { a, b, mode }, index, modes, onMode, onRemove }: PairSlotProps) {
   const { t } = useTranslation()
   const color = pairColor(index)
   const names = { a: keyLabel(a), b: keyLabel(b) }
@@ -75,7 +74,7 @@ function PairSlot({ a, b, index, mode, onMode, onRemove }: PairSlotProps) {
           <LuX />
         </IconButton>
       </HStack>
-      {mode && (
+      {modes && (
         <NativeSelect.Root size="xs" pe="1.5">
           <NativeSelect.Field value={mode} onChange={(e) => onMode(e.currentTarget.value as SocdMode)} aria-label={t('snaptap.mode', names)}>
             {SOCD_MODES.map((m) => (
@@ -154,20 +153,19 @@ function GameModeSection() {
   )
 }
 
-/** The mode's pairs, the mode of each, and how to save them. */
+/** The mode's pairs and how to save them. */
 function usePairs() {
   const { t } = useTranslation()
-  const { info, socd, socdModes, setSocd } = useKeyboard()
-  const pairModes = info?.pairModes ?? false
-  /** Saves the pairs with the mode of each (`modes` by position; `last` where missing). */
-  const save = async (pairs: readonly SocdPair[], modes: readonly SocdMode[] = socdModes) => {
+  const { info, socd, setSocd } = useKeyboard()
+  const save = async (pairs: readonly SocdPair[]) => {
     try {
-      await setSocd(pairs, pairModes ? socdModes.map((_, i) => (i < pairs.length ? (modes[i] ?? 'last') : 'last')) : undefined)
+      await setSocd(pairs)
     } catch (e) {
       toaster.create({ type: 'error', title: t('snaptap.saveError'), description: errorText(e) })
     }
   }
-  return { socd, socdModes, pairModes, max: info?.socdPairs ?? 8, save }
+  /** Each pair has a mode (else it is always the last key pressed). */
+  return { socd, pairModes: info?.pairModes ?? false, max: info?.socdPairs ?? 8, save }
 }
 
 interface PairGridProps {
@@ -180,7 +178,7 @@ interface PairGridProps {
 /** Every pair slot: the pairs, then the free ones. */
 function PairGrid({ enabled, pending, target }: PairGridProps) {
   const { t } = useTranslation()
-  const { socd, socdModes, pairModes, max, save } = usePairs()
+  const { socd, pairModes, max, save } = usePairs()
   return (
     <Grid templateColumns="repeat(4, minmax(0, 1fr))" gap="2" opacity={enabled ? 1 : 0.5} title={enabled ? undefined : t('snaptap.offHint')}>
       {Array.from({ length: max }, (_, i) => i).map((i) => {
@@ -188,13 +186,12 @@ function PairGrid({ enabled, pending, target }: PairGridProps) {
         if (!pair) return <EmptySlot key={`empty-${i}`} from={pending} to={target} next={i === socd.length} />
         return (
           <PairSlot
-            key={`${pair[0]}-${pair[1]}`}
-            a={pair[0]}
-            b={pair[1]}
+            key={`${pair.a}-${pair.b}`}
+            pair={pair}
             index={i}
-            mode={pairModes ? (socdModes[i] ?? 'last') : undefined}
-            onMode={(m) => void save(socd, socdModes.map((x, j) => (j === i ? m : x)))}
-            onRemove={() => void save(socd.filter((_, j) => j !== i), socdModes.filter((_, j) => j !== i))}
+            modes={pairModes}
+            onMode={(mode) => void save(socd.map((x, j) => (j === i ? { ...x, mode } : x)))}
+            onRemove={() => void save(socd.filter((_, j) => j !== i))}
           />
         )
       })}
@@ -205,7 +202,7 @@ function PairGrid({ enabled, pending, target }: PairGridProps) {
 export default function SnapTapPage() {
   const { t } = useTranslation()
   const { mode, setOptions } = useKeyboard()
-  const { socd, socdModes, pairModes, max, save } = usePairs()
+  const { socd, pairModes, max, save } = usePairs()
   const enabled = mode?.snapTap ?? true
   const setEnabled = (snapTap: boolean) =>
     setOptions({ snapTap }).catch((err: unknown) => toaster.create({ type: 'error', title: t('snaptap.saveError'), description: errorText(err) }))
@@ -214,7 +211,7 @@ export default function SnapTapPage() {
   const [target, setTarget] = useState<number | null>(null)
   /** The current gesture started on this key, which was already pending before it. */
   const gesture = useRef<{ from: number; wasPending: boolean } | null>(null)
-  const used = useMemo(() => new Map(socd.flatMap(([a, b], p) => [[a, p] as const, [b, p] as const])), [socd])
+  const used = useMemo(() => new Map(socd.flatMap(({ a, b }, p) => [[a, p] as const, [b, p] as const])), [socd])
   const full = socd.length >= max
 
   const addPair = (a: number, b: number) => {
@@ -222,7 +219,7 @@ export default function SnapTapPage() {
       toaster.create({ type: 'warning', title: t('snaptap.invalid'), description: t('snaptap.invalidText', { max }) })
       return
     }
-    void save([...socd, [a, b]], [...socdModes.slice(0, socd.length), 'last'])
+    void save([...socd, { a, b, mode: 'last' }])
   }
 
   // Click two keys, or press on one and release on the other.
@@ -257,7 +254,7 @@ export default function SnapTapPage() {
       KEY_LAYOUT.map((pos) => {
         const p = used.get(pos.index)
         if (p !== undefined) {
-          const [a, b] = socd[p]
+          const { a, b } = socd[p]
           return { tint: pairColor(p), sublegend: `⇄ ${keyLabel(a === pos.index ? b : a)}` }
         }
         if (pos.index === pending || pos.index === target) return { state: 'selected' }

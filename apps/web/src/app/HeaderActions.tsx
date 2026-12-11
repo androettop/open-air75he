@@ -7,33 +7,15 @@ import { toaster } from '../components/ui/toaster-store'
 import { Tooltip } from '../components/ui/tooltip'
 import { useKeyboard, useKeyboardSelect } from '../state/keyboardContext'
 import { useHistoryShortcuts, useHistoryState } from '../state/useHistory'
-import { downloadMode, parseModeFile, ModeFileError, type ModeFile } from './modeFile'
+import { downloadMode, modeFileOf, parseModeFile, ModeFileError } from './modeFile'
 
 const errorText = (e: unknown) => (e instanceof Error ? e.message : String(e))
 
-/** Builds the mode file from the current state. */
+/** Downloads the active mode as a file. */
 function useExport() {
-  const { mode, keymaps, keySettings, socd, dks, modTaps, toggleKeys, socdModes, lighting, customColors } = useKeyboard()
+  const k = useKeyboard()
   return () => {
-    if (!mode || !lighting) return
-    const file: ModeFile = {
-      format: 'open-air75he-mode',
-      version: 2,
-      name: mode.name,
-      gameMode: mode.gameMode,
-      snapTap: mode.snapTap,
-      brightness: mode.brightness,
-      keymaps,
-      keySettings,
-      socd,
-      dks,
-      modTaps,
-      toggleKeys,
-      socdModes: socdModes.slice(0, socd.length),
-      lighting,
-      customColors,
-    }
-    downloadMode(file, mode.index)
+    if (k.mode && k.lighting) downloadMode(modeFileOf({ ...k, mode: k.mode, lighting: k.lighting }), k.mode.index)
   }
 }
 

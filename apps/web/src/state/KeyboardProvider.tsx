@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type SetStateAction } from 'react'
-import { EMPTY_DKS, EMPTY_MOD_TAP, type ColorMode, type SocdMode, type KeySettings, type Lighting, type SocdPair } from '@open-air75he/protocol'
+import { type ColorMode, type KeySettings, type Lighting, type SocdPair } from '@open-air75he/protocol'
 import type { ModeFile } from '../app/modeFile'
 import { History } from './history'
 import { AUTOSAVE_MS, INITIAL, readMode } from './keyboardData'
 import { LatestQueue } from './latestQueue'
-import { applyPatch, capture, fullPatch, groupOf, keyId, laneOf, sendPatch, type Patch } from './patch'
+import { applyPatch, capture, fullPatch, groupOf, keyId, laneOf, modePatch, sendPatch, type Patch } from './patch'
 import { useConnection } from './useConnection'
 import { useSharedActions } from './useSharedActions'
 import { KeyboardContext, KeyboardStore, type ChangeOptions, type KeyboardContextValue, type KeyboardState, type ModeOptions } from './keyboardContext'
@@ -111,20 +111,10 @@ export function KeyboardProvider({ children }: { children: ReactNode }) {
   }, [apply, history])
 
   const importMode = useCallback(
-    (p: ModeFile) =>
-      change({
-        keymap: new Map(p.keymaps.flatMap((codes, layer) => codes.map((c, i) => [keyId(layer, i), c] as const))),
-        keySettings: new Map(p.keySettings.map((k, i) => [i, k])),
-        customColors: new Map(p.customColors.map((c, i) => [i, c])),
-        socd: p.socd,
-        // A file without them (or with fewer) clears the rest: its keymap may use any slot.
-        dks: new Map(stateRef.current.dks.map((_, i) => [i, p.dks?.[i] ?? EMPTY_DKS])),
-        modTaps: new Map(stateRef.current.modTaps.map((_, i) => [i, p.modTaps?.[i] ?? EMPTY_MOD_TAP])),
-        toggleKeys: new Map(stateRef.current.toggleKeys.map((_, i) => [i, p.toggleKeys?.[i] ?? 0])),
-        socdModes: stateRef.current.socdModes.map((_, i) => p.socdModes?.[i] ?? 'last'),
-        lighting: p.lighting,
-        options: { gameMode: p.gameMode, snapTap: p.snapTap ?? true, brightness: p.brightness, name: p.name },
-      }),
+    (p: ModeFile) => {
+      const { info } = stateRef.current
+      return info ? change(modePatch(p, info)) : Promise.resolve()
+    },
     [change],
   )
 
@@ -143,10 +133,7 @@ export function KeyboardProvider({ children }: { children: ReactNode }) {
     [change],
   )
 
-  const setSocd = useCallback(
-    (pairs: readonly SocdPair[], modes?: readonly SocdMode[], opts?: ChangeOptions) => change(modes ? { socd: pairs, socdModes: modes } : { socd: pairs }, opts),
-    [change],
-  )
+  const setSocd = useCallback((pairs: readonly SocdPair[], opts?: ChangeOptions) => change({ socd: pairs }, opts), [change])
 
 
   const setLighting = useCallback((l: Lighting, opts?: ChangeOptions) => change({ lighting: l }, opts), [change])

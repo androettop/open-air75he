@@ -1,5 +1,5 @@
 import type { Air75Device, DeviceInfo } from '@open-air75he/protocol'
-import type { KeyboardState } from './keyboardContext'
+import type { KeyboardState, ModeData } from './keyboardContext'
 
 export const INITIAL: KeyboardState = {
   status: 'idle',
@@ -16,7 +16,6 @@ export const INITIAL: KeyboardState = {
   dks: [],
   modTaps: [],
   toggleKeys: [],
-  socdModes: [],
   lighting: null,
   customColors: [],
   colorMode: null,
@@ -33,22 +32,21 @@ export const AUTOSAVE_MS = 1200
 export const message = (e: unknown) => (e instanceof Error ? e.message : String(e))
 
 /** Reads the whole configuration of the active mode. */
-export async function readMode(api: Air75Device, info: DeviceInfo) {
+export async function readMode(api: Air75Device, info: DeviceInfo): Promise<ModeData> {
   const { keys, layers } = info
   // The HID channel queues requests, so they are sent one at a time in this order.
-  const [mode, keySettings, socd, dks, modTaps, toggleKeys, socdModes, lighting, customColors, ...keymaps] = await Promise.all([
+  const [mode, keySettings, socd, dks, modTaps, toggleKeys, lighting, customColors, ...keymaps] = await Promise.all([
     api.getMode(),
     api.getKeySettings(keys),
-    api.getSocd(),
+    api.getSocd(info.pairModes),
     api.getDks(info.dksSlots),
     api.getModTaps(info.modTapSlots),
     api.getToggleKeys(info.toggleKeySlots),
-    api.getSocdModes(info.socdPairs, info.pairModes),
     api.getLighting(),
     api.getCustomColors(keys),
     ...Array.from({ length: layers }, (_, layer) => api.getKeymap(layer, keys)),
   ])
-  return { mode, keymaps: keymaps as number[][], keySettings, socd, dks, modTaps, toggleKeys, socdModes, lighting, customColors }
+  return { mode, keymaps: keymaps as number[][], keySettings, socd, dks, modTaps, toggleKeys, lighting, customColors }
 }
 
 /** Reads what all modes share: macros and gamepad settings. */
