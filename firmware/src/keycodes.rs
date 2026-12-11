@@ -21,6 +21,8 @@
 //! | `0x2800 + n`       | macro n                                                  |
 //! | `0x2900`           | lock the encrypted macros and routines                   |
 //! | `0x2A00 + n`       | dynamic keystroke n (`config::Dks`)                      |
+//! | `0x2B00 + n`       | mod tap n (`config::ModTap`): one key tapped, another held |
+//! | `0x2C00 + n`       | toggle key n: a tap leaves its key held until the next   |
 //! | `0x3000 + n<<8 + k`| `LT(n, k)`: tap = HID key k, hold = layer n              |
 
 pub const NO: u16 = 0x0000;
@@ -103,6 +105,10 @@ pub const MACRO: u16 = 0x2800;
 pub const LOCK: u16 = 0x2900;
 /// `DKS + n`: the key follows dynamic keystroke n of the mode.
 pub const DKS: u16 = 0x2A00;
+/// `MOD_TAP + n`: mod tap n of the mode.
+pub const MOD_TAP: u16 = 0x2B00;
+/// `TOGGLE_KEY + n`: toggle key n of the mode.
+pub const TOGGLE_KEY: u16 = 0x2C00;
 
 // Consumer page usages
 pub const C_NEXT: u16 = 0x00B5;
@@ -140,6 +146,19 @@ pub enum Kind {
     Macro(u8),
     /// Dynamic keystroke `code - DKS`.
     Dks(u8),
+    /// Mod tap `code - MOD_TAP`.
+    ModTap(u8),
+    /// Toggle key `code - TOGGLE_KEY`.
+    ToggleKey(u8),
+}
+
+/// A key sent by another one (a dynamic keystroke binding, a mod tap, a toggle key) can be
+/// anything but one of those, a gamepad input (they follow the key's depth) or a fall-through.
+pub fn bindable(code: u16) -> u16 {
+    match classify(code) {
+        Kind::Dks(_) | Kind::ModTap(_) | Kind::ToggleKey(_) | Kind::Gamepad(_) | Kind::Transparent => NO,
+        _ => code,
+    }
 }
 
 pub fn classify(code: u16) -> Kind {
@@ -161,6 +180,8 @@ pub fn classify(code: u16) -> Kind {
         c if (MOUSE..=MOUSE + 4).contains(&c) || (MOUSE + 0x10..=MOUSE_LAST).contains(&c) => Kind::Mouse((code - MOUSE) as u8),
         c if (MACRO..MACRO + crate::macros::MACROS as u16).contains(&c) => Kind::Macro((code - MACRO) as u8),
         c if (DKS..DKS + crate::config::DKS_SLOTS as u16).contains(&c) => Kind::Dks((code - DKS) as u8),
+        c if (MOD_TAP..MOD_TAP + crate::config::MOD_TAPS as u16).contains(&c) => Kind::ModTap((code - MOD_TAP) as u8),
+        c if (TOGGLE_KEY..TOGGLE_KEY + crate::config::TOGGLE_KEYS as u16).contains(&c) => Kind::ToggleKey((code - TOGGLE_KEY) as u8),
         0x3000..=0x37FF if (code & 0xFF) >= 0x04 && (code & 0xFF) <= 0xE7 => {
             Kind::LayerTap(((code >> 8) & 0x07) as u8, code as u8)
         }

@@ -1,7 +1,7 @@
-//! Configuration protocol v3 (commands 0x40..0x69 on interface 1, 64-byte reports).
+//! Configuration protocol v3 (commands 0x40..0x6C on interface 1, 64-byte reports).
 //! See docs/CONFIG_PROTOCOL.md. Every response starts with the command byte.
 
-use crate::config::{Config, Dks, DKS_BINDINGS, DKS_LEN, DKS_SLOTS, LAYERS, MODES, NAME_LEN, SOCD_PAIRS};
+use crate::config::{Config, Dks, ModTap, DKS_BINDINGS, DKS_LEN, DKS_SLOTS, MOD_TAPS, MOD_TAP_LEN, PAIR_SECOND, TOGGLE_KEYS, LAYERS, MODES, NAME_LEN, SOCD_PAIRS};
 use crate::keyboard::Keyboard;
 use crate::macros::{self, Staging, MACROS, MAX_STEPS};
 use crate::routines::{self, Routines, ROUTINES};
@@ -99,6 +99,15 @@ pub const MODE_NAMES: u8 = 0x68;
 /// → `[69, OK/ERR, slot, top, bottom, keycode u16 × 4, actions × 4]`: dynamic keystroke `slot` of
 /// the mode, used by the keys with keycode `0x2A00 + slot`.
 pub const DKS: u8 = 0x69;
+/// `[6A, 0 read | 1 write, slot, (write: tap u16, hold u16, term)]` → `[6A, OK/ERR, slot, tap u16,
+/// hold u16, term]`: mod tap `slot` of the mode (keycode `0x2B00 + slot`); `term` in 10 ms.
+pub const MOD_TAP: u8 = 0x6A;
+/// `[6B, 0 read | 1 write, slot, (write: keycode u16)]` → `[6B, OK/ERR, slot, keycode u16]`: key of
+/// toggle key `slot` of the mode (keycode `0x2C00 + slot`).
+pub const TOGGLE_KEY: u8 = 0x6B;
+/// `[6C, 0 read | 1 write, (write: mode × pairs)]` → `[6C, OK, pairs, mode × pairs]`: how each Snap
+/// Tap pair picks its key (0 last pressed, 1 deeper, 2 neither, 3 first key, 4 second key).
+pub const SOCD_MODES: u8 = 0x6C;
 const PEEK_CHUNK: usize = 15;
 /// GET_INFO status flags.
 pub const STATUS_SAFE_MODE: u8 = 1 << 0;
@@ -191,7 +200,7 @@ pub struct Ctx<'a> {
 }
 
 pub fn is_config_cmd(cmd: u8) -> bool {
-    (0x40..=0x69).contains(&cmd)
+    (0x40..=0x6C).contains(&cmd)
 }
 
 /// Macro steps and routine nodes can be read or changed: available, and when encrypted, the user
@@ -257,6 +266,9 @@ pub fn handle(req: &[u8], c: Ctx) -> ([u8; 64], After) {
             out[13] = c.status.usb_layout;
             out[14] = DKS_SLOTS as u8;
             out[15] = DKS_BINDINGS as u8;
+            out[16] = MOD_TAPS as u8;
+            out[17] = TOGGLE_KEYS as u8;
+            out[18] = PAIR_SECOND + 1;
         }
         GET_KEYMAP => {
             let (layer, start) = (arg(1) as usize, arg(2) as usize);
@@ -608,6 +620,40 @@ pub fn handle(req: &[u8], c: Ctx) -> ([u8; 64], After) {
                 out[2] = slot as u8;
                 out[3..3 + DKS_LEN].copy_from_slice(&c.cfg.dks[slot].to_bytes());
             }
+        }
+        MOD_TAP => {
+            let slot = arg(2) as usize;
+            if slot >= MOD_TAPS {
+                out[1] = ERR;
+            } else {
+                if arg(1) == 1 {
+                    let bytes: [u8; MOD_TAP_LEN] = core::array::from_fn(|i| arg(3 + i));
+                    c.cfg.mod_taps[slot] = ModTap::from_bytes(&bytes);
+                }
+                out[2] = slot as u8;
+                out[3..3 + MOD_TAP_LEN].copy_from_slice(&c.cfg.mod_taps[slot].to_bytes());
+            }
+        }
+        TOGGLE_KEY => {
+            let slot = arg(2) as usize;
+            if slot >= TOGGLE_KEYS {
+                out[1] = ERR;
+            } else {
+                if arg(1) == 1 {
+                    c.cfg.toggle_keys[slot] = crate::keycodes::bindable(u16::from_le_bytes([arg(3), arg(4)]));
+                }
+                out[2] = slot as u8;
+                out[3..5].copy_from_slice(&c.cfg.toggle_keys[slot].to_le_bytes());
+            }
+        }
+        SOCD_MODES => {
+            if arg(1) == 1 {
+                for (k, m) in c.cfg.socd_modes.iter_mut().enumerate() {
+                    *m = arg(2 + k).min(PAIR_SECOND);
+                }
+            }
+            out[2] = SOCD_PAIRS as u8;
+            out[3..3 + SOCD_PAIRS].copy_from_slice(&c.cfg.socd_modes);
         }
         SEC_STATUS => put_security(&mut out, c.security),
         SEC_ENROLL => {

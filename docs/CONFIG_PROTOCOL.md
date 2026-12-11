@@ -6,7 +6,7 @@ selects the protocol:
 | First byte | Protocol |
 |---|---|
 | `0x01`–`0x09` | QMK OpenRGB rev. D ([OpenRGB](#openrgb)) |
-| `0x40`–`0x69` | Configuration (below) |
+| `0x40`–`0x6C` | Configuration (below) |
 | `55 06 00 02 01 00 00 00 01` | Enter the bootloader ([BOOTLOADER.md](BOOTLOADER.md#entering-it)) |
 
 Each response echoes the command in byte 0. 16-bit values are little-endian. `OK = 0`, `ERR = 1`;
@@ -21,7 +21,7 @@ unknown commands reply `[cmd, ERR]`. Code: `firmware/src/confproto.rs`, `package
   pressing a key, set per position with `SWITCH` (by default M1, M2, M3); the same on every mode and
   layer.
 - Each mode: 8 layers (0 base, 1 Fn), key settings, 8 Snap Tap pairs and whether they apply,
-  16 dynamic keystrokes, lighting, game mode, 12-byte name.
+  the mode of each pair, 16 dynamic keystrokes, 16 mod taps, 16 toggle keys, lighting, game mode, 12-byte name.
 - Macros and gamepad settings are shared by all modes.
 - Commands act on the active mode. Changes stay in RAM until `SAVE`.
 
@@ -29,7 +29,7 @@ unknown commands reply `[cmd, ERR]`. Code: `firmware/src/confproto.rs`, `package
 
 | Cmd | Name | Request | Response |
 |---|---|---|---|
-| `0x40` | GET_INFO | — | `[40, proto=3, fw_major, fw_minor, fw_patch, keys=84, layers=8, leds=96, modes=3, snap_tap_pairs=8, status, macros=32, macro_steps=120, usb_layout, dks_slots=16, dks_bindings=4]` |
+| `0x40` | GET_INFO | — | `[40, proto=3, fw_major, fw_minor, fw_patch, keys=84, layers=8, leds=96, modes=3, snap_tap_pairs=8, status, macros=32, macro_steps=120, usb_layout, dks_slots=16, dks_bindings=4, mod_taps=16, toggle_keys=16, pair_modes=5]` |
 | `0x41` | GET_KEYMAP | `[41, layer, start, count≤29]` | `[41, layer, start, count, code u16 × count]` or `[41, ERR]` |
 | `0x42` | SET_KEYMAP | `[42, layer, start, count≤29, code u16 × count]` | `[42, OK/ERR]` |
 | `0x43` | GET_PRESSED | — | `[43, 11-byte bitmap]`, bit `i` = key `i` |
@@ -71,6 +71,9 @@ unknown commands reply `[cmd, ERR]`. Code: `firmware/src/confproto.rs`, `package
 | `0x67` | SWITCH | `[67, 0 read / 1 write, keycode u16 × 3]` | `[67, position, keycode u16 × 3]`: what each position of the switch on the back does (left to right); writing saves |
 | `0x68` | MODE_NAMES | — | `[68, modes, name × modes]` (12 bytes each) |
 | `0x69` | DKS | `[69, 0 read / 1 write, slot, (write: dks)]` | `[69, OK/ERR, slot, dks]`: a [dynamic keystroke](#dynamic-keystrokes) |
+| `0x6A` | MOD_TAP | `[6A, 0 read / 1 write, slot, (write: tap u16, hold u16, term)]` | `[6A, OK/ERR, slot, tap u16, hold u16, term]`: a [mod tap](#mod-taps-and-toggle-keys) |
+| `0x6B` | TOGGLE_KEY | `[6B, 0 read / 1 write, slot, (write: keycode u16)]` | `[6B, OK/ERR, slot, keycode u16]`: key of a [toggle key](#mod-taps-and-toggle-keys) |
+| `0x6C` | SOCD_MODES | `[6C, 0 read / 1 write, (write: mode × 8)]` | `[6C, OK, pairs=8, mode × 8]`: [mode](#snap-tap-pair-modes) of each Snap Tap pair |
 
 `op`: 0 read, 1 set.
 
@@ -81,6 +84,7 @@ unknown commands reply `[cmd, ERR]`. Code: `firmware/src/confproto.rs`, `package
 | GET_INFO `status` | 0: safe mode ([TECHNICAL.md](TECHNICAL.md#safe-mode)). 1: macros and routines encrypted. 2: macros and routines unavailable (locked or safe mode). |
 | GET_INFO `usb_layout` | Gamepad interface present since boot: 0 none, 1 HID, 2 XInput. |
 | GET_INFO `dks_slots` | Dynamic keystrokes per mode; 0 on firmware up to 1.8, which has no `DKS` command. |
+| GET_INFO `mod_taps`, `toggle_keys`, `pair_modes` | Mod taps and toggle keys per mode, and number of Snap Tap pair modes; 0 on firmware without commands `6A`–`6C`. |
 | GET_MODE / SET_OPTIONS `flags` | 0: game mode. 1: Snap Tap off (pairs kept but not applied). |
 | GET_LAYER_STATE `config_rev` | Increments when a key changes a setting (lighting, performance, game mode…), so the configurator re-reads the mode. |
 | GET_LAYER_STATE `live_flags` | 0: gamepad on. 1: a macro is playing (`playing_macro`, else `FF`). 2: recording a macro. 3: encrypted. 4: macros and routines available. 5: reading confirmed on the keyboard. 6: the keyboard is taking keys for itself (passphrase, confirmation). |
@@ -109,7 +113,7 @@ does, to everything it sends.
 |---|---|---|
 | `top` | 5–225 | First point, in depth units. |
 | `bottom` | `top + 20`–245 | Deep point. |
-| `keycode` | [keycode](#keycodes) | Key of each binding (0 = none): anything but gamepad inputs, transparent and dynamic keystrokes, which are stored as 0. |
+| `keycode` | [keycode](#keycodes) | Key of each binding (0 = none): anything but gamepad inputs, transparent, dynamic keystrokes, mod taps and toggle keys, which are stored as 0. |
 | `actions` | 2 bits per point | What each binding does at each point, point 0 in bits 0–1. |
 
 The key crosses four points, in this order on a full press: 0 going down past `top`, 1 going down
@@ -121,6 +125,33 @@ only while the key is bottomed out.
 
 A key past its first point keeps its dynamic keystroke until it is back up, whatever the layers do
 meanwhile. If two keys share one dynamic keystroke, only one of them uses it at a time.
+
+### Mod taps and toggle keys
+
+Each mode has 16 mod taps and 16 toggle keys. Like dynamic keystrokes, a key uses one with a
+keycode (`0x2B00 + n`, `0x2C00 + n`), per layer, and what they send can be any keycode except
+gamepad inputs, transparent, dynamic keystrokes, mod taps and toggle keys.
+
+- **Mod tap**: `tap u16, hold u16, term` (`term` in units of 10 ms, 5–100). The key sends `tap`
+  (pressed in one report, released in the next) if it is released before `term`, and holds `hold`
+  from then on otherwise. Pressing any other key before `term` also makes it a hold, and the hold
+  applies to that key (a modifier, a layer).
+- **Toggle key**: one keycode. A tap (under 200 ms) leaves the key held until the toggle key is
+  pressed again; held longer, it is released when the toggle key is.
+
+### Snap Tap pair modes
+
+`SOCD_MODES` sets, for each pair of `SET_SOCD` by position, which key is sent while both are held:
+
+| Mode | Sent |
+|---|---|
+| 0 | The last one pressed (Snap Tap). The default, and the only one on firmware without the command. |
+| 1 | The one pressed deeper (Rapid Shift), with 8 units of hysteresis; both once both are past 235 units. |
+| 2 | Neither. |
+| 3 | The first key of the pair. |
+| 4 | The second key of the pair. |
+
+The modes apply only while Snap Tap is on, like the pairs.
 
 ### Lighting
 
@@ -336,6 +367,8 @@ for its live preview. LED order: [LIGHTING.md](LIGHTING.md#leds).
 | `0x2800 + n` | Macro `n` (0–31) |
 | `0x2900` | Lock the encrypted macros and routines |
 | `0x2A00 + n` | [Dynamic keystroke](#dynamic-keystrokes) `n` (0–15) |
+| `0x2B00 + n` | [Mod tap](#mod-taps-and-toggle-keys) `n` (0–15) |
+| `0x2C00 + n` | [Toggle key](#mod-taps-and-toggle-keys) `n` (0–15) |
 | `0x3000 + (n << 8) + k` | `LT(n, k)`: tap (< 200 ms, no other key) = HID `k`, hold = layer `n` |
 
 ## OpenRGB

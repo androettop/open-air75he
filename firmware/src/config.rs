@@ -41,6 +41,47 @@ pub const DKS_SLOTS: usize = 16;
 pub const DKS_BINDINGS: usize = 4;
 /// Stored size of one `Dks`.
 pub const DKS_LEN: usize = 2 + 3 * DKS_BINDINGS;
+/// Mod taps per mode.
+pub const MOD_TAPS: usize = 16;
+/// Stored size of one `ModTap`.
+pub const MOD_TAP_LEN: usize = 5;
+/// Toggle keys per mode.
+pub const TOGGLE_KEYS: usize = 16;
+
+/// Mod tap: a key with keycode `MOD_TAP + n` sends `tap` when tapped and `hold` while held. It
+/// becomes a hold after `term` or as soon as another key is pressed.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub struct ModTap {
+    pub tap: u16,
+    pub hold: u16,
+    /// Time after which the key is a hold, in units of 10 ms.
+    pub term: u8,
+}
+
+impl ModTap {
+    /// Nothing bound, 200 ms.
+    pub const DEFAULT: Self = Self { tap: kc::NO, hold: kc::NO, term: 20 };
+
+    pub fn to_bytes(self) -> [u8; MOD_TAP_LEN] {
+        let (t, h) = (self.tap.to_le_bytes(), self.hold.to_le_bytes());
+        [t[0], t[1], h[0], h[1], self.term]
+    }
+
+    pub fn from_bytes(b: &[u8]) -> Self {
+        Self { tap: kc::bindable(u16::from_le_bytes([b[0], b[1]])), hold: kc::bindable(u16::from_le_bytes([b[2], b[3]])), term: b[4].clamp(5, 100) }
+    }
+}
+
+/// How a Snap Tap pair picks the key to send while both are held.
+pub const PAIR_LAST: u8 = 0;
+/// Rapid Shift: the key pressed deeper (both once both are bottomed out).
+pub const PAIR_DEEPER: u8 = 1;
+/// Neither.
+pub const PAIR_NEUTRAL: u8 = 2;
+/// Always the first key of the pair.
+pub const PAIR_FIRST: u8 = 3;
+/// Always the second key of the pair.
+pub const PAIR_SECOND: u8 = 4;
 
 /// Dynamic keystroke: a key with keycode `DKS + n` sends up to four keys depending on how deep it
 /// is pressed. Four points of the travel can act on each binding: going down past `top`, going
@@ -72,12 +113,7 @@ impl Dks {
 
     pub fn sanitized(self) -> Self {
         let top = self.top.clamp(DKS_MIN, 245 - DKS_MIN_GAP);
-        // A binding can be any key except another dynamic keystroke, a gamepad input (those
-        // follow the key's depth themselves) or a fall-through.
-        let codes = self.codes.map(|c| match kc::classify(c) {
-            kc::Kind::Dks(_) | kc::Kind::Gamepad(_) | kc::Kind::Transparent => kc::NO,
-            _ => c,
-        });
+        let codes = self.codes.map(kc::bindable);
         Self { top, bottom: self.bottom.clamp(top + DKS_MIN_GAP, 245), codes, actions: self.actions }
     }
 
@@ -101,9 +137,11 @@ impl Dks {
 
 const MODE_BASE: u32 = 0x0803_D800;
 const GLOBAL_SECTOR: u32 = 0x0803_9000;
-/// Dynamic keystrokes of every mode, one after another.
+/// Advanced keys of every mode, one mode after another: dynamic keystrokes, mod taps, toggle
+/// keys, Snap Tap pair modes.
 const DKS_SECTOR: u32 = 0x0803_7000;
-const DKS_BLOCK_LEN: usize = MODES * DKS_SLOTS * DKS_LEN;
+const ADV_LEN: usize = DKS_SLOTS * DKS_LEN + MOD_TAPS * MOD_TAP_LEN + TOGGLE_KEYS * 2 + SOCD_PAIRS;
+const DKS_BLOCK_LEN: usize = MODES * ADV_LEN;
 /// Where versions up to 1.3 stored it (read only: it is the bootloader's sector).
 const OLD_GLOBAL_SECTOR: u32 = safety::BOOT_MARKER_SECTOR;
 const MAGIC_MODE: u32 = 0x5046_3741; // "A7FP"
@@ -126,6 +164,12 @@ pub struct Config {
     pub name: [u8; NAME_LEN],
     /// Dynamic keystrokes, used by the keys with a `DKS + n` keycode (stored in `DKS_SECTOR`).
     pub dks: [Dks; DKS_SLOTS],
+    /// Mod taps, used by the keys with a `MOD_TAP + n` keycode.
+    pub mod_taps: [ModTap; MOD_TAPS],
+    /// Key of each toggle key (`TOGGLE_KEY + n`).
+    pub toggle_keys: [u16; TOGGLE_KEYS],
+    /// `PAIR_*` of each Snap Tap pair.
+    pub socd_modes: [u8; SOCD_PAIRS],
 }
 
 pub struct Global {
@@ -229,6 +273,9 @@ impl Config {
         self.game_mode = gaming;
         self.snap_tap = true;
         self.dks = [Dks::DEFAULT; DKS_SLOTS];
+        self.mod_taps = [ModTap::DEFAULT; MOD_TAPS];
+        self.toggle_keys = [kc::NO; TOGGLE_KEYS];
+        self.socd_modes = [PAIR_LAST; SOCD_PAIRS];
     }
 
     fn serialize(&self, b: &mut [u8]) {
@@ -297,12 +344,43 @@ impl Config {
         }
         if let Some(b) = flash_block(DKS_SECTOR, MAGIC_DKS, DKS_BLOCK_LEN) {
             if b.len() == DKS_BLOCK_LEN {
-                let mine = b.chunks_exact(DKS_LEN).skip(index.min(MODES - 1) * DKS_SLOTS);
-                for (d, bytes) in self.dks.iter_mut().zip(mine) {
-                    *d = Dks::from_bytes(bytes);
-                }
+                self.read_advanced(&b[index.min(MODES - 1) * ADV_LEN..][..ADV_LEN]);
             }
         }
+    }
+
+    fn read_advanced(&mut self, b: &[u8]) {
+        let (dks, b) = b.split_at(DKS_SLOTS * DKS_LEN);
+        let (taps, b) = b.split_at(MOD_TAPS * MOD_TAP_LEN);
+        let (toggles, modes) = b.split_at(TOGGLE_KEYS * 2);
+        for (d, bytes) in self.dks.iter_mut().zip(dks.chunks_exact(DKS_LEN)) {
+            *d = Dks::from_bytes(bytes);
+        }
+        for (t, bytes) in self.mod_taps.iter_mut().zip(taps.chunks_exact(MOD_TAP_LEN)) {
+            *t = ModTap::from_bytes(bytes);
+        }
+        for (t, bytes) in self.toggle_keys.iter_mut().zip(toggles.chunks_exact(2)) {
+            *t = kc::bindable(u16::from_le_bytes([bytes[0], bytes[1]]));
+        }
+        for (m, &v) in self.socd_modes.iter_mut().zip(modes) {
+            *m = if v <= PAIR_SECOND { v } else { PAIR_LAST };
+        }
+    }
+
+    fn write_advanced(&self, b: &mut [u8]) {
+        let (dks, b) = b.split_at_mut(DKS_SLOTS * DKS_LEN);
+        let (taps, b) = b.split_at_mut(MOD_TAPS * MOD_TAP_LEN);
+        let (toggles, modes) = b.split_at_mut(TOGGLE_KEYS * 2);
+        for (out, d) in dks.chunks_exact_mut(DKS_LEN).zip(&self.dks) {
+            out.copy_from_slice(&d.to_bytes());
+        }
+        for (out, t) in taps.chunks_exact_mut(MOD_TAP_LEN).zip(&self.mod_taps) {
+            out.copy_from_slice(&t.to_bytes());
+        }
+        for (out, t) in toggles.chunks_exact_mut(2).zip(&self.toggle_keys) {
+            out.copy_from_slice(&t.to_le_bytes());
+        }
+        modes.copy_from_slice(&self.socd_modes);
     }
 
     pub fn save(&self, index: usize) {
@@ -310,12 +388,11 @@ impl Config {
     }
 }
 
-/// Writes every mode's dynamic keystrokes (nothing if they are already stored).
+/// Writes every mode's advanced keys (nothing if they are already stored).
 pub fn save_dks(modes: &[Config; MODES]) {
     write_block_with(DKS_SECTOR, MAGIC_DKS, DKS_BLOCK_LEN, |b| {
-        let all = modes.iter().flat_map(|m| m.dks.iter());
-        for (out, d) in b.chunks_exact_mut(DKS_LEN).zip(all) {
-            out.copy_from_slice(&d.to_bytes());
+        for (out, m) in b.chunks_exact_mut(ADV_LEN).zip(modes) {
+            m.write_advanced(out);
         }
     });
 }

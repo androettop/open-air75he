@@ -25,7 +25,7 @@ it. Hardware facts were found by trial and error and with an SWD debug probe.
 | `0x08005000` | up to `0x08020000` | Application. |
 | `0x08020000` | 8 B | Identity block ([BOOTLOADER.md](BOOTLOADER.md#identity-block)). |
 | `0x08020800` | 2 KB | Bootloader flag sector ([BOOTLOADER.md](BOOTLOADER.md#flag-sector)). |
-| `0x08037000` | 2 KB | Dynamic keystrokes of the 3 modes: 16 slots of 14 B each ([CONFIG_PROTOCOL.md](CONFIG_PROTOCOL.md#dynamic-keystrokes)). |
+| `0x08037000` | 2 KB | Advanced keys of the 3 modes: dynamic keystrokes, mod taps, toggle keys, Snap Tap pair modes ([CONFIG_PROTOCOL.md](CONFIG_PROTOCOL.md#dynamic-keystrokes)). |
 | `0x08037800` | 2 KB | Encryption settings: salt, iterations, check value ([CONFIG_PROTOCOL.md](CONFIG_PROTOCOL.md#encryption)). |
 | `0x08038000` | 2 × 2 KB | Routines: 8 slots of 512 B ([CONFIG_PROTOCOL.md](CONFIG_PROTOCOL.md#routines)). |
 | `0x08039000` | 2 KB | Global: per-key calibrated travel, colour calibration, gamepad settings. |

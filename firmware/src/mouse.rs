@@ -59,7 +59,9 @@ impl Mouse {
                 0..=4 => buttons |= 1 << n,
                 0x10..=0x17 => {
                     let d = &mut dirs[(n - 0x10) as usize];
-                    *d = (*d).max(m.depth_permille(i).max(1));
+                    // A key held without a finger on it (a latched toggle key) moves at full speed.
+                    let depth = if i < crate::matrix::N { m.depth_permille(i) } else { 1000 };
+                    *d = (*d).max(depth.max(1));
                 }
                 0x18 => slow = true,
                 0x19 => fast = true,
