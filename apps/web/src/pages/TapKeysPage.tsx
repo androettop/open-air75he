@@ -1,16 +1,14 @@
 import { useMemo, useState } from 'react'
-import { Box, Button, HStack, Slider, Stack, Text } from '@chakra-ui/react'
+import { HStack, Slider, Stack, Text } from '@chakra-ui/react'
 import { useTranslation } from 'react-i18next'
-import { LuMousePointerClick } from 'react-icons/lu'
 import { EMPTY_MOD_TAP, KC_MOD_TAP, KC_TOGGLE_KEY, KEY_LAYOUT, MOD_TAP_TERM_MAX, MOD_TAP_TERM_MIN, modTapSlot, toggleKeySlot, type ModTap } from '@open-air75he/protocol'
 import { ADVANCED_TINT, keycodeDisplay } from '../app/keycodeDisplay'
 import { KeyboardStage } from '../app/stage'
-import { isModifier, keyLabel, restored, useLayerSelection, useLayerSlots, useSaveError, type Entry } from '../app/advancedKeys'
-import { AdvancedNav, KeyChip, KeyChips, KeyPalette, LayerSelect, OldFirmware } from '../components/advanced/shared'
+import { isModifier, keyLabel, restored, useKeyClick, useLayerSelection, useLayerSlots, useSaveError, type Entry } from '../app/advancedKeys'
+import { AdvancedNav, KeyList, OldFirmware, PaletteSection } from '../components/advanced/shared'
 import { Hint, Panel, Section } from '../components/common/Panel'
-import { type KeyGesture, type KeyVisual } from '../components/keyboard/KeyboardView'
+import type { KeyVisual } from '../components/keyboard/KeyboardView'
 import { Keycap } from '../components/keymap/Keycap'
-import { toaster } from '../components/ui/toaster-store'
 import { useLocale } from '../i18n'
 import { useKeyboard, useKeyboardSelect } from '../state/keyboardContext'
 import { keyId, type Patch } from '../state/patch'
@@ -154,13 +152,11 @@ function TapKeysPage({ kind }: { kind: Kind }) {
   const pick = (code: number) => {
     if (entry) change(model.write(entry.slot, codes.map((c, i) => (i === binding ? code : c)), false)).catch(fail)
   }
-  const onKeyGesture = (g: KeyGesture) => {
-    if (g.phase !== 'start') return
-    if (entries.some((e) => e.key === g.index)) return select(g.index)
-    if (free === undefined) return void toaster.create({ type: 'warning', title: t('advanced.full') })
-    add(g.index, free)
-    select(g.index, codeAt(g.index) ? last : 0)
-  }
+  const onKeyGesture = useKeyClick(entries, free, select, (key, slot) => {
+    add(key, slot)
+    // A key that keeps what it sent as its tap goes on to the other one.
+    select(key, codeAt(key) ? last : 0)
+  })
 
   const visuals = useMemo<KeyVisual[]>(
     () =>
@@ -187,38 +183,19 @@ function TapKeysPage({ kind }: { kind: Kind }) {
       <KeyboardStage ariaLabel={t(`${kind}.keyboardAria`)} visuals={visuals} onKeyGesture={onKeyGesture} />
       <AdvancedNav />
       <Panel columns="minmax(0, 1fr) minmax(0, 1.2fr) minmax(0, 1.5fr)" flex="1" minH="0">
-        <Section
+        <KeyList
           title={t(`${kind}.title`)}
-          minH="0"
-          aside={
-            <Text fontSize="xs" fontFamily="mono" color="ink.faint">
-              {t('advanced.of', { count: used, max: model.max })}
-            </Text>
-          }
-        >
-          <LayerSelect layer={layer} onChange={selectLayer} />
-          {entries.length > 0 && (
-            <KeyChips>
-              {entries.map((e) => (
-                <KeyChip
-                  key={e.key}
-                  name={keyLabel(e.key)}
-                  summary={summary(e.slot)}
-                  selected={e.key === entry?.key}
-                  removeLabel={t('advanced.remove', { key: keyLabel(e.key) })}
-                  onSelect={() => select(e.key)}
-                  onRemove={() => remove(e)}
-                />
-              ))}
-            </KeyChips>
-          )}
-          <HStack gap="2.5" align="flex-start" color={entry ? 'ink.faint' : 'brand.fg'} fontSize="xs" flexShrink="0">
-            <Box pt="0.5" flexShrink="0">
-              <LuMousePointerClick />
-            </Box>
-            <Text lineHeight="1.4">{free === undefined ? t('advanced.full') : t(`${kind}.addHint`)}</Text>
-          </HStack>
-        </Section>
+          count={used}
+          max={model.max}
+          layer={layer}
+          onLayer={selectLayer}
+          entries={entries}
+          selected={entry}
+          summary={summary}
+          onSelect={select}
+          onRemove={remove}
+          addHint={t(`${kind}.addHint`)}
+        />
         {entry ? (
           <Section title={t(`${kind}.editorTitle`, { key: keyLabel(entry.key) })}>
             <Bindings model={model} codes={codes} selected={binding} onSelect={setBinding} />
@@ -232,19 +209,7 @@ function TapKeysPage({ kind }: { kind: Kind }) {
             <Hint>{t('advanced.perLayer')}</Hint>
           </Section>
         )}
-        <Section
-          title={t(model.labels[Math.min(binding, last)])}
-          minH="0"
-          aside={
-            code !== 0 && (
-              <Button size="2xs" variant="ghost" color="ink.muted" onClick={() => pick(0)}>
-                {t('advanced.clearKey')}
-              </Button>
-            )
-          }
-        >
-          <KeyPalette current={code} disabled={!entry} onPick={pick} />
-        </Section>
+        <PaletteSection title={t(model.labels[Math.min(binding, last)])} code={code} disabled={!entry} onPick={pick} />
       </Panel>
     </>
   )

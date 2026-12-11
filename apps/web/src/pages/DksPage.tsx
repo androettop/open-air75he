@@ -1,20 +1,19 @@
 import { useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent, type PointerEvent } from 'react'
-import { Box, Button, Grid, HStack, Slider, Stack, Text, chakra } from '@chakra-ui/react'
+import { Box, Grid, HStack, Slider, Stack, Text, chakra } from '@chakra-ui/react'
 import { useTranslation } from 'react-i18next'
 import type { IconType } from 'react-icons'
-import { LuArrowDown, LuArrowDownToLine, LuArrowUp, LuArrowUpFromLine, LuMousePointerClick } from 'react-icons/lu'
+import { LuArrowDown, LuArrowDownToLine, LuArrowUp, LuArrowUpFromLine } from 'react-icons/lu'
 import { DKS_MAX, DKS_MIN, DKS_MIN_GAP, DKS_POINTS, EMPTY_DKS, KC_DKS, KEY_LAYOUT, clampDksPoints, dksSlot, mmToUnits, unitsToMm, type Dks, type DksBinding, type Locale, type MacroSummary } from '@open-air75he/protocol'
 import { actionsOf, segmentAt, segmentsOf, withSegment } from '../app/dks'
 import { ADVANCED_TINT, keycodeDisplay } from '../app/keycodeDisplay'
 import { formatMm } from '../app/keys'
 import { KeyboardStage } from '../app/stage'
-import { isModifier, keyLabel, restored, useLayerSelection, useLayerSlots, useSaveError, type Entry } from '../app/advancedKeys'
-import { AdvancedNav, KeyChip, KeyChips, KeyPalette, LayerSelect, OldFirmware } from '../components/advanced/shared'
+import { isModifier, keyLabel, restored, useKeyClick, useLayerSelection, useLayerSlots, useSaveError, type Entry } from '../app/advancedKeys'
+import { AdvancedNav, KeyList, OldFirmware, PaletteSection } from '../components/advanced/shared'
 import { Hint, Panel, Section } from '../components/common/Panel'
-import { type KeyGesture, type KeyVisual } from '../components/keyboard/KeyboardView'
+import type { KeyVisual } from '../components/keyboard/KeyboardView'
 import type { LiveKeys } from '../components/keyboard/LiveKeyLayers'
 import { Keycap } from '../components/keymap/Keycap'
-import { toaster } from '../components/ui/toaster-store'
 import { useLocale } from '../i18n'
 import { useKeyboard, useKeyboardSelect } from '../state/keyboardContext'
 import { keyId } from '../state/patch'
@@ -314,68 +313,6 @@ function useLayerDks(layer: number) {
   return { max, dks, entries, used, free, update, add, remove }
 }
 
-interface KeyListProps {
-  layer: number
-  onLayer: (layer: number) => void
-  entries: readonly Entry[]
-  dks: readonly Dks[]
-  selected: Entry | undefined
-  count: number
-  max: number
-  full: boolean
-  onSelect: (key: number) => void
-  onRemove: (e: Entry) => void
-  onChange: (d: Dks) => void
-}
-
-/** Left column: layer, its dynamic keys, and the two points of the selected one. */
-function KeyList({ layer, onLayer, entries, dks, selected, count, max, full, onSelect, onRemove, onChange }: KeyListProps) {
-  const { t } = useTranslation()
-  const locale = useLocale()
-  const macros = useKeyboardSelect((k) => k.macros)
-  const current = selected && dks[selected.slot]
-  return (
-    <Section
-      title={t('dks.title')}
-      minH="0"
-      aside={
-        <Text fontSize="xs" fontFamily="mono" color="ink.faint">
-          {t('advanced.of', { count, max })}
-        </Text>
-      }
-    >
-      <LayerSelect layer={layer} onChange={onLayer} />
-      {entries.length > 0 && (
-        <KeyChips>
-          {entries.map((e) => (
-            <KeyChip
-              key={e.key}
-              name={keyLabel(e.key)}
-              summary={summary(dks[e.slot], locale, macros)}
-              selected={e.key === selected?.key}
-              removeLabel={t('advanced.remove', { key: keyLabel(e.key) })}
-              onSelect={() => onSelect(e.key)}
-              onRemove={() => onRemove(e)}
-            />
-          ))}
-        </KeyChips>
-      )}
-      {current && (
-        <Stack gap="3" flexShrink="0">
-          <PointSlider label={t('dks.top')} units={current.top} min={DKS_MIN} max={DKS_MAX - DKS_MIN_GAP} color={COLOR} onChange={(v) => onChange({ ...current, ...clampDksPoints(v, current.bottom, 'top') })} />
-          <PointSlider label={t('dks.bottom')} units={current.bottom} min={DKS_MIN + DKS_MIN_GAP} max={DKS_MAX} color={COLOR} onChange={(v) => onChange({ ...current, ...clampDksPoints(current.top, v, 'bottom') })} />
-        </Stack>
-      )}
-      <HStack gap="2.5" align="flex-start" color={current ? 'ink.faint' : 'brand.fg'} fontSize="xs" flexShrink="0">
-        <Box pt="0.5" flexShrink="0">
-          <LuMousePointerClick />
-        </Box>
-        <Text lineHeight="1.4">{full ? t('advanced.full') : t('dks.addHint')}</Text>
-      </HStack>
-    </Section>
-  )
-}
-
 export default function DksPage() {
   const { t } = useTranslation()
   const info = useKeyboardSelect((k) => k.info)
@@ -393,13 +330,12 @@ export default function DksPage() {
     selectKey(key)
     setBinding(0)
   }
-  const onKeyGesture = (g: KeyGesture) => {
-    if (g.phase !== 'start') return
-    if (entries.some((e) => e.key === g.index)) return select(g.index)
-    if (free === undefined) return void toaster.create({ type: 'warning', title: t('advanced.full') })
-    add(g.index, free)
-    select(g.index)
-  }
+  const onKeyGesture = useKeyClick(entries, free, select, (key, slot) => {
+    add(key, slot)
+    select(key)
+  })
+  const locale = useLocale()
+  const macros = useKeyboardSelect((k) => k.macros)
 
   if (info && max === 0) return <OldFirmware ariaLabel={t('dks.keyboardAria')} />
 
@@ -412,7 +348,26 @@ export default function DksPage() {
       <KeyboardStage ariaLabel={t('dks.keyboardAria')} visuals={visuals} live={live} onKeyGesture={onKeyGesture} />
       <AdvancedNav />
       <Panel columns="minmax(0, 1fr) minmax(0, 1.5fr) minmax(0, 1.2fr)" flex="1" minH="0">
-        <KeyList layer={layer} onLayer={selectLayer} entries={entries} dks={dks} selected={entry} count={used} max={max} full={free === undefined} onSelect={select} onRemove={remove} onChange={change} />
+        <KeyList
+          title={t('dks.title')}
+          count={used}
+          max={max}
+          layer={layer}
+          onLayer={selectLayer}
+          entries={entries}
+          selected={entry}
+          summary={(slot) => summary(dks[slot], locale, macros)}
+          onSelect={select}
+          onRemove={remove}
+          addHint={t('dks.addHint')}
+        >
+          {current && (
+            <Stack gap="3" flexShrink="0">
+              <PointSlider label={t('dks.top')} units={current.top} min={DKS_MIN} max={DKS_MAX - DKS_MIN_GAP} color={COLOR} onChange={(v) => change({ ...current, ...clampDksPoints(v, current.bottom, 'top') })} />
+              <PointSlider label={t('dks.bottom')} units={current.bottom} min={DKS_MIN + DKS_MIN_GAP} max={DKS_MAX} color={COLOR} onChange={(v) => change({ ...current, ...clampDksPoints(current.top, v, 'bottom') })} />
+            </Stack>
+          )}
+        </KeyList>
         {current ? (
           <Section title={t('dks.editorTitle', { key: keyLabel(entry.key) })}>
             <Editor key={`${layer}:${entry.key}`} dks={current} keyIndex={entry.key} color={COLOR} feed={feed} binding={binding} onBinding={setBinding} onChange={change} />
@@ -425,19 +380,7 @@ export default function DksPage() {
             <Hint>{t('advanced.perLayer')}</Hint>
           </Section>
         )}
-        <Section
-          title={t('dks.paletteTitle', { n: binding + 1 })}
-          minH="0"
-          aside={
-            code !== 0 && (
-              <Button size="2xs" variant="ghost" color="ink.muted" onClick={() => pick(0)}>
-                {t('advanced.clearKey')}
-              </Button>
-            )
-          }
-        >
-          <KeyPalette current={code} disabled={!current} onPick={pick} />
-        </Section>
+        <PaletteSection title={t('dks.paletteTitle', { n: binding + 1 })} code={code} disabled={!current} onPick={pick} />
       </Panel>
     </>
   )

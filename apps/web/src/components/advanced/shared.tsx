@@ -1,16 +1,17 @@
 import { useState, type ReactNode } from 'react'
 import { Box, Button, Grid, HStack, IconButton, NativeSelect, Tabs, Text, chakra } from '@chakra-ui/react'
 import { useTranslation } from 'react-i18next'
-import { LuCpu, LuX } from 'react-icons/lu'
+import { LuCpu, LuMousePointerClick, LuX } from 'react-icons/lu'
 import { CATEGORY_LABELS, KEYCODES, isBindable, type KeycodeCategory, type KeycodeInfo } from '@open-air75he/protocol'
 import { keycodeDisplay } from '../../app/keycodeDisplay'
-import { isModifier } from '../../app/advancedKeys'
+import { isModifier, keyLabel, type Entry } from '../../app/advancedKeys'
 import { layerColor, layerNameKey } from '../../app/layers'
 import { ADVANCED_TABS, advancedHref, navigate, useAdvancedTab } from '../../app/routes'
 import { KeyboardStage } from '../../app/stage'
 import { useLocale } from '../../i18n'
 import { useKeyboardSelect } from '../../state/keyboardContext'
 import { HScroll } from '../common/HScroll'
+import { Section } from '../common/Panel'
 import { Notice } from '../keymap/FeatureNotice'
 import { Keycap } from '../keymap/Keycap'
 import { useTooltipScope } from '../ui/tooltip-scope'
@@ -50,7 +51,7 @@ export function OldFirmware({ ariaLabel }: { ariaLabel: string }) {
   )
 }
 
-export function LayerSelect({ layer, onChange }: { layer: number; onChange: (layer: number) => void }) {
+function LayerSelect({ layer, onChange }: { layer: number; onChange: (layer: number) => void }) {
   const { t } = useTranslation()
   const layers = useKeyboardSelect((k) => k.info?.layers ?? 8)
   return (
@@ -71,7 +72,7 @@ export function LayerSelect({ layer, onChange }: { layer: number; onChange: (lay
 }
 
 /** A key with an advanced function in the list: its name, what it sends, and a way to remove it. */
-export function KeyChip({ name, summary, selected, removeLabel, onSelect, onRemove }: { name: string; summary: string; selected: boolean; removeLabel: string; onSelect: () => void; onRemove: () => void }) {
+function KeyChip({ name, summary, selected, removeLabel, onSelect, onRemove }: { name: string; summary: string; selected: boolean; removeLabel: string; onSelect: () => void; onRemove: () => void }) {
   const { t } = useTranslation()
   return (
     <HStack gap="0" h="11" rounded="md" borderWidth={selected ? '2px' : '1px'} borderColor={selected ? 'brand.solid' : 'line.subtle'} bg={selected ? 'brand.subtle' : undefined} minW="0">
@@ -105,7 +106,7 @@ export function KeyChip({ name, summary, selected, removeLabel, onSelect, onRemo
 }
 
 /** The list of a layer's keys with a function. */
-export function KeyChips({ children }: { children: ReactNode }) {
+function KeyChips({ children }: { children: ReactNode }) {
   return (
     <Grid templateColumns="repeat(2, minmax(0, 1fr))" gap="2" overflowY="auto" minH="11" flexShrink="1" p="0.5" m="-0.5">
       {children}
@@ -114,7 +115,7 @@ export function KeyChips({ children }: { children: ReactNode }) {
 }
 
 /** Keys another key can send, by category; a click picks one. */
-export function KeyPalette({ current, disabled, onPick }: { current: number; disabled: boolean; onPick: (code: number) => void }) {
+function KeyPalette({ current, disabled, onPick }: { current: number; disabled: boolean; onPick: (code: number) => void }) {
   const { t } = useTranslation()
   const locale = useLocale()
   const macros = useKeyboardSelect((k) => k.macros)
@@ -157,5 +158,85 @@ export function KeyPalette({ current, disabled, onPick }: { current: number; dis
       ))}
       {tips.tooltip}
     </Tabs.Root>
+  )
+}
+
+interface KeyListProps {
+  title: string
+  /** Slots in use on every layer, and how many there are. */
+  count: number
+  max: number
+  layer: number
+  onLayer: (layer: number) => void
+  /** Keys of the layer with the function. */
+  entries: readonly Entry[]
+  selected: Entry | undefined
+  /** What the key of a slot sends, in a few words. */
+  summary: (slot: number) => string
+  onSelect: (key: number) => void
+  onRemove: (e: Entry) => void
+  /** How to add a key (shown while there is room). */
+  addHint: string
+  /** Settings of the selected key, under the list. */
+  children?: ReactNode
+}
+
+/** First column of a per-layer function: the layer, its keys with the function, and how to add one. */
+export function KeyList({ title, count, max, layer, onLayer, entries, selected, summary, onSelect, onRemove, addHint, children }: KeyListProps) {
+  const { t } = useTranslation()
+  return (
+    <Section
+      title={title}
+      minH="0"
+      aside={
+        <Text fontSize="xs" fontFamily="mono" color="ink.faint">
+          {t('advanced.of', { count, max })}
+        </Text>
+      }
+    >
+      <LayerSelect layer={layer} onChange={onLayer} />
+      {entries.length > 0 && (
+        <KeyChips>
+          {entries.map((e) => (
+            <KeyChip
+              key={e.key}
+              name={keyLabel(e.key)}
+              summary={summary(e.slot)}
+              selected={e.key === selected?.key}
+              removeLabel={t('advanced.remove', { key: keyLabel(e.key) })}
+              onSelect={() => onSelect(e.key)}
+              onRemove={() => onRemove(e)}
+            />
+          ))}
+        </KeyChips>
+      )}
+      {children}
+      <HStack gap="2.5" align="flex-start" color={selected ? 'ink.faint' : 'brand.fg'} fontSize="xs" flexShrink="0">
+        <Box pt="0.5" flexShrink="0">
+          <LuMousePointerClick />
+        </Box>
+        <Text lineHeight="1.4">{count >= max ? t('advanced.full') : addHint}</Text>
+      </HStack>
+    </Section>
+  )
+}
+
+/** Last column: the palette that changes one of the keys the selected key sends (`code`). */
+export function PaletteSection({ title, code, disabled, onPick }: { title: string; code: number; disabled: boolean; onPick: (code: number) => void }) {
+  const { t } = useTranslation()
+  return (
+    <Section
+      title={title}
+      minH="0"
+      aside={
+        code !== 0 && (
+          <Button size="2xs" variant="ghost" color="ink.muted" onClick={() => onPick(0)}>
+            {t('advanced.clearKey')}
+          </Button>
+        )
+      }
+    >
+      <KeyPalette current={code} disabled={disabled} onPick={onPick} />
+    </Section>
   )
 }

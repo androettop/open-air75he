@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { KC_NO, KC_TRNS, KEY_LAYOUT, isBindable } from '@open-air75he/protocol'
 import { toaster } from '../components/ui/toaster-store'
+import type { KeyGesture } from '../components/keyboard/KeyboardView'
 import { useKeyboardSelect } from '../state/keyboardContext'
 import { resolveKey } from './keys'
 
@@ -61,3 +62,17 @@ export function useLayerSelection() {
   return { layer, selectLayer, selectedKey, select: setSelectedKey }
 }
 
+
+/**
+ * Click on the keyboard of a per-layer function page: selects a key that has the function, or
+ * gives it to one that doesn't, in the first free slot (`free`).
+ */
+export function useKeyClick(entries: readonly Entry[], free: number | undefined, onSelect: (key: number) => void, onAdd: (key: number, slot: number) => void) {
+  const { t } = useTranslation()
+  return (g: KeyGesture) => {
+    if (g.phase !== 'start') return
+    if (entries.some((e) => e.key === g.index)) onSelect(g.index)
+    else if (free === undefined) toaster.create({ type: 'warning', title: t('advanced.full') })
+    else onAdd(g.index, free)
+  }
+}
