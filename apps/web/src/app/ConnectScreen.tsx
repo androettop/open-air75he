@@ -1,11 +1,10 @@
 import { lazy, Suspense, useCallback, useState } from 'react'
-import { Alert, Box, Button, Flex, HStack, Heading, Link, Stack, Text } from '@chakra-ui/react'
+import { Box, Button, Flex, HStack, Heading, Link, Stack, Text } from '@chakra-ui/react'
 import { useTranslation } from 'react-i18next'
 import { LuKeyboard, LuPlug, LuUsb } from 'react-icons/lu'
 import { isWebHidAvailable } from '@open-air75he/protocol'
 import { KeyboardView } from '../components/keyboard/KeyboardView'
 import { ColorModeButton } from '../components/ui/color-mode'
-import { resetFlash, useFlashSession } from '../state/flashSession'
 import { useKeyboard } from '../state/keyboardContext'
 import { Brand } from './Header'
 import { InterferenceBackdrop } from './InterferenceBackdrop'
@@ -63,29 +62,6 @@ function Showcase() {
   )
 }
 
-/**
- * After flashing, the keyboard restarts and the app doesn't reconnect by itself: say how it went
- * (the next connection starts clean).
- */
-function FlashNotice() {
-  const { t } = useTranslation()
-  const { phase, error } = useFlashSession()
-  if (phase !== 'done' && phase !== 'error') return null
-  const done = phase === 'done'
-  return (
-    <Alert.Root status={done ? 'success' : 'error'} rounded="lg" maxW="xl" textAlign="start" mt="4">
-      <Alert.Indicator />
-      <Alert.Content>
-        <Alert.Title>{done ? t('firmware.flashed') : t('firmware.flashError')}</Alert.Title>
-        <Alert.Description>{done ? t('connect.flashedHint') : error}</Alert.Description>
-      </Alert.Content>
-      <Button size="xs" variant="ghost" onClick={resetFlash} alignSelf="center">
-        {t('common.close')}
-      </Button>
-    </Alert.Root>
-  )
-}
-
 /** Firefox add-on that provides WebHID. */
 const FIREFOX_ADDON = 'https://addons.mozilla.org/firefox/addon/webhid-for-firefox/'
 
@@ -122,7 +98,6 @@ export function ConnectScreen() {
           <Text color="ink.muted" maxW="3xl" style={{ fontSize: SIZE.lead, marginTop: SIZE.spaceS }}>
             {t('connect.lead')}
           </Text>
-          <FlashNotice />
           <Stack align="center" style={{ gap: SIZE.spaceXs, marginTop: SIZE.spaceM }}>
             <HStack gap="2" wrap="wrap" justify="center">
               <Button

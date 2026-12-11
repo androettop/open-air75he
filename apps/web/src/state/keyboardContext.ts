@@ -67,6 +67,8 @@ export interface ChangeOptions {
 
 interface KeyboardActions {
   connect: () => Promise<void>
+  /** Connects to the keyboard with open-air75he the browser already allows (no click). */
+  reconnect: () => Promise<boolean>
   /** Uses a simulated keyboard (no hardware, nothing is saved). */
   startDemo: () => Promise<void>
   disconnect: () => Promise<void>

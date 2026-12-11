@@ -77,6 +77,18 @@ export function useConnection(setState: Dispatch<SetStateAction<KeyboardState>>,
     await attach(demo.hid, demo)
   }, [attach])
 
+  /**
+   * Connects to the keyboard with open-air75he if the browser already allows it (no click
+   * needed): after an update. False if there is none.
+   */
+  const reconnect = useCallback(async () => {
+    if (!isWebHidAvailable() || deviceRef.current) return false
+    const device = (await navigator.hid.getDevices()).find((d) => deviceKind(d) === 'custom')
+    if (!device) return false
+    await attach(device)
+    return true
+  }, [attach])
+
   const disconnect = useCallback(async () => {
     const device = deviceRef.current
     await release()
@@ -134,5 +146,5 @@ export function useConnection(setState: Dispatch<SetStateAction<KeyboardState>>,
     }
   }, [setState, attach])
 
-  return { attach, release, connect, startDemo, disconnect, reload, expectRestart }
+  return { attach, release, connect, reconnect, startDemo, disconnect, reload, expectRestart }
 }

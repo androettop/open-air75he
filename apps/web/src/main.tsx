@@ -8,6 +8,7 @@ import { Toaster } from './components/ui/toaster'
 import { KeyboardProvider } from './state/KeyboardProvider'
 import { LiveLayerProvider } from './state/LiveLayerProvider'
 import { App } from './App'
+import { UpdateWizard } from './components/firmware/UpdateWizard'
 
 const root = document.getElementById('root')
 if (!root) throw new Error('#root element not found')
@@ -18,6 +19,7 @@ createRoot(root).render(
       <KeyboardProvider>
         <LiveLayerProvider>
           <App />
+          <UpdateWizard />
           <Toaster />
         </LiveLayerProvider>
       </KeyboardProvider>

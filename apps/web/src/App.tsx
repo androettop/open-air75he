@@ -75,6 +75,8 @@ function Notice() {
       </Alert.Root>
     )
   }
+  // No keyboard yet: flashing, between update mode and its return.
+  if (!kind) return null
   if (kind === 'custom' && !outdated) {
     if (live.encrypted && !live.dataAvailable && !info?.safeMode) {
       return (

@@ -1,16 +1,13 @@
-import { Suspense, use, useEffect, useState, type ReactNode } from 'react'
-import { Alert, Badge, Box, Button, FileUpload, HStack, Link, List, Progress, Spinner, Stack, Text } from '@chakra-ui/react'
+import { Suspense, use, useState, type ReactNode } from 'react'
+import { Badge, Box, Button, HStack, Link, List, Spinner, Stack, Text } from '@chakra-ui/react'
 import { useTranslation } from 'react-i18next'
-import { LuArrowRight, LuExternalLink, LuFileUp, LuRotateCcw, LuShieldCheck, LuZap } from 'react-icons/lu'
-import { checkImage, requestBootloader, type FlashProgress } from '@open-air75he/protocol'
+import { LuArrowRight, LuExternalLink, LuRotateCcw, LuShieldCheck, LuZap } from 'react-icons/lu'
+import { checkImage, requestBootloader } from '@open-air75he/protocol'
 import { KeyboardStage } from '../app/stage'
 import { Hint, Panel, Section } from '../components/common/Panel'
 import { toaster } from '../components/ui/toaster-store'
 import { useLocale } from '../i18n'
-import { useConfirm } from '../components/security/useConfirm'
-import { backupConfig } from '../state/configBackup'
-import { useLayerState } from '../state/liveLayerContext'
-import { authorizeFlash, flashSnapshot, isFlashActive, resetFlash, startFlash, useFlashSession, type ChosenImage } from '../state/flashSession'
+import { openUpdate, useFlashSession, type ChosenImage } from '../state/flashSession'
 import { useKeyboard } from '../state/keyboardContext'
 
 /** NuPhy's configurator: detects the keyboard in update mode and installs the stock firmware. */
@@ -42,101 +39,13 @@ function compareVersions(a: string, b: string): number {
   return 0
 }
 
-/** Overall progress 0..100, weighting the stages. */
-function overall(p: FlashProgress): number {
-  const w = { erase: [0, 5], write: [5, 45], verify: [50, 45], finish: [95, 5], done: [100, 0] }[p.stage]
-  return Math.round(w[0] + w[1] * p.progress)
-}
-
-/** Flashing state lives in `flashSession` so it survives the update-mode reconnection. */
+/** Flashing happens in the update wizard (`UpdateWizard`); the page only opens it. */
 function useFlasher() {
-  const { device, kind, api, info, outdated, release } = useKeyboard()
   const session = useFlashSession()
-  const live = useLayerState()
-  const confirm = useConfirm()
-  const { t } = useTranslation()
-  const busy = session.phase === 'entering' || session.phase === 'flashing'
-  const flash = async (img: ChosenImage) => {
-    // The configuration is read now and written back when the keyboard returns (`configBackup`).
-    const backup = async () => {
-      if (!api || !info || outdated) return
-      // Encrypted macros and routines can be read once that is confirmed on the keyboard.
-      const shared = live.dataAvailable && (!live.encrypted || live.readGranted || (await confirm.ask('read')))
-      await backupConfig(api, info, shared)
-      if (!shared) toaster.create({ type: 'warning', title: t('firmware.backupPartial'), description: t('firmware.backupPartialText') })
-    }
-    if (device) await startFlash(img, device, kind, release, backup)
-  }
-  return { ...session, busy, flash, dialog: confirm.dialog }
+  return { idle: session.phase === 'idle', flash: (img: ChosenImage) => openUpdate(img) }
 }
 
 type Flasher = ReturnType<typeof useFlasher>
-
-/** A flash under way or finished: shown in place of the main action. */
-function FlashStatus({ flasher }: { flasher: Flasher }) {
-  const { t } = useTranslation()
-  const { phase, progress, error, image } = flasher
-  if (phase === 'authorize') {
-    return (
-      <Alert.Root status="warning" rounded="md" size="sm">
-        <Alert.Indicator />
-        <Alert.Content>
-          <Alert.Title>{t('firmware.authorizeTitle')}</Alert.Title>
-          <Alert.Description>{t('firmware.authorizeText')}</Alert.Description>
-        </Alert.Content>
-        <Button size="sm" colorPalette="brand" onClick={() => void authorizeFlash()} alignSelf="center">
-          {t('firmware.authorize')}
-        </Button>
-      </Alert.Root>
-    )
-  }
-  if (phase === 'error') {
-    return (
-      <Alert.Root status="error" rounded="md" size="sm">
-        <Alert.Indicator />
-        <Alert.Content>
-          <Alert.Title>{t('firmware.flashError')}</Alert.Title>
-          <Alert.Description>{error}</Alert.Description>
-        </Alert.Content>
-        <Button size="sm" variant="outline" onClick={resetFlash} alignSelf="center">
-          {t('common.retry')}
-        </Button>
-      </Alert.Root>
-    )
-  }
-  if (phase === 'done') {
-    return (
-      <Alert.Root status="success" rounded="md" size="sm">
-        <Alert.Indicator />
-        <Alert.Content>
-          <Alert.Title>{t('firmware.flashed')}</Alert.Title>
-          <Alert.Description>{t('firmware.flashedText')}</Alert.Description>
-        </Alert.Content>
-        <Button size="sm" variant="outline" onClick={resetFlash} alignSelf="center">
-          OK
-        </Button>
-      </Alert.Root>
-    )
-  }
-  // entering / flashing
-  return (
-    <Progress.Root value={progress && phase === 'flashing' ? overall(progress) : null} colorPalette="brand" size="sm">
-      <HStack justify="space-between" mb="1.5" gap="3">
-        <Progress.Label fontWeight="normal" color="ink.text" truncate>
-          {image && <Text as="span" fontFamily="mono">{image.name} · </Text>}
-          {progress && phase === 'flashing' ? t(`firmware.stages.${progress.stage}`) : t('firmware.entering')}
-        </Progress.Label>
-        {progress && phase === 'flashing' ? <Progress.ValueText /> : <Spinner size="xs" />}
-      </HStack>
-      <Progress.Track rounded="full">
-        <Progress.Range />
-      </Progress.Track>
-      <Text fontSize="xs" color="ink.faint" mt="1.5">
-        {t('firmware.safe3')}
-      </Text>
-    </Progress.Root>
-  )
-}
 
 function VersionBox({ label, value, detail }: { label: string; value: string; detail?: ReactNode }) {
   return (
@@ -185,7 +94,7 @@ function useInstall(manifest: Manifest | null, flasher: Flasher) {
       const r = await fetch(`/firmware/${manifest.file}`)
       if (!r.ok) throw new Error(t('firmware.downloadError', { status: r.status }))
       const bytes = new Uint8Array(await r.arrayBuffer())
-      await flasher.flash({ name: `open-air75he ${manifest.version}`, bytes, check: checkImage(bytes) })
+      flasher.flash({ name: `open-air75he ${manifest.version}`, bytes, check: checkImage(bytes) })
     } catch (e) {
       toaster.create({ type: 'error', title: t('firmware.flashError'), description: errorText(e) })
     } finally {
@@ -202,13 +111,11 @@ function OurFirmware({ flasher }: { flasher: Flasher }) {
   const manifest = use(manifestPromise)
   const installed = useInstalled()
   const { loading, install } = useInstall(manifest, flasher)
-  const idle = flasher.phase === 'idle'
-
   if (!manifest) {
     return (
       <Stack gap="3">
         <VersionBox label={t('firmware.installed')} value={installed.name} />
-        {idle ? <Hint>{t('firmware.noPublished')}</Hint> : <FlashStatus flasher={flasher} />}
+        <Hint>{t('firmware.noPublished')}</Hint>
       </Stack>
     )
   }
@@ -244,65 +151,9 @@ function OurFirmware({ flasher }: { flasher: Flasher }) {
           }
         />
       </HStack>
-      {idle ? (
-        <Button colorPalette={primary ? 'brand' : 'gray'} variant={primary ? 'solid' : 'outline'} size={primary ? 'md' : 'sm'} alignSelf="flex-start" onClick={() => void install()} loading={loading}>
-          {primary ? <LuZap /> : <LuRotateCcw />} {t(`firmware.${ACTION_KEY[comparison]}`, { version: manifest.version })}
-        </Button>
-      ) : (
-        <FlashStatus flasher={flasher} />
-      )}
-    </Stack>
-  )
-}
-
-/** Flash a local .bin (any image the bootloader accepts). */
-function CustomFile({ flasher }: { flasher: Flasher }) {
-  const { t } = useTranslation()
-  const [image, setImage] = useState<ChosenImage | null>(null)
-  const onFile = async (files: File[]) => {
-    const file = files[0]
-    if (!file) return
-    const bytes = new Uint8Array(await file.arrayBuffer())
-    setImage({ name: file.name, bytes, check: checkImage(bytes) })
-  }
-  const idle = flasher.phase === 'idle'
-  return (
-    <Stack gap="2.5">
-      <FileUpload.Root accept={['.bin', 'application/octet-stream']} maxFiles={1} onFileAccept={(d) => void onFile(d.files)} disabled={!idle}>
-        <FileUpload.HiddenInput />
-        <FileUpload.Dropzone minH="0" w="full" py="3" px="3" borderWidth="1px" borderStyle="dashed" borderColor="line.strong" rounded="md" bg="transparent" cursor="pointer">
-          <HStack gap="2" color="ink.muted" fontSize="sm">
-            <LuFileUp />
-            <Text>{t('firmware.dropFile')}</Text>
-          </HStack>
-        </FileUpload.Dropzone>
-      </FileUpload.Root>
-      {image && (
-        <Stack gap="2" fontSize="xs">
-          <HStack justify="space-between" gap="2">
-            <Text fontFamily="mono" color="ink.strong" truncate>
-              {image.name}
-            </Text>
-            <Text color="ink.faint" flexShrink="0">
-              {(image.check.size / 1024).toFixed(0)} KB
-            </Text>
-          </HStack>
-          {image.check.ok ? (
-            <HStack justify="space-between" gap="2">
-              <Text color="teal.fg">{t('firmware.valid')}</Text>
-              <Button size="xs" variant="outline" colorPalette="brand" onClick={() => void flasher.flash(image)} disabled={!idle}>
-                <LuZap /> {t('firmware.flash')}
-              </Button>
-            </HStack>
-          ) : (
-            <List.Root color="red.fg" ps="4" gap="0.5">
-              {image.check.errors.map((code) => (
-                <List.Item key={code}>{t(`firmware.imageIssues.${code}`)}</List.Item>
-              ))}
-            </List.Root>
-          )}
-        </Stack>
-      )}
+      <Button colorPalette={primary ? 'brand' : 'gray'} variant={primary ? 'solid' : 'outline'} size={primary ? 'md' : 'sm'} alignSelf="flex-start" onClick={() => void install()} loading={loading} disabled={!flasher.idle}>
+        {primary ? <LuZap /> : <LuRotateCcw />} {t(`firmware.${ACTION_KEY[comparison]}`, { version: manifest.version })}
+      </Button>
     </Stack>
   )
 }
@@ -404,26 +255,14 @@ export default function FirmwarePage() {
 function RealFirmwarePage() {
   const { t } = useTranslation()
   const flasher = useFlasher()
-  // Leaving the page dismisses a finished flash's result (success or error).
-  useEffect(
-    () => () => {
-      if (!isFlashActive(flashSnapshot())) resetFlash()
-    },
-    [],
-  )
   return (
     <>
       <KeyboardStage ariaLabel="Air75 HE" />
-      {flasher.dialog}
-      <Panel columns="minmax(0, 1.5fr) minmax(0, 1fr) minmax(0, 1fr) minmax(0, 0.9fr)" flex="1" minH="0">
+      <Panel columns="minmax(0, 1.5fr) minmax(0, 1fr) minmax(0, 0.9fr)" flex="1" minH="0">
         <Section title="open-air75he" overflowY="auto">
           <Suspense fallback={<Spinner size="sm" />}>
             <OurFirmware flasher={flasher} />
           </Suspense>
-        </Section>
-        <Section title={t('firmware.customTitle')} overflowY="auto">
-          <CustomFile flasher={flasher} />
-          <Hint>{t('firmware.customHint')}</Hint>
         </Section>
         <Section title={t('firmware.stockTitle')} overflowY="auto">
           <StockFirmware />
