@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react'
 import { Box, Button, HStack, Stack, Text } from '@chakra-ui/react'
 import { useTranslation } from 'react-i18next'
-import { LuArrowRight, LuGamepad2, LuZap } from 'react-icons/lu'
+import { LuArrowRight, LuGamepad2, LuPiano, LuZap } from 'react-icons/lu'
 import { navigate } from '../../app/routes'
 
 interface NoticeProps {
@@ -47,6 +47,12 @@ export function GamepadNotice({ reason }: { reason: 'disabled' | 'restart' }) {
       onAction={() => navigate('gamepad')}
     />
   )
+}
+
+/** MIDI keys on firmware that cannot play them. */
+export function MidiNotice() {
+  const { t } = useTranslation()
+  return <Notice icon={<LuPiano />} title={t('keymap.midiOld')} text={t('keymap.midiOldText')} action={t('advanced.update')} onAction={() => navigate('firmware')} />
 }
 
 /** A macro key whose macro doesn't exist yet (`slot` null: there are no macros at all). */

@@ -6,7 +6,7 @@ selects the protocol:
 | First byte | Protocol |
 |---|---|
 | `0x01`–`0x09` | QMK OpenRGB rev. D ([OpenRGB](#openrgb)) |
-| `0x40`–`0x6D` | Configuration (below) |
+| `0x40`–`0x6F` | Configuration (below) |
 | `55 06 00 02 01 00 00 00 01` | Enter the bootloader ([BOOTLOADER.md](BOOTLOADER.md#entering-it)) |
 
 Each response echoes the command in byte 0. 16-bit values are little-endian. `OK = 0`, `ERR = 1`;
@@ -29,7 +29,7 @@ unknown commands reply `[cmd, ERR]`. Code: `firmware/src/confproto.rs`, `package
 
 | Cmd | Name | Request | Response |
 |---|---|---|---|
-| `0x40` | GET_INFO | — | `[40, proto=3, fw_major, fw_minor, fw_patch, keys=84, layers=8, leds=96, modes=3, snap_tap_pairs=8, status, macros=32, macro_steps=120, usb_layout, dks_slots=16, dks_bindings=4, mod_taps=16, toggle_keys=16, pair_modes=5, travel=1]` |
+| `0x40` | GET_INFO | — | `[40, proto=3, fw_major, fw_minor, fw_patch, keys=84, layers=8, leds=96, modes=3, snap_tap_pairs=8, status, macros=32, macro_steps=120, usb_layout, dks_slots=16, dks_bindings=4, mod_taps=16, toggle_keys=16, pair_modes=5, travel=1, sliders=4, midi=1, field=1, rest=1]` |
 | `0x41` | GET_KEYMAP | `[41, layer, start, count≤29]` | `[41, layer, start, count, code u16 × count]` or `[41, ERR]` |
 | `0x42` | SET_KEYMAP | `[42, layer, start, count≤29, code u16 × count]` | `[42, OK/ERR]` |
 | `0x43` | GET_PRESSED | — | `[43, 11-byte bitmap]`, bit `i` = key `i` |
@@ -43,7 +43,7 @@ unknown commands reply `[cmd, ERR]`. Code: `firmware/src/confproto.rs`, `package
 | `0x4B` | GET_MODE | — | `[4B, mode, flags, brightness, name(12)]` |
 | `0x4C` | SET_MODE | `[4C, mode]` | `[4C, OK/ERR]` |
 | `0x4D` | SET_OPTIONS | `[4D, flags, brightness, name(12)?]` | `[4D, OK]`. Name kept if missing or starting with 0. |
-| `0x4E` | CALIBRATION | `[4E, action]`: 0 status, 1 start, 2 finish + save, 3 factory | `[4E, calibrating, 11-byte bitmap of measured keys]` |
+| `0x4E` | CALIBRATION | `[4E, action]`: 0 status, 1 start, 2 finish + save, 3 factory, 4 measure the rest again (as at power-up; every key released, ~40 ms; a key whose rest dropped since power-up gets its travel shortened by that much until power-off, as its sensor saturates at the bottom) | `[4E, calibrating, 11-byte bitmap of measured keys, measuring_rest, keys_compensated]` |
 | `0x4F` | GET_LAYER_STATE | — | `[4F, base_layer, active_layers_bitmap, switch_position, mode, config_rev, live_flags, playing_macro]` |
 | `0x50` | SET_HID_MUTE | `[50, on]` | `[50, OK]` ([mute](#mute)) |
 | `0x51` | COLOR_CAL | `[51, op, r, g, b, precise, side_r, side_g, side_b]` | `[51, r, g, b, precise, side_r, side_g, side_b]` ([below](#colour-calibration)) |
@@ -75,6 +75,8 @@ unknown commands reply `[cmd, ERR]`. Code: `firmware/src/confproto.rs`, `package
 | `0x6B` | TOGGLE_KEY | `[6B, 0 read / 1 write, slot, (write: keycode u16)]` | `[6B, OK/ERR, slot, keycode u16]`: key of a [toggle key](#mod-taps-and-toggle-keys) |
 | `0x6C` | SOCD_MODES | `[6C, 0 read / 1 write, (write: mode × 8)]` | `[6C, OK, pairs=8, mode × 8]`: [mode](#snap-tap-pair-modes) of each Snap Tap pair |
 | `0x6D` | TRAVEL | `[6D, 0 read / 1 write, start, count≤29, (write: travel u16 × count)]`, `[6D, 2]` save | `[6D, OK/ERR, start, count, travel u16 × count]`: calibrated travel of each key (sensor counts, 400–4095), as measured by `CALIBRATION` |
+| `0x6E` | SLIDERS | `[6E, 0 read / 1 write, (write: slider × 4: first, last, forward u16, back u16, spacing)]` | `[6E, OK, sliders=4, slider × 4]`: touch sliders, global (saved with the switch keys). A light swipe along keys `first..last` (one row, left to right) sends `forward` for every `spacing` moved right and `back` for every `spacing` moved left (1/16 keys, 4–64; 16 = one key), while none of them is pressed. Unused: `first = last = 0xFF` |
+| `0x6F` | FIELD | `[6F, start, count ≤ 30, lights 0/1, full / 8]` | `[6F, start, count, field i16 × count]`: magnetic field at each key relative to its rest, in ADC counts (negative as when the key goes down). For 1.5 s after each request the rest baselines are held and, with `lights`, the LEDs show the field (red positive, blue negative, full colour at `full` counts) |
 
 `op`: 0 read, 1 set.
 
@@ -87,6 +89,10 @@ unknown commands reply `[cmd, ERR]`. Code: `firmware/src/confproto.rs`, `package
 | GET_INFO `dks_slots` | Dynamic keystrokes per mode; 0 on firmware up to 1.8, which has no `DKS` command. |
 | GET_INFO `mod_taps`, `toggle_keys`, `pair_modes` | Mod taps and toggle keys per mode, and number of Snap Tap pair modes; 0 on firmware without commands `6A`–`6C`. |
 | GET_INFO `travel` | 1: the `TRAVEL` command exists. |
+| GET_INFO `sliders` | Touch sliders (command `SLIDERS`); 0 on firmware without them. |
+| GET_INFO `rest` | 1: `CALIBRATION` action 4 (measure the rest) exists. |
+| GET_INFO `field` | 1: the `FIELD` command exists. |
+| GET_INFO `midi` | 1: MIDI keycodes (`0x2D00 + note`, `0x2D80` octave −, `0x2D81` octave +, `0x2D82` sustain) and the USB MIDI interfaces. |
 | GET_MODE / SET_OPTIONS `flags` | 0: game mode. 1: Snap Tap off (pairs kept but not applied). |
 | GET_LAYER_STATE `config_rev` | Increments when a key changes a setting (lighting, performance, game mode…), so the configurator re-reads the mode. |
 | GET_LAYER_STATE `live_flags` | 0: gamepad on. 1: a macro is playing (`playing_macro`, else `FF`). 2: recording a macro. 3: encrypted. 4: macros and routines available. 5: reading confirmed on the keyboard. 6: the keyboard is taking keys for itself (passphrase, confirmation). |
@@ -371,6 +377,9 @@ for its live preview. LED order: [LIGHTING.md](LIGHTING.md#leds).
 | `0x2A00 + n` | [Dynamic keystroke](#dynamic-keystrokes) `n` (0–15) |
 | `0x2B00 + n` | [Mod tap](#mod-taps-and-toggle-keys) `n` (0–15) |
 | `0x2C00 + n` | [Toggle key](#mod-taps-and-toggle-keys) `n` (0–15) |
+| `0x2D00 + note` | MIDI note 0–127 (60 = middle C), velocity from how fast the key goes down |
+| `0x2D80` / `0x2D81` | MIDI octave − / + (±4) |
+| `0x2D82` | MIDI sustain pedal (CC 64) while held |
 | `0x3000 + (n << 8) + k` | `LT(n, k)`: tap (< 200 ms, no other key) = HID `k`, hold = layer `n` |
 
 ## OpenRGB

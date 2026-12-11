@@ -67,6 +67,18 @@ pub struct Matrix {
     scale_for: [u16; N],
     /// Next key (index into `KEYS_BY_POS`) to process in the current scan.
     cursor: u8,
+    /// Last ADC reading of each key (for the magnetic field view).
+    reading: [u16; N],
+    /// The rest baseline stays as it is (a magnet over the keyboard must not move it).
+    pub hold_base: bool,
+    /// Rest measured at power-up (healthy sensors), the reference for `measure_rest`.
+    rest_ref: [u16; N],
+    /// The rest is being measured again (`measure_rest`), not for the first time.
+    remeasuring: bool,
+    /// Travel taken off each key after `measure_rest` found its sensor drifted (counts).
+    shrink: [u16; N],
+    /// Keys `measure_rest` compensated the last time.
+    pub shrunk: u8,
 }
 
 /// Keys sorted by mux position, and how many are ready after k positions have been read.
@@ -138,6 +150,12 @@ impl Matrix {
             settings: [KeySettings::DEFAULT; N],
             travel,
             calibrating: false,
+            reading: [0; N],
+            hold_base: false,
+            rest_ref: [0; N],
+            remeasuring: false,
+            shrink: [0; N],
+            shrunk: 0,
             calib_max: [0; N],
             scale: [0; N],
             scale_for: [0; N],
@@ -169,6 +187,9 @@ impl Matrix {
     /// Returns the number of calibrated keys.
     pub fn finish_calibration(&mut self) -> usize {
         self.calibrating = false;
+        // The travel is measured from the rest as it is now.
+        self.shrink = [0; N];
+        self.rest_ref = self.base;
         let mut n = 0;
         for i in 0..N {
             let m = self.calib_max[i];
@@ -179,6 +200,45 @@ impl Matrix {
             }
         }
         n
+    }
+
+    /// Magnetic field at key `i` relative to its rest, in ADC counts: negative as when the key goes
+    /// down (a field like the key's own magnet), positive the other way.
+    pub fn field(&self, i: usize) -> i16 {
+        if self.calib < CALIB_SCANS {
+            return 0;
+        }
+        (self.reading[i] as i32 - self.base[i] as i32) as i16
+    }
+
+    /// Measures every key's rest again, as at power-up (all keys must be released): over the next
+    /// `CALIB_SCANS` scans (~40 ms) keys read as released. Keys whose sensor drifted get their
+    /// travel shortened to match (`compensate_drift`).
+    pub fn measure_rest(&mut self) {
+        self.remeasuring = true;
+        self.calib = 0;
+        self.acc = [0; N];
+        self.pressed = [false; N];
+        self.depth = [0; N];
+        self.filt = [0; N];
+        self.rt_active = [false; N];
+    }
+
+    /// A sensor that drifted reads lower at rest than at power-up, but no lower at the bottom (its
+    /// output saturates there): measured from the new rest, its travel is shorter by the drift and
+    /// the key would never reach full depth. Takes that drift off its travel, until power-off (the
+    /// sensor recovers then) or a travel calibration.
+    fn compensate_drift(&mut self) {
+        self.shrunk = 0;
+        for i in 0..N {
+            let drop = self.rest_ref[i].saturating_sub(self.base[i]);
+            let travel = self.travel[i];
+            // Below ~4 % it is ordinary drift.
+            self.shrink[i] = if drop > travel / 25 { drop.min(travel / 2) } else { 0 };
+            if self.shrink[i] > 0 {
+                self.shrunk = self.shrunk.saturating_add(1);
+            }
+        }
     }
 
     /// The rest baseline has been measured (first scans after boot).
@@ -241,6 +301,12 @@ impl Matrix {
                 for i in 0..N {
                     self.base[i] = (self.acc[i] / CALIB_SCANS) as u16;
                 }
+                if self.remeasuring {
+                    self.compensate_drift();
+                } else {
+                    self.rest_ref = self.base;
+                }
+                self.remeasuring = false;
             }
         }
     }
@@ -248,13 +314,14 @@ impl Matrix {
     fn process_key(&mut self, frame: &Frame, i: usize) {
         let flat = frame.as_flattened().as_flattened();
         let v = flat[FRAME_INDEX[i] as usize] as i32;
+        self.reading[i] = v as u16;
         if self.calib < CALIB_SCANS {
             self.acc[i] += v as u32;
             return;
         }
         let track = self.track_tick & 63 == 0;
         let base = self.base[i] as i32;
-        let travel = self.travel[i].max(100) as u32;
+        let travel = self.travel[i].saturating_sub(self.shrink[i]).max(100) as u32;
         if self.scale_for[i] != travel as u16 {
             let span = travel.saturating_sub(DEADZONE).max(1);
             self.scale[i] = ((FULL as u32) << 16) / span;
@@ -272,9 +339,11 @@ impl Matrix {
         let p = self.step(i, d);
         self.pressed[i] = p;
         // Track the rest baseline.
-        if track && !p {
+        if track && !p && !self.hold_base {
             if v > base {
                 self.base[i] = (base + ((v - base) / 8).max(1)) as u16;
+                // A key held during `measure_rest`, now released: its rest was not that low.
+                self.shrink[i] = self.shrink[i].min(self.rest_ref[i].saturating_sub(self.base[i]));
             } else if raw > 0 && raw < travel / 20 {
                 self.base[i] = (base - 1) as u16;
             }

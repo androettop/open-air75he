@@ -1,8 +1,8 @@
 //! Firmware for the NuPhy Air75 HE (AT32F405).
 //!
-//! USB interfaces: 0 keyboard (NKRO), 1 vendor 64 B (QMK OpenRGB, config protocol 0x40..0x5B,
-//! `55 06` = enter bootloader), 2 consumer keys, 3 mouse, and 4 gamepad (HID or XInput) when
-//! enabled. Boot is "armed" (IAP bit set) until USB has been configured and stable; a hang, fault
+//! USB interfaces: 0 keyboard (NKRO), 1 vendor 64 B (QMK OpenRGB, config protocol 0x40..0x6E,
+//! `55 06` = enter bootloader), 2 consumer keys, 3 mouse, 4 gamepad (HID or XInput) when
+//! enabled, then MIDI (audio control and MIDI streaming). Boot is "armed" (IAP bit set) until USB has been configured and stable; a hang, fault
 //! or 10 s without enumeration falls back to the bootloader.
 //!
 //! Safe mode: holding Esc while the keyboard powers up starts it without the gamepad interface
@@ -27,6 +27,7 @@ mod leds;
 mod light;
 mod macros;
 mod matrix;
+mod midi;
 mod mouse;
 mod effect_tables;
 mod openrgb;
@@ -34,6 +35,7 @@ mod routines;
 mod safety;
 mod security;
 mod sensors;
+mod slider;
 mod stack;
 mod store;
 mod switch;
@@ -123,6 +125,7 @@ struct State {
     security: security::Security,
     gamepad: gamepad::Gamepad,
     status: confproto::Status,
+    sliders: slider::Sliders,
 }
 
 impl State {
@@ -176,6 +179,8 @@ impl State {
 static mut KBD: keyboard::Keyboard = keyboard::Keyboard::new();
 #[cfg(not(feature = "scanner"))]
 static mut FX: effects::Effects = effects::Effects::new();
+#[cfg(not(feature = "scanner"))]
+static mut MIDI: midi::Midi = midi::Midi::new();
 
 /// The whole state lives in static memory: built in place at boot (no multi-KB temporaries on
 /// the stack), and RAM use is visible at link time.
@@ -217,6 +222,7 @@ fn init_state(position: u8) -> &'static mut State {
         addr_of_mut!((*p).player).write(macros::Player::new());
         addr_of_mut!((*p).gamepad).write(gamepad::Gamepad::new((*p).global.gamepad));
         addr_of_mut!((*p).status).write(confproto::Status::default());
+        addr_of_mut!((*p).sliders).write(slider::Sliders::new());
         &mut *p
     }
 }
@@ -293,6 +299,9 @@ fn main() -> ! {
     #[allow(static_mut_refs)]
     let kbd = unsafe { &mut KBD };
     #[cfg(not(feature = "scanner"))]
+    #[allow(static_mut_refs)]
+    let midi_keys = unsafe { &mut MIDI };
+    #[cfg(not(feature = "scanner"))]
     let mut pending_report = false;
     #[cfg(not(feature = "scanner"))]
     let mut pending_consumer = false;
@@ -309,6 +318,9 @@ fn main() -> ! {
     #[cfg(not(feature = "scanner"))]
     let mut dirty_at: Option<u32> = None;
     let mut mode_saved_at: Option<u32> = None;
+    // Magnetic field view open on the host: until when, and the LEDs' full-colour counts.
+    #[cfg(not(feature = "scanner"))]
+    let mut field_view: Option<(u32, Option<u16>)> = None;
     // Host-requested mute (key test, calibration): no key reports until this time.
     #[cfg(not(feature = "scanner"))]
     let mut mute_until: Option<u32> = None;
@@ -331,6 +343,7 @@ fn main() -> ! {
         gamepad::Layout::Hid => gamepad::GamepadUsb::Hid(HIDClass::new_ep_in(&bus, gamepad::HID_REPORT_DESC, 1)),
         gamepad::Layout::XInput => gamepad::GamepadUsb::XInput(gamepad::XInputClass::new(&bus)),
     };
+    let mut midi_usb = midi::MidiClass::new(&bus);
 
     let mut dev = UsbDeviceBuilder::new(&bus, UsbVidPid(0x19f5, 0x6120))
         .strings(&[StringDescriptors::default()
@@ -341,7 +354,7 @@ fn main() -> ! {
         .max_packet_size_0(64)
         .unwrap()
         // One release number per interface set: Windows caches descriptors per VID/PID/release.
-        .device_release(0x0003 | (layout as u16) << 8)
+        .device_release(0x0004 | (layout as u16) << 8)
         .build();
 
     // Millisecond clock; the cycle counter wraps every ~20 s at 216 MHz.
@@ -359,7 +372,7 @@ fn main() -> ! {
 
     loop {
         let t_usb = DWT::cycle_count();
-        dev.poll(&mut [&mut keyboard, &mut vendor, &mut media, &mut mouse_hid, &mut pad]);
+        dev.poll(&mut [&mut keyboard, &mut vendor, &mut media, &mut mouse_hid, &mut pad, &mut midi_usb]);
         diag_acc.cyc[0] += DWT::cycle_count().wrapping_sub(t_usb);
 
         let now = DWT::cycle_count();
@@ -416,6 +429,7 @@ fn main() -> ! {
                             color: st.global.color,
                             mode_names,
                             switch_keys: st.global.switch_keys,
+                            sliders: st.global.sliders,
                         },
                     );
                     let _ = vendor.push_raw_input(&resp);
@@ -443,6 +457,7 @@ fn main() -> ! {
                             st.lights.set_brightness(brightness);
                         }
                         confproto::After::CalibrationStart => st.matrix.start_calibration(),
+                        confproto::After::MeasureRest => st.matrix.measure_rest(),
                         confproto::After::CalibrationFinish => {
                             st.matrix.finish_calibration();
                             st.global.travel = st.matrix.travel;
@@ -519,6 +534,14 @@ fn main() -> ! {
                         confproto::After::Restart => restart_at = Some(ms.wrapping_add(100)),
                         confproto::After::SwitchKeys(keys) => {
                             st.global.switch_keys = keys;
+                            st.global.save();
+                            global_dirty = false;
+                        }
+                        confproto::After::Field { lights } => {
+                            field_view = Some((ms.wrapping_add(1500), lights));
+                        }
+                        confproto::After::Sliders(sliders) => {
+                            st.global.sliders = sliders;
                             st.global.save();
                             global_dirty = false;
                         }
@@ -608,6 +631,13 @@ fn main() -> ! {
             fx.render(&st.light, &mut st.lights, ms);
             st.routines.overlay(&mut st.lights, ms);
             st.security.overlay(&mut st.lights, ms);
+            if field_view.is_some_and(|(t, _)| (t.wrapping_sub(ms) as i32) <= 0) {
+                field_view = None;
+            }
+            st.matrix.hold_base = field_view.is_some();
+            if let Some((_, Some(full))) = field_view {
+                field_lights(&st.matrix, &mut st.lights, full);
+            }
             let t3 = DWT::cycle_count();
             diag_acc.cyc[1] += t1.wrapping_sub(t0);
             diag_acc.cyc[2] += t2.wrapping_sub(t1);
@@ -645,6 +675,10 @@ fn main() -> ! {
                 pending_report = true;
                 pending_consumer = true;
             }
+            // MIDI keys: notes with the velocity of the press.
+            let us = ms.wrapping_mul(1000).wrapping_add(acc / (clock::SYSCLK_HZ / 1_000_000));
+            midi_keys.track(&st.matrix, us);
+            midi_keys.update(|i| kbd.held(i), |i| kbd.physical(i), &st.matrix, us, muted);
             if ev.bootloader {
                 safety::enter_bootloader();
             }
@@ -707,6 +741,24 @@ fn main() -> ! {
                     st.status.config_rev = st.status.config_rev.wrapping_add(1);
                 }
             }
+            // Touch sliders: follow the finger; send one step per loop, once the last one went out.
+            st.sliders.update(&st.global.sliders, &st.matrix, ms);
+            if !muted && !pending_report && !pending_consumer && !st.routines.tapping() {
+                if let Some(code) = st.sliders.next(&st.global.sliders) {
+                    if macros::playable(code) {
+                        st.routines.tap(code);
+                    } else {
+                        let mut out = routines::Outputs::default();
+                        out.key(code);
+                        if apply_routine(&out, st, kbd, &mut global_dirty) {
+                            dirty_at = Some(ms);
+                        }
+                        st.status.config_rev = st.status.config_rev.wrapping_add(1);
+                    }
+                    pending_report = true;
+                    pending_consumer = true;
+                }
+            }
             // Keys held by macros and routines, for the reports.
             let mut extra = [0u16; 16];
             let mut n_extra = 0;
@@ -755,6 +807,7 @@ fn main() -> ! {
                         pending_mouse = None;
                     }
                 }
+                midi_keys.flush(&midi_usb);
                 // Taps of the advanced keys end once every report carrying them has gone out.
                 if !pending_report && !pending_consumer && pending_mouse.is_none() && kbd.taps_reported() {
                     pending_report = true;
@@ -1073,4 +1126,21 @@ unsafe fn DefaultHandler(_irqn: i16) {
 #[panic_handler]
 fn panic(_info: &core::panic::PanicInfo) -> ! {
     safety::enter_bootloader()
+}
+
+/// The magnetic field on the LEDs: red where it pulls the reading up, blue where down (as a
+/// pressed key), dark where there is none. Full colour at `full` counts.
+#[cfg(not(feature = "scanner"))]
+fn field_lights(m: &matrix::Matrix, lights: &mut leds::Leds, full: u16) {
+    for i in 0..leds::NUM_LEDS {
+        let f = if i < matrix::N { m.field(i) } else { 0 };
+        let level = ((f.unsigned_abs() as u32 * 255) / full as u32).min(255);
+        // Rough gamma: faint fields stay visible.
+        let v = (level * level / 255).max(level / 4) as u8;
+        if f >= 0 {
+            lights.set(i, v, v / 8, 0);
+        } else {
+            lights.set(i, 0, v / 4, v);
+        }
+    }
 }

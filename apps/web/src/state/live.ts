@@ -105,6 +105,11 @@ export function useDepthFeed(keys: number, enabled = true): LiveFeed<readonly nu
   return usePollFeed(async (api) => (await api.getDepths(keys)).map((d) => d / 1000), 25, EMPTY, enabled)
 }
 
+/** Live magnetic field at each key (ADC counts, signed); `lights` also shows it on the LEDs. */
+export function useFieldFeed(keys: number, lights: { full: number } | null, enabled = true): LiveFeed<readonly number[]> {
+  return usePollFeed((api) => api.getField(keys, lights), 16, EMPTY, enabled)
+}
+
 /** Live color of each LED. */
 export function useLedFeed(leds: number, enabled = true): LiveFeed<readonly (readonly [number, number, number])[]> {
   // The keyboard renders a frame every 20 ms; a read takes a few ms, so a 12 ms pause catches

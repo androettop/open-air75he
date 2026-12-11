@@ -25,7 +25,7 @@ const SWALLOWED: u16 = 0xFFFF;
 pub const NKRO_LEN: usize = 17;
 
 /// Physical keys, then the virtual keys of the advanced ones (`advkeys`).
-const KEYS: usize = N + advkeys::VIRTUAL;
+pub const KEYS: usize = N + advkeys::VIRTUAL;
 /// Depth from which a key counts as bottomed out (Rapid Shift sends both keys of a pair then).
 const BOTTOMED: u16 = 235;
 
@@ -152,6 +152,14 @@ impl Keyboard {
         kc::NO
     }
 
+    /// Code key `i` (physical or virtual) is holding down (`NO` if released).
+    pub fn held(&self, i: usize) -> u16 {
+        match self.active[i] {
+            SWALLOWED => kc::NO,
+            c => c,
+        }
+    }
+
     pub fn has_mouse_keys(&self) -> bool {
         self.mouse_held > 0
     }
@@ -187,7 +195,7 @@ impl Keyboard {
     }
 
     /// Physical key behind key `i`: itself, or the one using a virtual key (`>= N` if none is).
-    fn physical(&self, i: usize) -> usize {
+    pub fn physical(&self, i: usize) -> usize {
         if i < N {
             i
         } else {
@@ -274,7 +282,8 @@ impl Keyboard {
                     Kind::Bootloader => ev.bootloader = true,
                     Kind::Mode(p) => ev.mode = Some(p),
                     Kind::Macro(n) => ev.macro_press = Some(n),
-                    Kind::Gamepad(_) | Kind::Dks(_) | Kind::ModTap(_) | Kind::ToggleKey(_) | Kind::None | Kind::Transparent => {}
+                    // MIDI keys are sent by `midi.rs`.
+                    Kind::Gamepad(_) | Kind::Dks(_) | Kind::ModTap(_) | Kind::ToggleKey(_) | Kind::Midi(_) | Kind::None | Kind::Transparent => {}
                     Kind::Mouse(_) => {
                         self.mouse_held = self.mouse_held.saturating_add(1);
                         ev.mouse_changed = true;

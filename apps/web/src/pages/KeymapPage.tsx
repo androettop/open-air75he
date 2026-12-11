@@ -2,12 +2,12 @@ import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState, type
 import { Box, Button, Grid, HStack, IconButton, Input, InputGroup, Kbd, Menu, Portal, Stack, Text, chakra } from '@chakra-ui/react'
 import { useTranslation } from 'react-i18next'
 import { LuBan, LuCopy, LuEllipsis, LuEraser, LuGamepad2, LuMousePointerClick, LuSearch, LuX, LuZap } from 'react-icons/lu'
-import { CATEGORY_LABELS, DEFAULT_SWITCH_KEYS, KC_NO, KC_TRNS, KEY_LAYOUT, describeKeycode, isGamepadCode, macroSlot, parseLayerCode, type SwitchState } from '@open-air75he/protocol'
+import { CATEGORY_LABELS, DEFAULT_SWITCH_KEYS, KC_NO, KC_TRNS, KEY_LAYOUT, describeKeycode, isGamepadCode, isMidiCode, macroSlot, parseLayerCode, type SwitchState } from '@open-air75he/protocol'
 import { gamepadIdle, gamepadInput, keycodeDisplay } from '../app/keycodeDisplay'
 import { GamepadIcon } from '../components/common/GamepadIcon'
 import { HScroll } from '../components/common/HScroll'
 import { navigate, takeIntent } from '../app/routes'
-import { GamepadNotice, MacroNotice } from '../components/keymap/FeatureNotice'
+import { GamepadNotice, MacroNotice, MidiNotice } from '../components/keymap/FeatureNotice'
 import { layerColor, layerNameKey } from '../app/layers'
 import { keyName, resolveKey } from '../app/keys'
 import { KeyboardStage } from '../app/stage'
@@ -244,7 +244,9 @@ interface KeyCardProps {
 function useNotice(code: number | null, tab: string) {
   const gamepad = useKeyboardSelect((k) => k.gamepad)
   const macros = useKeyboardSelect((k) => k.macros)
+  const midi = useKeyboardSelect((k) => k.info?.midi ?? true)
   const idle = gamepadIdle(gamepad)
+  if (!midi && ((code !== null && isMidiCode(code)) || tab === 'midi')) return <MidiNotice />
   if (code !== null) {
     if (idle && isGamepadCode(code)) return <GamepadNotice reason={idle} />
     const slot = macroSlot(code)

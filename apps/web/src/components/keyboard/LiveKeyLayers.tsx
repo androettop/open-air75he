@@ -25,6 +25,8 @@ interface LiveKeyLook {
 export interface LiveKeys {
   subscribe: Subscribe
   look: (index: number) => LiveKeyLook | null | undefined
+  /** Drawn over the whole keyboard first, on each frame (e.g. a field across the keys). */
+  overlay?: (ctx: CanvasRenderingContext2D, w: number, h: number) => void
 }
 
 // Keycap recipe measures (cqw = 1% of the keyboard width), see theme/system.ts.
@@ -48,6 +50,11 @@ function paint(under: CanvasRenderingContext2D, over: CanvasRenderingContext2D |
   let css: CSSStyleDeclaration | null = null
   const token = (name: string) => (css ??= getComputedStyle(el)).getPropertyValue(name).trim()
 
+  if (over && live.overlay) {
+    over.save()
+    live.overlay(over, w, h)
+    over.restore()
+  }
   for (const pos of KEY_LAYOUT) {
     const look = live.look(pos.index)
     if (!look) continue

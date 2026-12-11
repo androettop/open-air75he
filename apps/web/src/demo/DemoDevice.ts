@@ -32,7 +32,10 @@ import {
   type SecurityStatus,
   type SocdPair,
   type SwitchState,
+  type TouchSlider,
   DEFAULT_SWITCH_KEYS,
+  consumer,
+  KEY_LAYOUT,
 } from '@open-air75he/protocol'
 import { keyOf } from '../app/physicalKeys'
 import { KEYS, LAYERS, LEDS, MACRO_SLOTS, MACRO_STEPS, MODES, SOCD_PAIRS, factoryMode, type ModeConfig, type Rgb } from './defaults'
@@ -87,6 +90,13 @@ export class DemoDevice extends Air75Device {
   private modes: ModeConfig[] = Array.from({ length: MODES }, (_, i) => factoryMode(i))
   private modeIndex = 0
   private switchKeys: [number, number, number] = [...DEFAULT_SWITCH_KEYS]
+  /** Example: volume on the number row (2 steps per key), screen brightness on the F keys. */
+  private sliders: (TouchSlider | null)[] = [
+    { first: 17, last: 26, forward: consumer(0xe9), back: consumer(0xea), spacing: 8 },
+    { first: 1, last: 12, forward: consumer(0x6f), back: consumer(0x70), spacing: 16 },
+    null,
+    null,
+  ]
   /** Key gains, precise mode, side bar gains. */
   private colorCal = [255, 255, 255, 1, 255, 255, 255]
   private travel = Array<number>(KEYS).fill(1400)
@@ -335,6 +345,10 @@ export class DemoDevice extends Air75Device {
       toggleKeySlots: TOGGLE_KEY_SLOTS,
       pairModes: true,
       travel: true,
+      sliders: this.sliders.length,
+      midi: true,
+      field: true,
+      rest: true,
     })
   }
 
@@ -355,6 +369,20 @@ export class DemoDevice extends Air75Device {
   override getPressed(keys: number): Promise<boolean[]> {
     const now = performance.now()
     return Promise.resolve(Array.from({ length: keys }, (_, i) => this.depth(i, now) * 250 >= (this.mode.keySettings[i]?.actuation ?? 100)))
+  }
+
+  /** A magnet circling over the keyboard: strong under it, a faint opposite ring around. */
+  override getField(keys: number): Promise<number[]> {
+    const t = performance.now() / 1000
+    const [mx, my] = [7.5 + 5 * Math.cos(t * 0.6), 2.5 + 1.8 * Math.sin(t * 1.1)]
+    return Promise.resolve(
+      Array.from({ length: keys }, (_, i) => {
+        const k = KEY_LAYOUT[i]
+        if (!k) return 0
+        const d2 = (k.x + k.w / 2 - mx) ** 2 + (k.row + 0.5 - my) ** 2
+        return Math.round(-900 * Math.exp(-d2 / 1.2) + 120 * Math.exp(-d2 / 6) + (Math.random() - 0.5) * 4)
+      }),
+    )
   }
 
   override getDepths(keys: number): Promise<number[]> {
@@ -416,6 +444,15 @@ export class DemoDevice extends Air75Device {
     return Promise.resolve(this.modes.map((m) => m.name))
   }
 
+  override getSliders(): Promise<(TouchSlider | null)[]> {
+    return Promise.resolve(this.sliders.map((s) => (s ? { ...s } : null)))
+  }
+
+  override setSliders(sliders: readonly (TouchSlider | null)[]): Promise<(TouchSlider | null)[]> {
+    this.sliders = this.sliders.map((_, i) => (sliders[i] ? { ...sliders[i] } : null))
+    return this.getSliders()
+  }
+
   override getSwitch(): Promise<SwitchState> {
     return Promise.resolve({ position: this.modeIndex, keys: [...this.switchKeys] })
   }
@@ -440,10 +477,10 @@ export class DemoDevice extends Air75Device {
     return Promise.resolve()
   }
 
-  override calibration(action: 0 | 1 | 2 | 3, keys: number): Promise<CalibrationState> {
+  override calibration(action: 0 | 1 | 2 | 3 | 4, keys: number): Promise<CalibrationState> {
     if (action === 1) this.calibrating = Array<boolean>(KEYS).fill(false)
     if (action === 2 || action === 3) this.calibrating = null
-    return Promise.resolve({ active: this.calibrating !== null, done: Array.from({ length: keys }, (_, i) => this.calibrating?.[i] ?? false) })
+    return Promise.resolve({ active: this.calibrating !== null, done: Array.from({ length: keys }, (_, i) => this.calibrating?.[i] ?? false), measuringRest: false, compensated: 0 })
   }
 
   override getLayerState(): Promise<LayerState> {

@@ -109,6 +109,13 @@ pub const DKS: u16 = 0x2A00;
 pub const MOD_TAP: u16 = 0x2B00;
 /// `TOGGLE_KEY + n`: toggle key n of the mode.
 pub const TOGGLE_KEY: u16 = 0x2C00;
+/// `MIDI + note`: plays MIDI note 0..=127 (60 = middle C) with the velocity of the press.
+pub const MIDI: u16 = 0x2D00;
+/// Shift the MIDI notes an octave down / up.
+pub const MIDI_OCTAVE_DOWN: u16 = 0x2D80;
+pub const MIDI_OCTAVE_UP: u16 = 0x2D81;
+/// Sustain pedal (MIDI CC 64) while held.
+pub const MIDI_SUSTAIN: u16 = 0x2D82;
 
 // Consumer page usages
 pub const C_NEXT: u16 = 0x00B5;
@@ -150,6 +157,8 @@ pub enum Kind {
     ModTap(u8),
     /// Toggle key `code - TOGGLE_KEY`.
     ToggleKey(u8),
+    /// MIDI `code - MIDI`: a note (< 0x80) or a control key (`midi.rs`).
+    Midi(u8),
 }
 
 /// A key sent by another one (a dynamic keystroke binding, a mod tap, a toggle key) can be
@@ -182,6 +191,7 @@ pub fn classify(code: u16) -> Kind {
         c if (DKS..DKS + crate::config::DKS_SLOTS as u16).contains(&c) => Kind::Dks((code - DKS) as u8),
         c if (MOD_TAP..MOD_TAP + crate::config::MOD_TAPS as u16).contains(&c) => Kind::ModTap((code - MOD_TAP) as u8),
         c if (TOGGLE_KEY..TOGGLE_KEY + crate::config::TOGGLE_KEYS as u16).contains(&c) => Kind::ToggleKey((code - TOGGLE_KEY) as u8),
+        MIDI..=MIDI_SUSTAIN => Kind::Midi((code - MIDI) as u8),
         0x3000..=0x37FF if (code & 0xFF) >= 0x04 && (code & 0xFF) <= 0xE7 => {
             Kind::LayerTap(((code >> 8) & 0x07) as u8, code as u8)
         }

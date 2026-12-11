@@ -1,4 +1,4 @@
-//! Configuration protocol v3 (commands 0x40..0x6D on interface 1, 64-byte reports).
+//! Configuration protocol v3 (commands 0x40..0x6F on interface 1, 64-byte reports).
 //! See docs/CONFIG_PROTOCOL.md. Every response starts with the command byte.
 
 use crate::config::{Config, Dks, ModTap, DKS_BINDINGS, DKS_LEN, DKS_SLOTS, MOD_TAPS, MOD_TAP_LEN, PAIR_SECOND, TOGGLE_KEYS, LAYERS, MODES, NAME_LEN, SOCD_PAIRS};
@@ -10,6 +10,7 @@ use crate::store;
 use crate::leds::{ColorCal, NUM_LEDS};
 use crate::light::{KeyLight, LightState, SideLight};
 use crate::matrix::{KeySettings, Matrix, N};
+use crate::slider::{SliderConf, SLIDERS, SLIDER_LEN};
 
 pub const PROTOCOL_VERSION: u8 = 3;
 
@@ -112,6 +113,17 @@ pub const SOCD_MODES: u8 = 0x6C;
 /// count, travel u16 × count]`: calibrated travel of each key (ADC counts), as measured by
 /// `CALIBRATION`. `[6D, 2]` saves what was written.
 pub const TRAVEL: u8 = 0x6D;
+/// `[6E, 0 read | 1 write, (write: slider × 4: first, last, forward u16, back u16, spacing)]` →
+/// `[6E, OK, sliders, slider × 4]`: the touch sliders (`slider.rs`), saved with the global
+/// settings; an unused one has `first = last = 0xFF`. `spacing`: finger movement per step in 1/16
+/// keys (4–64).
+pub const SLIDERS_CMD: u8 = 0x6E;
+/// `[6F, start, count ≤ 30, lights (0/1), full / 8]` → `[6F, start, count, field i16 × count]`:
+/// magnetic field at each key relative to its rest (ADC counts; negative as when the key goes
+/// down). For 1.5 s after each request the rest baselines stay put and, with `lights`, the LEDs
+/// show the field (full colour at `full` counts).
+pub const FIELD: u8 = 0x6F;
+const MAX_FIELD: usize = 30;
 const TRAVEL_CHUNK: usize = 29;
 /// Plausible travel of a switch (the sensors read 12 bits; a key measures about 1400).
 const TRAVEL_MIN: u16 = 400;
@@ -154,6 +166,8 @@ pub enum After {
     CalibrationStart,
     CalibrationFinish,
     CalibrationClear,
+    /// Measure every key's rest again, as at power-up.
+    MeasureRest,
     /// Save the travel written with `TRAVEL`.
     TravelSave,
     /// Mute or unmute keyboard and consumer reports.
@@ -175,6 +189,11 @@ pub enum After {
     Restart,
     /// New switch keys: saved with the global settings.
     SwitchKeys([u16; 3]),
+    /// New touch sliders: saved with the global settings.
+    Sliders([SliderConf; SLIDERS]),
+    /// The field is being watched: hold the baselines (and show it on the LEDs, full colour at
+    /// this many counts).
+    Field { lights: Option<u16> },
 }
 
 /// Live state reported by GET_INFO and GET_LAYER_STATE.
@@ -207,10 +226,11 @@ pub struct Ctx<'a> {
     pub leds: &'a crate::leds::Leds,
     pub mode_names: [[u8; NAME_LEN]; MODES],
     pub switch_keys: [u16; 3],
+    pub sliders: [SliderConf; SLIDERS],
 }
 
 pub fn is_config_cmd(cmd: u8) -> bool {
-    (0x40..=0x6D).contains(&cmd)
+    (0x40..=0x6F).contains(&cmd)
 }
 
 /// Macro steps and routine nodes can be read or changed: available, and when encrypted, the user
@@ -280,6 +300,10 @@ pub fn handle(req: &[u8], c: Ctx) -> ([u8; 64], After) {
             out[17] = TOGGLE_KEYS as u8;
             out[18] = PAIR_SECOND + 1;
             out[19] = 1; // TRAVEL
+            out[20] = SLIDERS as u8;
+            out[21] = 1; // MIDI keys
+            out[22] = 1; // FIELD
+            out[23] = 1; // CALIBRATION action 4 (measure the rest)
         }
         GET_KEYMAP => {
             let (layer, start) = (arg(1) as usize, arg(2) as usize);
@@ -405,15 +429,20 @@ pub fn handle(req: &[u8], c: Ctx) -> ([u8; 64], After) {
             after = After::Options { brightness: arg(2) };
         }
         CALIBRATION => {
-            // [cmd, action: 0 status, 1 start, 2 finish, 3 reset to defaults]
+            // [cmd, action: 0 status, 1 start, 2 finish, 3 reset to defaults, 4 measure the rest
+            // again (as at power-up)] → [cmd, calibrating, progress × 11, measuring the rest, keys
+            // whose drift the last measurement compensated]
             after = match arg(1) {
                 1 => After::CalibrationStart,
                 2 => After::CalibrationFinish,
                 3 => After::CalibrationClear,
+                4 => After::MeasureRest,
                 _ => After::Nothing,
             };
             out[1] = c.matrix.is_calibrating() as u8;
             out[2..13].copy_from_slice(&c.matrix.calibration_progress());
+            out[13] = (!c.matrix.baseline_ready() || arg(1) == 4) as u8;
+            out[14] = c.matrix.shrunk;
         }
         GET_LAYER_STATE => {
             out[1] = c.kbd.default_layer;
@@ -611,6 +640,31 @@ pub fn handle(req: &[u8], c: Ctx) -> ([u8; 64], After) {
             out[1] = c.switch_position;
             for (k, key) in keys.iter().enumerate() {
                 out[2 + 2 * k..4 + 2 * k].copy_from_slice(&key.to_le_bytes());
+            }
+        }
+        FIELD => {
+            let start = (arg(1) as usize).min(N);
+            let count = (arg(2) as usize).min(MAX_FIELD).min(N - start);
+            out[1] = start as u8;
+            out[2] = count as u8;
+            for k in 0..count {
+                out[3 + 2 * k..5 + 2 * k].copy_from_slice(&c.matrix.field(start + k).to_le_bytes());
+            }
+            after = After::Field { lights: (arg(3) != 0).then(|| (arg(4) as u16 * 8).max(8)) };
+        }
+        SLIDERS_CMD => {
+            let mut sliders = c.sliders;
+            if arg(1) == 1 {
+                for (k, s) in sliders.iter_mut().enumerate() {
+                    let b: [u8; SLIDER_LEN] = core::array::from_fn(|j| arg(2 + SLIDER_LEN * k + j));
+                    *s = SliderConf::from_bytes(&b);
+                }
+                after = After::Sliders(sliders);
+            }
+            out[1] = OK;
+            out[2] = SLIDERS as u8;
+            for (k, s) in sliders.iter().enumerate() {
+                out[3 + SLIDER_LEN * k..3 + SLIDER_LEN * (k + 1)].copy_from_slice(&s.to_bytes());
             }
         }
         MODE_NAMES => {

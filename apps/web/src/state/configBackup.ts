@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from 'react'
-import { ROUTINE_SLOTS, type Air75Device, type DeviceInfo, type GamepadSettings, type Macro, type Routine, type SwitchState } from '@open-air75he/protocol'
+import { ROUTINE_SLOTS, type Air75Device, type DeviceInfo, type GamepadSettings, type Macro, type Routine, type SwitchState, type TouchSlider } from '@open-air75he/protocol'
 import { modeFileOf, type ModeFile } from '../app/modeFile'
 import { readMode } from './keyboardData'
 import { modePatch, sendPatch } from './patch'
@@ -24,6 +24,8 @@ interface Settings {
   colorCal: number[]
   /** Calibrated travel of the keys; null on firmware that cannot read it. */
   travel: number[] | null
+  /** Touch sliders; null on firmware without them. */
+  sliders: (TouchSlider | null)[] | null
 }
 
 interface Shared {
@@ -84,8 +86,14 @@ export async function backupConfig(api: Air75Device, info: DeviceInfo, withShare
     await forEachMode(api, info.modes, async () => {
       modes.push(modeFileOf(await readMode(api, info)))
     })
-    const [{ keys: switchKeys }, { settings: gamepad }, colorCal, travel] = await Promise.all([api.getSwitch(), api.getGamepad(), api.getColorCal(), info.travel ? api.getTravel(info.keys) : null])
-    settings = { modes, switchKeys, gamepad, colorCal, travel }
+    const [{ keys: switchKeys }, { settings: gamepad }, colorCal, travel, sliders] = await Promise.all([
+      api.getSwitch(),
+      api.getGamepad(),
+      api.getColorCal(),
+      info.travel ? api.getTravel(info.keys) : null,
+      info.sliders > 0 ? api.getSliders() : null,
+    ])
+    settings = { modes, switchKeys, gamepad, colorCal, travel, sliders }
     if (withShared) setShared({ macros: await slots(info.macros, (i) => api.getMacro(i)), routines: await slots(ROUTINE_SLOTS, (i) => api.getRoutine(i)) })
   } catch {
     // Whatever could not be read is not restored: the new firmware keeps what it can.
@@ -113,12 +121,18 @@ export async function restoreSettings(api: Air75Device, info: DeviceInfo): Promi
   const kept = settings
   if (!kept || !armed) return false
   settings = null
-  const { modes, switchKeys, gamepad, colorCal, travel } = kept
+  const { modes, switchKeys, gamepad, colorCal, travel, sliders } = kept
   await forEachMode(api, Math.min(modes.length, info.modes), async (i) => {
     await sendPatch(api, modePatch(modes[i], info), { info, keymaps: modes[i].keymaps })
     await api.save()
   })
-  await Promise.all([api.setSwitch(switchKeys), api.setGamepad(gamepad), api.setColorCal(colorCal), travel && info.travel ? api.setTravel(travel) : null])
+  await Promise.all([
+    api.setSwitch(switchKeys),
+    api.setGamepad(gamepad),
+    api.setColorCal(colorCal),
+    travel && info.travel ? api.setTravel(travel) : null,
+    sliders && info.sliders > 0 ? api.setSliders(sliders) : null,
+  ])
   // The colour calibration is stored by a save.
   await api.save()
   return true

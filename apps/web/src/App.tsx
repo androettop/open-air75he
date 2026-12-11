@@ -20,6 +20,7 @@ import RoutinesPage from './pages/RoutinesPage'
 import SecurityPage from './pages/SecurityPage'
 import { SecureGate } from './components/security/SecureGate'
 import TesterPage from './pages/TesterPage'
+import ExperimentalPage from './pages/ExperimentalPage'
 import { isFlashActive, useFlashSession } from './state/flashSession'
 import { useKeyboard, useKeyboardSelect } from './state/keyboardContext'
 import { useLayerState } from './state/liveLayerContext'
@@ -48,6 +49,7 @@ const PAGES: Record<RouteId, ComponentType> = {
   security: SecurityPage,
   tester: TesterPage,
   calibration: CalibrationPage,
+  experimental: ExperimentalPage,
   firmware: FirmwarePage,
 }
 

@@ -23,13 +23,18 @@ Open-source firmware and web configurator for the **NuPhy Air75 HE** Hall-effect
 - Colour-calibrated LEDs (precise or bright mode).
 - Macros: record them on the keyboard, edit every step, set a fixed delay, import and export JSON.
 - Analog gamepad (standard HID or XInput): sticks and triggers follow how deep each key is pressed.
+- MIDI keys: the keyboard is also a class-compliant USB MIDI device; keys play notes with the
+  velocity of the press (how fast the key goes down), plus octave and sustain keys.
 - Mouse keys, and a key for every setting (each lighting effect, Snap Tap, Rapid Trigger…).
 - Routines: automations built in a visual node editor (triggers, actions, conditions, sensors) and
   run by the keyboard itself.
 - Optional encryption of macros and routines with a passphrase typed on the keyboard itself.
 - Safe mode: hold Esc while plugging the keyboard in to start without the gamepad, macros or
   routines.
-- Live key tester and travel calibration.
+- Live key tester, travel calibration and an automatic calibration that measures every key at
+  rest again (as when plugging the keyboard in) without pressing any key.
+- Experimental: touch sliders (a light swipe along a row of keys sends a key per step, e.g.
+  volume) and a live view of the magnetic field over the keyboard, measured by its Hall sensors.
 - Everything is configured from the browser and saved on the keyboard.
 - Demo mode: try the whole configurator with a simulated keyboard, no hardware needed.
 

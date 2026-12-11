@@ -1,4 +1,4 @@
-import { describeKeycode, dksSlot, gamepadLayout, modTapSlot, toggleKeySlot, isGamepadCode, macroSlot, type GamepadStatus, type Locale, type MacroSummary } from '@open-air75he/protocol'
+import { describeKeycode, dksSlot, gamepadLayout, modTapSlot, toggleKeySlot, isGamepadCode, isMidiCode, macroSlot, type GamepadStatus, type Locale, type MacroSummary } from '@open-air75he/protocol'
 import i18n from '../i18n'
 
 /** Gamepad input of a keycode, for `GamepadIcon` (the on / off key gets the controller icon). */
@@ -11,6 +11,8 @@ export function gamepadInput(code: number): number | null {
 export const MACRO_TINT = '#d97706'
 /** Keys with an advanced function: dynamic keystroke, mod tap, toggle key. */
 export const ADVANCED_TINT = '#eab308'
+/** MIDI keys (notes, octave, sustain). */
+export const MIDI_TINT = '#0ea5e9'
 
 export interface KeycodeDisplay {
   label: string
@@ -35,7 +37,7 @@ export function keycodeDisplay(code: number, locale: Locale, macros: readonly (M
   }
   const advanced = ([['DKS', dksSlot(code)], ['MT', modTapSlot(code)], ['TK', toggleKeySlot(code)]] as const).find(([, n]) => n !== null)
   if (advanced) return { label: advanced[0], sub: String((advanced[1] ?? 0) + 1), name: info.name[locale], empty: false, tint: ADVANCED_TINT }
-  return { label: info.label[locale], name: info.name[locale], empty: false }
+  return { label: info.label[locale], name: info.name[locale], empty: false, tint: isMidiCode(code) ? MIDI_TINT : undefined }
 }
 
 /** The gamepad keys do nothing now: disabled, or enabled but waiting for a restart. */

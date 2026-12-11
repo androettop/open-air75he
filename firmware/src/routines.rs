@@ -397,6 +397,11 @@ impl Routines {
         self.tap_up = Some(code);
     }
 
+    /// A key tapped with `tap` is still down (released next loop).
+    pub fn tapping(&self) -> bool {
+        self.tap_up.is_some()
+    }
+
     pub fn running_mask(&self) -> u8 {
         self.run.iter().enumerate().fold(0, |m, (i, r)| if r.running { m | 1 << i } else { m })
     }

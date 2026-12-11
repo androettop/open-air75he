@@ -58,7 +58,31 @@ export interface DeviceInfo {
   pairModes: boolean
   /** The calibrated travel of the keys can be read and written. */
   travel: boolean
+  /** Touch sliders the keyboard has (`getSliders`); 0 on firmware without them. */
+  sliders: number
+  /** MIDI keys (`KC_MIDI`) and the USB MIDI interfaces. */
+  midi: boolean
+  /** The magnetic field at each key can be read (`getField`). */
+  field: boolean
+  /** The rest of every key can be measured again (`measureRest`). */
+  rest: boolean
 }
+
+/**
+ * Touch slider: a light swipe along keys `first..last` (one row, left to right) sends `forward`
+ * for every key moved right and `back` for every key moved left. Global (not per mode).
+ */
+export interface TouchSlider {
+  first: number
+  last: number
+  forward: number
+  back: number
+  /** Finger movement per step, in 1/16 keys (4–64; 16 = one key). */
+  spacing: number
+}
+
+/** Finger movement per step of a new touch slider (1/16 keys): one key. */
+export const SLIDER_SPACING = 16
 
 export type EnrollState = 'idle' | 'first' | 'confirm' | 'match' | 'mismatch' | 'tooShort'
 const ENROLL_STATES: EnrollState[] = ['idle', 'first', 'confirm', 'match', 'mismatch', 'tooShort']
@@ -168,6 +192,14 @@ const STEP_KINDS = { down: 1, up: 2, tap: 3, wait: 4 } as const
 export function encodeStep(s: MacroStep): number {
   const arg = s.kind === 'wait' ? Math.min(Math.max(0, Math.round(s.ms)), 0xffffff) : s.code & 0xffff
   return ((STEP_KINDS[s.kind] << 24) | arg) >>> 0
+}
+
+function parseSliders(r: Uint8Array): (TouchSlider | null)[] {
+  return Array.from({ length: r[2] }, (_, k) => {
+    const o = 3 + 7 * k
+    if (r[o] === 0xff) return null
+    return { first: r[o], last: r[o + 1], forward: r[o + 2] | (r[o + 3] << 8), back: r[o + 4] | (r[o + 5] << 8), spacing: r[o + 6] }
+  })
 }
 
 export function decodeStep(w: number): MacroStep | null {
@@ -334,6 +366,10 @@ export interface CalibrationState {
   active: boolean
   /** Keys that have bottomed out during calibration. */
   done: boolean[]
+  /** The rest of the keys is being measured (`measureRest`). */
+  measuringRest: boolean
+  /** Keys whose sensor drift the last `measureRest` compensated. */
+  compensated: number
 }
 
 /** Color mode: `precise` = gamma + calibrated white balance; `bright` = no correction. */
@@ -465,6 +501,8 @@ const CMD = {
   toggleKey: 0x6b,
   socdModes: 0x6c,
   travel: 0x6d,
+  sliders: 0x6e,
+  field: 0x6f,
 } as const
 
 const NODE_CHUNK = 4
@@ -569,6 +607,10 @@ export class Air75Device {
       toggleKeySlots: r[17],
       pairModes: r[18] >= SOCD_MODES.length,
       travel: r[19] !== 0,
+      sliders: r[20],
+      midi: r[21] !== 0,
+      field: r[22] !== 0,
+      rest: r[23] !== 0,
     }
   }
 
@@ -611,6 +653,32 @@ export class Air75Device {
       for (let k = 0; k < count; k++) depths.push(r[3 + 2 * k] | (r[4 + 2 * k] << 8))
     }
     return depths
+  }
+
+  /**
+   * Magnetic field at each key relative to its rest, in ADC counts (negative as when the key goes
+   * down). While read, the keyboard holds its rest baselines and, with `lights`, shows the field on
+   * its LEDs (full colour at `lights.full` counts) for 1.5 s.
+   */
+  async getField(keys: number, lights: { full: number } | null): Promise<number[]> {
+    const field: number[] = []
+    const full = lights ? Math.min(255, Math.max(1, Math.round(lights.full / 8))) : 0
+    for (let start = 0; start < keys; start += 30) {
+      const r = await this.channel.request([CMD.field, start, Math.min(30, keys - start), lights ? 1 : 0, full], 300)
+      for (let k = 0; k < r[2]; k++) field.push(((r[3 + 2 * k] | (r[4 + 2 * k] << 8)) << 16) >> 16)
+    }
+    return field
+  }
+
+  /** Every touch slider, `null` where unused. */
+  async getSliders(): Promise<(TouchSlider | null)[]> {
+    return parseSliders(await this.channel.request([CMD.sliders, 0]))
+  }
+
+  /** Writes and saves every touch slider (`null`: unused). */
+  async setSliders(sliders: readonly (TouchSlider | null)[]): Promise<(TouchSlider | null)[]> {
+    const bytes = sliders.flatMap((s) => (s ? [s.first, s.last, s.forward & 0xff, s.forward >> 8, s.back & 0xff, s.back >> 8, s.spacing] : [0xff, 0xff, 0, 0, 0, 0, SLIDER_SPACING]))
+    return parseSliders(await this.channel.request([CMD.sliders, 1, ...bytes], 2000))
   }
 
   async getKeySettings(keys: number): Promise<KeySettings[]> {
@@ -760,13 +828,30 @@ export class Air75Device {
     if (r[1] !== 0) throw new DeviceError('The keyboard rejected the options')
   }
 
-  /** 0 = status, 1 = start, 2 = finish and save, 3 = factory reset. */
-  async calibration(action: 0 | 1 | 2 | 3, keys: number): Promise<CalibrationState> {
+  /** 0 = status, 1 = start, 2 = finish and save, 3 = factory reset, 4 = measure the rest again. */
+  async calibration(action: 0 | 1 | 2 | 3 | 4, keys: number): Promise<CalibrationState> {
     const r = await this.channel.request([CMD.calibration, action], 2000)
     return {
       active: r[1] !== 0,
       done: Array.from({ length: keys }, (_, i) => (r[2 + (i >> 3)] & (1 << (i & 7))) !== 0),
+      measuringRest: r[13] !== 0,
+      compensated: r[14],
     }
+  }
+
+  /**
+   * Measures every key's rest again, as the keyboard does at power-up (no key may be touched; it
+   * takes ~40 ms). Keys whose sensor drifted since power-up get their travel shortened to match,
+   * until power-off. Resolves with how many.
+   */
+  async measureRest(keys: number): Promise<number> {
+    await this.calibration(4, keys)
+    for (let tries = 0; tries < 20; tries++) {
+      await new Promise((resolve) => setTimeout(resolve, 25))
+      const s = await this.calibration(0, keys)
+      if (!s.measuringRest) return s.compensated
+    }
+    throw new DeviceError('The keyboard did not finish measuring the rest')
   }
 
   async getLayerState(): Promise<LayerState> {

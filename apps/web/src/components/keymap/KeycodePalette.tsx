@@ -1,8 +1,9 @@
 import { useEffect, memo, useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { Box, Button, Grid, HStack, NativeSelect, Stack, Tabs, Text } from '@chakra-ui/react'
+import { Box, Button, Grid, GridItem, HStack, IconButton, NativeSelect, Stack, Tabs, Text } from '@chakra-ui/react'
 import { useTranslation } from 'react-i18next'
 import {
   CATEGORY_LABELS,
+  KC_MIDI,
   KC_RGB_PRESET,
   KC_RGB_SIDE_EFFECT,
   KC_TRNS,
@@ -11,7 +12,9 @@ import {
   describeKeycode,
   df,
   lt,
+  midiNote,
   mo,
+  noteName,
   parseLayerCode,
   tg,
   to,
@@ -21,8 +24,8 @@ import {
   type Locale,
   type MacroSummary,
 } from '@open-air75he/protocol'
-import { LuZap } from 'react-icons/lu'
-import { gamepadInput, keycodeDisplay } from '../../app/keycodeDisplay'
+import { LuChevronLeft, LuChevronRight, LuZap } from 'react-icons/lu'
+import { MIDI_TINT, gamepadInput, keycodeDisplay } from '../../app/keycodeDisplay'
 import { GamepadIcon } from '../common/GamepadIcon'
 import { HScroll } from '../common/HScroll'
 import { layerColor } from '../../app/layers'
@@ -34,7 +37,7 @@ import { useTooltipScope } from '../ui/tooltip-scope'
 import { Keycap } from './Keycap'
 import { searchKeycodes } from './search'
 
-const ORDER: KeycodeCategory[] = ['letters', 'numbers', 'basic', 'modifiers', 'symbols', 'navigation', 'function', 'numpad', 'media', 'mouse', 'lighting', 'settings', 'gamepad', 'macros', 'special']
+const ORDER: KeycodeCategory[] = ['letters', 'numbers', 'basic', 'modifiers', 'symbols', 'navigation', 'function', 'numpad', 'media', 'mouse', 'lighting', 'settings', 'gamepad', 'midi', 'macros', 'special']
 
 /** Side bar lighting keys (effects and controls), marked as such in the palette. */
 const isSideKey = (code: number) => (code >= KC_RGB_SIDE_EFFECT && code < KC_RGB_SIDE_EFFECT + 5) || (code >= 0x2160 && code <= 0x2167) || code === 0x2109
@@ -148,6 +151,64 @@ function MacroGrid({ items, ctx }: { items: readonly KeycodeInfo[]; ctx: CapCtx 
         </HStack>
       )}
       <CapGrid items={items} ctx={ctx} />
+    </Stack>
+  )
+}
+
+/** Where each note of an octave goes on a piano (half-key columns; sharps on top). */
+const PIANO: { step: number; column: number; top: boolean }[] = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11].map((step) => {
+  const top = [1, 3, 6, 8, 10].includes(step)
+  const white = [0, 2, 4, 5, 7, 9, 11].indexOf(step)
+  const below = [0, 2, 4, 5, 7, 9, 11].filter((w) => w < step).length
+  return { step, top, column: top ? 2 * below : 2 * white + 1 }
+})
+/** Octaves of the MIDI notes: -1 (C-1 = 0) to 9 (G9 = 127). */
+const OCTAVE_MIN = -1
+const OCTAVE_MAX = 9
+
+/** MIDI tab: one octave as a piano (pick the octave), then the octave and sustain keys. */
+function MidiGrid({ items, ctx }: { items: readonly KeycodeInfo[]; ctx: CapCtx }) {
+  const { t } = useTranslation()
+  const playing = ctx.current === null ? null : midiNote(ctx.current)
+  const [chosen, setChosen] = useState<number | null>(null)
+  const octave = chosen ?? (playing === null ? 4 : Math.floor(playing / 12) - 1)
+  const controls = items.filter((k) => midiNote(k.code) === null)
+  const half = (CAP + GAP) / 2
+  return (
+    <Stack gap="3">
+      <HStack gap="2">
+        <IconButton size="xs" variant="outline" aria-label={t('palette.midi.octaveDown')} disabled={octave <= OCTAVE_MIN} onClick={() => setChosen(octave - 1)}>
+          <LuChevronLeft />
+        </IconButton>
+        <Text fontSize="sm" color="ink.strong" fontWeight="600" minW="28" textAlign="center">
+          {t('palette.midi.octave', { n: octave })}
+        </Text>
+        <IconButton size="xs" variant="outline" aria-label={t('palette.midi.octaveUp')} disabled={octave >= OCTAVE_MAX} onClick={() => setChosen(octave + 1)}>
+          <LuChevronRight />
+        </IconButton>
+        <Hint>{t('palette.midi.hint')}</Hint>
+      </HStack>
+      <Grid templateColumns={`repeat(15, ${half}px)`} templateRows={`repeat(2, ${CAP}px)`} rowGap={`${GAP}px`} w="max-content">
+        {PIANO.map(({ step, column, top }) => {
+          const note = 12 * (octave + 1) + step
+          const code = KC_MIDI + note
+          return (
+            <GridItem key={step} gridColumn={`${column + 1} / span 2`} gridRow={top ? 1 : 2} display="flex" justifyContent="center">
+              <Keycap
+                size={CAP}
+                legend={noteName(note)}
+                tint={MIDI_TINT}
+                dim={top}
+                description={describeKeycode(code).name[ctx.locale]}
+                active={code === ctx.current}
+                disabled={ctx.current === null || note > 127}
+                onClick={() => ctx.onPick(code)}
+              />
+            </GridItem>
+          )
+        })}
+      </Grid>
+      <CapGrid items={controls} ctx={ctx} />
     </Stack>
   )
 }
@@ -321,7 +382,7 @@ export function KeycodePalette({ current, allowTransparent, layers, query, onPic
       </HScroll>
       {groups.map((g) => (
         <Tabs.Content key={g.category} value={g.category} flex="1" minH="0" overflowY="auto" p="0.5" m="-0.5">
-          {g.category === 'macros' ? <MacroGrid items={g.items} ctx={ctx} /> : <CapGrid items={g.items} ctx={ctx} />}
+          {g.category === 'macros' ? <MacroGrid items={g.items} ctx={ctx} /> : g.category === 'midi' ? <MidiGrid items={g.items} ctx={ctx} /> : <CapGrid items={g.items} ctx={ctx} />}
         </Tabs.Content>
       ))}
       <Tabs.Content value="layers" flex="1" minH="0" overflowY="auto" p="0.5" m="-0.5">

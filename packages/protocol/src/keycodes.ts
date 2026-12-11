@@ -66,6 +66,19 @@ export const isMouseCode = (code: number) => (code >= KC_MOUSE && code <= KC_MOU
 /** Macro slot of a macro keycode, or null. */
 export const dksSlot = (code: number): number | null => (code >= KC_DKS && code < KC_DKS + DKS_SLOTS ? code - KC_DKS : null)
 export const modTapSlot = (code: number): number | null => (code >= KC_MOD_TAP && code < KC_MOD_TAP + MOD_TAP_SLOTS ? code - KC_MOD_TAP : null)
+/** `KC_MIDI + note`: plays MIDI note 0..127 (60 = middle C, C4) with the velocity of the press. */
+export const KC_MIDI = 0x2d00
+export const KC_MIDI_OCTAVE_DOWN = 0x2d80
+export const KC_MIDI_OCTAVE_UP = 0x2d81
+/** Sustain pedal (CC 64) while held. */
+export const KC_MIDI_SUSTAIN = 0x2d82
+/** MIDI note of a keycode, or null. */
+export const midiNote = (code: number): number | null => (code >= KC_MIDI && code < KC_MIDI + 128 ? code - KC_MIDI : null)
+export const isMidiCode = (code: number): boolean => code >= KC_MIDI && code <= KC_MIDI_SUSTAIN
+const NOTE_NAMES = ['C', 'C♯', 'D', 'D♯', 'E', 'F', 'F♯', 'G', 'G♯', 'A', 'A♯', 'B']
+/** Name of MIDI note `n` with its octave (60 = C4). */
+export const noteName = (n: number): string => `${NOTE_NAMES[n % 12]}${Math.floor(n / 12) - 1}`
+
 export const toggleKeySlot = (code: number): number | null => (code >= KC_TOGGLE_KEY && code < KC_TOGGLE_KEY + TOGGLE_KEY_SLOTS ? code - KC_TOGGLE_KEY : null)
 /** A key another one can send (a dynamic keystroke binding, a mod tap, a toggle key): not one of those, a gamepad input, transparent or none. */
 export const isBindable = (code: number) =>
@@ -187,6 +200,7 @@ export type KeycodeCategory =
   | 'settings'
   | 'mouse'
   | 'gamepad'
+  | 'midi'
   | 'macros'
   | 'layers'
   | 'special'
@@ -452,6 +466,16 @@ const GAMEPAD: KeycodeInfo[] = [
   kc(KC_GAMEPAD_TOGGLE, PAD, each((l) => `${PAD[l]}: ${tr('encendido / apagado', 'on / off', 'ligado / desligado', 'activée / désactivée', 'an / aus', 'オン / オフ', '开 / 关')[l]}`), 'gamepad'),
 ]
 
+const NOTE_WORD = tr('Nota MIDI', 'MIDI note', 'Nota MIDI', 'Note MIDI', 'MIDI-Note', 'MIDIノート', 'MIDI 音符')
+const OCTAVE_WORD = tr('Octava', 'Octave', 'Oitava', 'Octave', 'Oktave', 'オクターブ', '八度')
+const SUSTAIN_WORD = tr('Sustain (pedal)', 'Sustain (pedal)', 'Sustain (pedal)', 'Sustain (pédale)', 'Sustain (Pedal)', 'サステイン（ペダル）', '延音（踏板）')
+const MIDI_KEYS: KeycodeInfo[] = [
+  ...Array.from({ length: 128 }, (_, n) => kc(KC_MIDI + n, noteName(n), each((l) => `${NOTE_WORD[l]} ${noteName(n)}`), 'midi')),
+  kc(KC_MIDI_OCTAVE_DOWN, 'Oct−', each((l) => `MIDI: ${OCTAVE_WORD[l]} −`), 'midi'),
+  kc(KC_MIDI_OCTAVE_UP, 'Oct+', each((l) => `MIDI: ${OCTAVE_WORD[l]} +`), 'midi'),
+  kc(KC_MIDI_SUSTAIN, 'Sus', each((l) => `MIDI: ${SUSTAIN_WORD[l]}`), 'midi'),
+]
+
 const MACRO_WORD = tr('Macro', 'Macro', 'Macro', 'Macro', 'Makro', 'マクロ', '宏')
 const MACROS: KeycodeInfo[] = Array.from({ length: MACRO_SLOTS }, (_, n) => kc(KC_MACRO + n, each((l) => `${MACRO_WORD[l]} ${n + 1}`), each((l) => `${MACRO_WORD[l]} ${n + 1}`), 'macros'))
 
@@ -604,6 +628,7 @@ export const KEYCODES: readonly KeycodeInfo[] = [
   ),
   ...MOUSE,
   ...GAMEPAD,
+  ...MIDI_KEYS,
   ...MACROS,
   ...LAYER_CODES,
 ]
@@ -649,6 +674,7 @@ export const CATEGORY_LABELS: Record<KeycodeCategory, Localized> = {
   settings: { es: 'Ajustes', en: 'Settings', pt: 'Ajustes', fr: 'Réglages', de: 'Einstellungen', ja: '設定', zh: '设置' },
   mouse: { es: 'Ratón', en: 'Mouse', pt: 'Mouse', fr: 'Souris', de: 'Maus', ja: 'マウス', zh: '鼠标' },
   gamepad: { es: 'Mando', en: 'Gamepad', pt: 'Controle', fr: 'Manette', de: 'Gamepad', ja: 'ゲームパッド', zh: '手柄' },
+  midi: { es: 'MIDI', en: 'MIDI', pt: 'MIDI', fr: 'MIDI', de: 'MIDI', ja: 'MIDI', zh: 'MIDI' },
   macros: { es: 'Macros', en: 'Macros', pt: 'Macros', fr: 'Macros', de: 'Makros', ja: 'マクロ', zh: '宏' },
   layers: { es: 'Capas', en: 'Layers', pt: 'Camadas', fr: 'Couches', de: 'Ebenen', ja: 'レイヤー', zh: '层' },
   special: { es: 'Especiales', en: 'Special', pt: 'Especiais', fr: 'Spéciales', de: 'Spezial', ja: '特殊', zh: '特殊' },

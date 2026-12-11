@@ -1,7 +1,7 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useEffectEvent, useMemo, useState } from 'react'
 import { Box, Button, Grid, HStack, Stack, Text } from '@chakra-ui/react'
 import { useTranslation } from 'react-i18next'
-import { LuCheck, LuPlay, LuRotateCcw, LuX } from 'react-icons/lu'
+import { LuCheck, LuPlay, LuRotateCcw, LuSparkles, LuX } from 'react-icons/lu'
 import { KEY_LAYOUT, type CalibrationState } from '@open-air75he/protocol'
 import { Hint, Panel, Section } from '../components/common/Panel'
 import { KeyCapture } from '../components/common/KeyCapture'
@@ -13,7 +13,9 @@ import { useKeyboard } from '../state/keyboardContext'
 import { usePoll } from '../state/live'
 
 const DONE = '#2f9e8f'
-const IDLE: CalibrationState = { active: false, done: [] }
+const IDLE: CalibrationState = { active: false, done: [], measuringRest: false, compensated: 0 }
+/** Seconds to take the hands off the keyboard before the rest is measured. */
+const HANDS_OFF_S = 3
 const STEPS = [0, 1, 2] as const
 /** With this many keys (or fewer) left, they are listed by name. */
 const LIST_REMAINING = 16
@@ -96,6 +98,64 @@ function FactoryReset({ disabled, onConfirm }: { disabled: boolean; onConfirm: (
   )
 }
 
+/**
+ * Automatic calibration: measures every key's rest again, as the keyboard does when plugged in
+ * (what fixes keys that act alone or respond badly after the sensors drift). A short countdown
+ * first, so no hand is on the keyboard.
+ */
+function AutoCalibration({ disabled }: { disabled: boolean }) {
+  const { t } = useTranslation()
+  const { api, info } = useKeyboard()
+  const keys = info?.keys ?? KEY_LAYOUT.length
+  const [left, setLeft] = useState<number | null>(null)
+  const [measuring, setMeasuring] = useState(false)
+
+  const counting = left !== null
+  const measure = useEffectEvent(() => {
+    if (!api) return
+    setMeasuring(true)
+    api
+      .measureRest(keys)
+      .then((n) => toaster.create({ type: 'success', title: t('calibration.auto.done'), description: n > 0 ? t('calibration.auto.compensated', { count: n }) : undefined }))
+      .catch((e: unknown) => toaster.create({ type: 'error', title: t('calibration.error'), description: errorText(e) }))
+      .finally(() => setMeasuring(false))
+  })
+  // Counts down while counting; at the end (unless cancelled) measures.
+  useEffect(() => {
+    if (!counting) return
+    const tick = setInterval(() => setLeft((n) => (n === null || n <= 1 ? null : n - 1)), 1000)
+    const go = setTimeout(measure, HANDS_OFF_S * 1000)
+    return () => {
+      clearInterval(tick)
+      clearTimeout(go)
+    }
+  }, [counting])
+
+  if (info && !info.rest) return null
+  return (
+    <Section title={t('calibration.auto.title')}>
+      <Text fontSize="sm" color="ink.text" lineHeight="1.5">
+        {t('calibration.auto.text')}
+      </Text>
+      {counting ? (
+        <Stack gap="2">
+          <Text fontSize="sm" fontWeight="600" color="ink.strong">
+            {t('calibration.auto.handsOff', { count: left })}
+          </Text>
+          <Button variant="ghost" size="sm" color="ink.muted" alignSelf="flex-start" onClick={() => setLeft(null)}>
+            <LuX /> {t('common.cancel')}
+          </Button>
+        </Stack>
+      ) : (
+        <Button colorPalette="brand" size="sm" alignSelf="flex-start" loading={measuring} disabled={disabled} onClick={() => setLeft(HANDS_OFF_S)}>
+          <LuSparkles /> {t('calibration.auto.start')}
+        </Button>
+      )}
+      <Hint>{t('calibration.auto.hint')}</Hint>
+    </Section>
+  )
+}
+
 export default function CalibrationPage() {
   const { t } = useTranslation()
   const { api, info } = useKeyboard()
@@ -135,7 +195,8 @@ export default function CalibrationPage() {
   return (
     <>
       <KeyboardStage ariaLabel={t('calibration.keyboardAria')} visuals={visuals} />
-      <Panel columns="minmax(0, 1fr) 300px" flex="1" minH="0">
+      <Panel columns="280px minmax(0, 1fr) 300px" flex="1" minH="0">
+        <AutoCalibration disabled={busy || state.active} />
         <Section title={t('calibration.eyebrow')} aside={<KeyCapture />} overflowY="auto">
           <Steps step={step} />
           {state.active ? (
