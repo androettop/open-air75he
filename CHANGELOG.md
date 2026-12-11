@@ -1,3 +1,21 @@
+## [1.9.0](https://github.com/androettop/open-air75he/compare/v1.8.0...v1.9.0) (2026-12-11)
+
+### Features
+
+* **firmware:** dynamic keystroke keys ([e82fd6f](https://github.com/androettop/open-air75he/commit/e82fd6fc6d56290ba94a2a203051ae3932ed4bc8))
+* **firmware:** dynamic keystrokes per layer, 16 per mode, with any key ([c190921](https://github.com/androettop/open-air75he/commit/c1909210e0685d72fa29d1e193fad034a104dbe9))
+* **firmware:** mod tap, toggle keys and Snap Tap pair modes ([e002991](https://github.com/androettop/open-air75he/commit/e002991eb8641fcaf8142164f4a55582fc039c87))
+* **firmware:** read and write the calibrated travel ([8e39fe0](https://github.com/androettop/open-air75he/commit/8e39fe0fb00864f2379d05ab213a99faefdd0548))
+* **web:** Advanced view with Mod Tap, toggle keys and Rapid Shift ([e40d4fa](https://github.com/androettop/open-air75he/commit/e40d4fa9f3fe8bd8a1fc36c052e0d0604deeed10))
+* **web:** Dynamic Keystroke page ([861c19f](https://github.com/androettop/open-air75he/commit/861c19f41b4484b5c94c9e813a0783d0c9f612d6))
+* **web:** dynamic keystrokes per layer with any kind of key ([3cb43ec](https://github.com/androettop/open-air75he/commit/3cb43ecce5ca9b869dde8fd6ddf87018a34ce706))
+* **web:** firmware updates in a step-by-step wizard ([6a9e1a8](https://github.com/androettop/open-air75he/commit/6a9e1a8316199e23de60a38ceb181da664fff65b))
+* **web:** firmware updates keep every setting ([87d02f6](https://github.com/androettop/open-air75he/commit/87d02f68726979220fb7b484da30b5a1984a72a7))
+* **web:** firmware updates keep macros and routines too ([f9c2cd8](https://github.com/androettop/open-air75he/commit/f9c2cd850aa112946f6163473def20b2f2232c91))
+* **web:** firmware updates keep the modes ([4689d17](https://github.com/androettop/open-air75he/commit/4689d17074f8cdfdd110435195a7a63c60fbf2f1))
+* **web:** game mode in the mode menu, tidier advanced pages ([40e7518](https://github.com/androettop/open-air75he/commit/40e7518bf84459bb6a97f282a664537ddf07c840))
+* **web:** one line per pressed key in the travel trace ([a0d113b](https://github.com/androettop/open-air75he/commit/a0d113b3acd19ddcc9b9727913dda0221ffb56d3))
+
 ## [1.8.0](https://github.com/androettop/open-air75he/compare/v1.7.1...v1.8.0) (2026-12-02)
 
 ### Features
