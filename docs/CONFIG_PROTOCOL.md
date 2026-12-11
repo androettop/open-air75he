@@ -6,7 +6,7 @@ selects the protocol:
 | First byte | Protocol |
 |---|---|
 | `0x01`–`0x09` | QMK OpenRGB rev. D ([OpenRGB](#openrgb)) |
-| `0x40`–`0x6C` | Configuration (below) |
+| `0x40`–`0x6D` | Configuration (below) |
 | `55 06 00 02 01 00 00 00 01` | Enter the bootloader ([BOOTLOADER.md](BOOTLOADER.md#entering-it)) |
 
 Each response echoes the command in byte 0. 16-bit values are little-endian. `OK = 0`, `ERR = 1`;
@@ -29,7 +29,7 @@ unknown commands reply `[cmd, ERR]`. Code: `firmware/src/confproto.rs`, `package
 
 | Cmd | Name | Request | Response |
 |---|---|---|---|
-| `0x40` | GET_INFO | — | `[40, proto=3, fw_major, fw_minor, fw_patch, keys=84, layers=8, leds=96, modes=3, snap_tap_pairs=8, status, macros=32, macro_steps=120, usb_layout, dks_slots=16, dks_bindings=4, mod_taps=16, toggle_keys=16, pair_modes=5]` |
+| `0x40` | GET_INFO | — | `[40, proto=3, fw_major, fw_minor, fw_patch, keys=84, layers=8, leds=96, modes=3, snap_tap_pairs=8, status, macros=32, macro_steps=120, usb_layout, dks_slots=16, dks_bindings=4, mod_taps=16, toggle_keys=16, pair_modes=5, travel=1]` |
 | `0x41` | GET_KEYMAP | `[41, layer, start, count≤29]` | `[41, layer, start, count, code u16 × count]` or `[41, ERR]` |
 | `0x42` | SET_KEYMAP | `[42, layer, start, count≤29, code u16 × count]` | `[42, OK/ERR]` |
 | `0x43` | GET_PRESSED | — | `[43, 11-byte bitmap]`, bit `i` = key `i` |
@@ -74,6 +74,7 @@ unknown commands reply `[cmd, ERR]`. Code: `firmware/src/confproto.rs`, `package
 | `0x6A` | MOD_TAP | `[6A, 0 read / 1 write, slot, (write: tap u16, hold u16, term)]` | `[6A, OK/ERR, slot, tap u16, hold u16, term]`: a [mod tap](#mod-taps-and-toggle-keys) |
 | `0x6B` | TOGGLE_KEY | `[6B, 0 read / 1 write, slot, (write: keycode u16)]` | `[6B, OK/ERR, slot, keycode u16]`: key of a [toggle key](#mod-taps-and-toggle-keys) |
 | `0x6C` | SOCD_MODES | `[6C, 0 read / 1 write, (write: mode × 8)]` | `[6C, OK, pairs=8, mode × 8]`: [mode](#snap-tap-pair-modes) of each Snap Tap pair |
+| `0x6D` | TRAVEL | `[6D, 0 read / 1 write, start, count≤29, (write: travel u16 × count)]`, `[6D, 2]` save | `[6D, OK/ERR, start, count, travel u16 × count]`: calibrated travel of each key (sensor counts, 400–4095), as measured by `CALIBRATION` |
 
 `op`: 0 read, 1 set.
 
@@ -85,6 +86,7 @@ unknown commands reply `[cmd, ERR]`. Code: `firmware/src/confproto.rs`, `package
 | GET_INFO `usb_layout` | Gamepad interface present since boot: 0 none, 1 HID, 2 XInput. |
 | GET_INFO `dks_slots` | Dynamic keystrokes per mode; 0 on firmware up to 1.8, which has no `DKS` command. |
 | GET_INFO `mod_taps`, `toggle_keys`, `pair_modes` | Mod taps and toggle keys per mode, and number of Snap Tap pair modes; 0 on firmware without commands `6A`–`6C`. |
+| GET_INFO `travel` | 1: the `TRAVEL` command exists. |
 | GET_MODE / SET_OPTIONS `flags` | 0: game mode. 1: Snap Tap off (pairs kept but not applied). |
 | GET_LAYER_STATE `config_rev` | Increments when a key changes a setting (lighting, performance, game mode…), so the configurator re-reads the mode. |
 | GET_LAYER_STATE `live_flags` | 0: gamepad on. 1: a macro is playing (`playing_macro`, else `FF`). 2: recording a macro. 3: encrypted. 4: macros and routines available. 5: reading confirmed on the keyboard. 6: the keyboard is taking keys for itself (passphrase, confirmation). |

@@ -1,4 +1,4 @@
-//! Configuration protocol v3 (commands 0x40..0x6C on interface 1, 64-byte reports).
+//! Configuration protocol v3 (commands 0x40..0x6D on interface 1, 64-byte reports).
 //! See docs/CONFIG_PROTOCOL.md. Every response starts with the command byte.
 
 use crate::config::{Config, Dks, ModTap, DKS_BINDINGS, DKS_LEN, DKS_SLOTS, MOD_TAPS, MOD_TAP_LEN, PAIR_SECOND, TOGGLE_KEYS, LAYERS, MODES, NAME_LEN, SOCD_PAIRS};
@@ -108,6 +108,14 @@ pub const TOGGLE_KEY: u8 = 0x6B;
 /// `[6C, 0 read | 1 write, (write: mode × pairs)]` → `[6C, OK, pairs, mode × pairs]`: how each Snap
 /// Tap pair picks its key (0 last pressed, 1 deeper, 2 neither, 3 first key, 4 second key).
 pub const SOCD_MODES: u8 = 0x6C;
+/// `[6D, 0 read | 1 write, start, count ≤ 29, (write: travel u16 × count)]` → `[6D, OK/ERR, start,
+/// count, travel u16 × count]`: calibrated travel of each key (ADC counts), as measured by
+/// `CALIBRATION`. `[6D, 2]` saves what was written.
+pub const TRAVEL: u8 = 0x6D;
+const TRAVEL_CHUNK: usize = 29;
+/// Plausible travel of a switch (the sensors read 12 bits; a key measures about 1400).
+const TRAVEL_MIN: u16 = 400;
+const TRAVEL_MAX: u16 = 4095;
 const PEEK_CHUNK: usize = 15;
 /// GET_INFO status flags.
 pub const STATUS_SAFE_MODE: u8 = 1 << 0;
@@ -146,6 +154,8 @@ pub enum After {
     CalibrationStart,
     CalibrationFinish,
     CalibrationClear,
+    /// Save the travel written with `TRAVEL`.
+    TravelSave,
     /// Mute or unmute keyboard and consumer reports.
     Mute(bool),
     /// New colour calibration: applied live, saved with the global sector.
@@ -200,7 +210,7 @@ pub struct Ctx<'a> {
 }
 
 pub fn is_config_cmd(cmd: u8) -> bool {
-    (0x40..=0x6C).contains(&cmd)
+    (0x40..=0x6D).contains(&cmd)
 }
 
 /// Macro steps and routine nodes can be read or changed: available, and when encrypted, the user
@@ -269,6 +279,7 @@ pub fn handle(req: &[u8], c: Ctx) -> ([u8; 64], After) {
             out[16] = MOD_TAPS as u8;
             out[17] = TOGGLE_KEYS as u8;
             out[18] = PAIR_SECOND + 1;
+            out[19] = 1; // TRAVEL
         }
         GET_KEYMAP => {
             let (layer, start) = (arg(1) as usize, arg(2) as usize);
@@ -654,6 +665,24 @@ pub fn handle(req: &[u8], c: Ctx) -> ([u8; 64], After) {
             }
             out[2] = SOCD_PAIRS as u8;
             out[3..3 + SOCD_PAIRS].copy_from_slice(&c.cfg.socd_modes);
+        }
+        TRAVEL => {
+            let (start, count) = (arg(2) as usize, (arg(3) as usize).min(TRAVEL_CHUNK));
+            if arg(1) == 2 {
+                after = After::TravelSave;
+            } else if start + count > N {
+                out[1] = ERR;
+            } else {
+                out[2] = start as u8;
+                out[3] = count as u8;
+                for k in 0..count {
+                    let t = &mut c.matrix.travel[start + k];
+                    if arg(1) == 1 {
+                        *t = u16::from_le_bytes([arg(4 + 2 * k), arg(5 + 2 * k)]).clamp(TRAVEL_MIN, TRAVEL_MAX);
+                    }
+                    out[4 + 2 * k..6 + 2 * k].copy_from_slice(&t.to_le_bytes());
+                }
+            }
         }
         SEC_STATUS => put_security(&mut out, c.security),
         SEC_ENROLL => {

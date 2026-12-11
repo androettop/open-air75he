@@ -448,6 +448,10 @@ fn main() -> ! {
                             st.global.travel = st.matrix.travel;
                             st.global.save();
                         }
+                        confproto::After::TravelSave => {
+                            st.global.travel = st.matrix.travel;
+                            st.global.save();
+                        }
                         confproto::After::ColorCal(cal) => {
                             st.lights.set_cal(cal);
                             st.global.color = cal;
