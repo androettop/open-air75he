@@ -152,6 +152,7 @@ impl State {
         for (i, p) in self.modes.iter().enumerate() {
             p.save(i);
         }
+        config::save_dks(&self.modes);
     }
 
     /// Switches mode; unsaved changes to the previous one are kept in RAM.
@@ -734,7 +735,7 @@ fn main() -> ! {
                 if pending_report {
                     let rep = if silenced { [0; keyboard::NKRO_LEN] } else { kbd.keyboard_report(&st.cfg, extra) };
                     if keyboard.push_raw_input(&rep).is_ok() {
-                        // A report carrying a tap (LT, dynamic keystroke) needs a follow-up release.
+                        // A report carrying an LT tap needs a follow-up release.
                         pending_report = kbd.tap_sent();
                     }
                 }
@@ -748,6 +749,11 @@ fn main() -> ! {
                     if mouse_hid.push_raw_input(&rep).is_ok() {
                         pending_mouse = None;
                     }
+                }
+                // Dynamic keystroke taps end once every report carrying them has gone out.
+                if !pending_report && !pending_consumer && pending_mouse.is_none() && kbd.dks_reported() {
+                    pending_report = true;
+                    pending_consumer = true;
                 }
                 if layout != gamepad::Layout::None {
                     let s = if muted { gamepad::State::default() } else { st.gamepad.state(&st.matrix) };

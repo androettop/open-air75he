@@ -10,7 +10,8 @@ Open-source firmware and web configurator for the **NuPhy Air75 HE** Hall-effect
 
 - Per-key actuation point, Rapid Trigger, Snap Tap (SOCD) and N-key rollover.
 - Dynamic Keystroke (DKS): one key sends up to four different keys depending on how deep it is
-  pressed (for example W on a light press, Shift + W when it bottoms out).
+  pressed (for example W on a light press, Shift + W when it bottoms out). 16 per mode, set per
+  layer, with any kind of key: letters, media, mouse, macros, layers.
 - 8 layers and 3 modes (M1 Gaming, M2 Windows, M3 Mac). The switch on the back picks them, or
   does whatever you assign to each of its positions.
 - 23 key lighting effects, independent side bars, per-key colours and OpenRGB support.

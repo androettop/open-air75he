@@ -20,6 +20,7 @@
 //! | `0x2700 + n`       | mouse: buttons, movement, wheel, speed                   |
 //! | `0x2800 + n`       | macro n                                                  |
 //! | `0x2900`           | lock the encrypted macros and routines                   |
+//! | `0x2A00 + n`       | dynamic keystroke n (`config::Dks`)                      |
 //! | `0x3000 + n<<8 + k`| `LT(n, k)`: tap = HID key k, hold = layer n              |
 
 pub const NO: u16 = 0x0000;
@@ -100,6 +101,8 @@ pub const MOUSE_LAST: u16 = 0x2719;
 pub const MACRO: u16 = 0x2800;
 /// Lock the encrypted macros and routines (ask for the passphrase again).
 pub const LOCK: u16 = 0x2900;
+/// `DKS + n`: the key follows dynamic keystroke n of the mode.
+pub const DKS: u16 = 0x2A00;
 
 // Consumer page usages
 pub const C_NEXT: u16 = 0x00B5;
@@ -135,6 +138,8 @@ pub enum Kind {
     /// Mouse input `code - MOUSE`.
     Mouse(u8),
     Macro(u8),
+    /// Dynamic keystroke `code - DKS`.
+    Dks(u8),
 }
 
 pub fn classify(code: u16) -> Kind {
@@ -155,6 +160,7 @@ pub fn classify(code: u16) -> Kind {
         GAMEPAD..=GAMEPAD_LAST if code != GAMEPAD + 11 => Kind::Gamepad((code - GAMEPAD) as u8),
         c if (MOUSE..=MOUSE + 4).contains(&c) || (MOUSE + 0x10..=MOUSE_LAST).contains(&c) => Kind::Mouse((code - MOUSE) as u8),
         c if (MACRO..MACRO + crate::macros::MACROS as u16).contains(&c) => Kind::Macro((code - MACRO) as u8),
+        c if (DKS..DKS + crate::config::DKS_SLOTS as u16).contains(&c) => Kind::Dks((code - DKS) as u8),
         0x3000..=0x37FF if (code & 0xFF) >= 0x04 && (code & 0xFF) <= 0xE7 => {
             Kind::LayerTap(((code >> 8) & 0x07) as u8, code as u8)
         }

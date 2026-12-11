@@ -25,11 +25,12 @@ it. Hardware facts were found by trial and error and with an SWD debug probe.
 | `0x08005000` | up to `0x08020000` | Application. |
 | `0x08020000` | 8 B | Identity block ([BOOTLOADER.md](BOOTLOADER.md#identity-block)). |
 | `0x08020800` | 2 KB | Bootloader flag sector ([BOOTLOADER.md](BOOTLOADER.md#flag-sector)). |
+| `0x08037000` | 2 KB | Dynamic keystrokes of the 3 modes: 16 slots of 14 B each ([CONFIG_PROTOCOL.md](CONFIG_PROTOCOL.md#dynamic-keystrokes)). |
 | `0x08037800` | 2 KB | Encryption settings: salt, iterations, check value ([CONFIG_PROTOCOL.md](CONFIG_PROTOCOL.md#encryption)). |
 | `0x08038000` | 2 × 2 KB | Routines: 8 slots of 512 B ([CONFIG_PROTOCOL.md](CONFIG_PROTOCOL.md#routines)). |
 | `0x08039000` | 2 KB | Global: per-key calibrated travel, colour calibration, gamepad settings. |
 | `0x08039800` | 8 × 2 KB | Macros: 32 slots of 512 B ([CONFIG_PROTOCOL.md](CONFIG_PROTOCOL.md#macros)). |
-| `0x0803D800 + n·0x800` | 3 × 2 KB | Mode M(n+1): keymap, key settings, Snap Tap, dynamic keystrokes, lighting, game mode, name. |
+| `0x0803D800 + n·0x800` | 3 × 2 KB | Mode M(n+1): keymap, key settings, Snap Tap, lighting, game mode, name. |
 | `0x0803F800` | 2 KB | Bootloader's "application valid" marker ([BOOTLOADER.md](BOOTLOADER.md#marker-sector)). The firmware never writes it; up to 1.3 it held the global block, which is still read from there once. |
 | `0x20000000` | 96 KB | RAM. |
 

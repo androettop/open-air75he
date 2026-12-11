@@ -3,13 +3,15 @@
 //! within `TAP_MS` with no other key pressed meanwhile. Snap Tap: of a held pair, only the last
 //! pressed key is reported.
 //!
-//! Dynamic keystroke keys (`Config::dks`) skip all of that on every layer: they press, tap and
-//! release their own bindings as the key crosses two points of its travel.
+//! A key whose code is a dynamic keystroke (`DKS + n`) is not pressed or released as a whole: it
+//! follows its depth across two points of the travel and presses, taps and releases up to four
+//! bindings. Each binding is a virtual key after the physical ones, so it goes through the same
+//! code as a real key press (any kind of keycode, Snap Tap by the physical key).
 //!
 //! Gamepad keys do nothing here (see `gamepad.rs`) unless the gamepad is on and not exclusive:
 //! then the key also sends whatever it has on the layers below.
 
-use crate::config::{Config, Dks, DKS_BINDINGS, DKS_PRESS, DKS_RELEASE, DKS_SLOTS, DKS_TAP, LAYERS};
+use crate::config::{Config, Dks, DKS_BINDINGS, DKS_MIN, DKS_PRESS, DKS_RELEASE, DKS_SLOTS, DKS_TAP, LAYERS};
 use crate::keycodes::{self as kc, Kind};
 use crate::macros::Recorder;
 use crate::matrix::{Matrix, HYST, N};
@@ -21,16 +23,19 @@ const SWALLOWED: u16 = 0xFFFF;
 /// Length of the NKRO keyboard report (see `NKRO_REPORT_DESC` in main.rs).
 pub const NKRO_LEN: usize = 17;
 
-/// Where a dynamic keystroke key is in its travel, and what it holds.
+/// Physical keys, then one virtual key per dynamic keystroke binding (slot · 4 + binding).
+const KEYS: usize = N + DKS_SLOTS * DKS_BINDINGS;
+
+/// Where the key of a dynamic keystroke is in its travel, and what it holds.
 #[derive(Clone, Copy)]
 struct DksState {
-    /// Key the state is for (a slot given another key starts over).
+    /// Key using the slot (the last one that went near its first point).
     key: u8,
     /// 0 above the first point, 1 past it, 2 past the deep point.
     stage: u8,
     /// Bindings held (one bit each).
     held: u8,
-    /// Bindings to send in one report: taps, and holds released before a report carried them.
+    /// Bindings down for one report: taps, and holds released before a report carried them.
     tap: u8,
     /// Held bindings that no report has carried yet.
     fresh: u8,
@@ -50,7 +55,7 @@ impl DksState {
     fn cross(&mut self, d: &Dks, p: u8) {
         for b in 0..DKS_BINDINGS {
             let bit = 1u8 << b;
-            if d.codes[b] == 0 {
+            if d.codes[b] == kc::NO {
                 continue;
             }
             match (d.actions[b] >> (2 * p)) & 3 {
@@ -74,15 +79,16 @@ impl DksState {
 }
 
 pub struct Keyboard {
-    active: [u16; N],
+    /// Code each key (physical or virtual) is holding down.
+    active: [u16; KEYS],
     dks: [DksState; DKS_SLOTS],
     /// Press order, for Snap Tap.
-    seq: [u32; N],
+    seq: [u32; KEYS],
     counter: u32,
     /// Press time of each key, for `LT`.
-    pressed_at: [u32; N],
+    pressed_at: [u32; KEYS],
     /// Another key was pressed while this one was held (cancels the `LT` tap).
-    interrupted: [bool; N],
+    interrupted: [bool; KEYS],
     pub default_layer: u8,
     /// Layers enabled with `TG`/`TO`.
     toggled: u8,
@@ -124,12 +130,12 @@ pub struct Events {
 impl Keyboard {
     pub const fn new() -> Self {
         Self {
-            active: [kc::NO; N],
+            active: [kc::NO; KEYS],
             dks: [DksState::IDLE; DKS_SLOTS],
-            seq: [0; N],
+            seq: [0; KEYS],
             counter: 0,
-            pressed_at: [0; N],
-            interrupted: [false; N],
+            pressed_at: [0; KEYS],
+            interrupted: [false; KEYS],
             default_layer: 0,
             toggled: 0,
             held: [0; LAYERS],
@@ -155,7 +161,7 @@ impl Keyboard {
         self.default_layer = 0;
         self.toggled = 0;
         self.held = [0; LAYERS];
-        self.active = [kc::NO; N];
+        self.active = [kc::NO; KEYS];
         self.mouse_held = 0;
         for s in self.dks.iter_mut() {
             s.release(0xFF);
@@ -210,7 +216,7 @@ impl Keyboard {
     pub fn mouse_keys(&self) -> impl Iterator<Item = (usize, u8)> + '_ {
         let any = self.mouse_held > 0;
         self.active.iter().enumerate().filter(move |_| any).filter_map(|(i, &code)| match kc::classify(code) {
-            Kind::Mouse(n) => Some((i, n)),
+            Kind::Mouse(n) => Some((self.physical(i), n)),
             _ => None,
         })
     }
@@ -227,19 +233,51 @@ impl Keyboard {
         self.held[l] = if on { self.held[l].saturating_add(1) } else { self.held[l].saturating_sub(1) };
     }
 
-    /// Dynamic keystrokes: follows each key's depth. Returns the keys they own (one bit each).
+    /// Physical key behind key `i`: itself, or the key using a virtual key's dynamic keystroke.
+    fn physical(&self, i: usize) -> usize {
+        if i < N {
+            i
+        } else {
+            (self.dks[(i - N) / DKS_BINDINGS].key as usize).min(N - 1)
+        }
+    }
+
+    /// Virtual key `v` (slot · 4 + binding) is down.
+    fn dks_down(&self, v: usize) -> bool {
+        let s = &self.dks[v / DKS_BINDINGS];
+        (s.held | s.tap) >> (v % DKS_BINDINGS) & 1 != 0
+    }
+
+    /// Dynamic keystrokes: follows the depth of their keys. Returns the keys they own now (one
+    /// bit each), which don't act as normal keys.
     fn update_dks(&mut self, m: &Matrix, cfg: &Config, ev: &mut Events) -> u128 {
+        // A key past its first point keeps its slot until it is back up, whatever the layers do.
         let mut keys = 0u128;
-        for (s, d) in self.dks.iter_mut().zip(&cfg.dks) {
-            if s.key != d.key || !d.used() {
-                ev.report_changed |= (s.held | s.tap) != 0;
-                *s = DksState { key: d.key, ..DksState::IDLE };
-                if !d.used() {
-                    continue;
+        for s in &self.dks {
+            if s.stage > 0 {
+                keys |= 1 << s.key;
+            }
+        }
+        // Keys on their way down whose code now is a dynamic keystroke take its slot if it is free.
+        for i in 0..N {
+            if m.depth(i) < DKS_MIN as u16 || keys >> i & 1 != 0 || self.active[i] != kc::NO {
+                continue;
+            }
+            if let Kind::Dks(n) = kc::classify(self.resolve(i, cfg)) {
+                keys |= 1 << i;
+                let s = &mut self.dks[n as usize];
+                if s.stage == 0 {
+                    s.key = i as u8;
                 }
             }
-            keys |= 1 << d.key;
-            let depth = m.depth(d.key as usize);
+        }
+        for n in 0..DKS_SLOTS {
+            let mut s = self.dks[n];
+            if s.key as usize >= N || keys >> s.key & 1 == 0 {
+                continue;
+            }
+            let d = &cfg.dks[n];
+            let depth = m.depth(s.key as usize);
             let (top, bottom) = (d.top as u16, d.bottom as u16);
             // A fast press can cross both points in one scan.
             for _ in 0..2 {
@@ -252,22 +290,39 @@ impl Keyboard {
                 };
                 s.stage = [1, 2, 1, 0][point as usize];
                 s.cross(d, point);
+                if point == 0 {
+                    // Press order of the physical key, for Snap Tap.
+                    self.counter = self.counter.wrapping_add(1);
+                    self.seq[s.key as usize] = self.counter;
+                }
                 ev.report_changed = true;
             }
+            self.dks[n] = s;
         }
         keys
+    }
+
+    /// Call when no report is waiting to be sent: every one carrying the dynamic keystroke taps
+    /// has gone out. True if there were taps (they are released in the next update).
+    pub fn dks_reported(&mut self) -> bool {
+        let mut any = false;
+        for s in self.dks.iter_mut() {
+            any |= s.tap != 0;
+            s.tap = 0;
+            s.fresh = 0;
+        }
+        any
     }
 
     pub fn update(&mut self, m: &Matrix, cfg: &Config, gp: GamepadKeys, ms: u32) -> Events {
         let mut ev = Events::default();
         let dks_keys = self.update_dks(m, cfg, &mut ev);
-        for i in 0..N {
-            // A dynamic keystroke key never acts as a normal key.
-            let pressed = m.is_pressed(i) && dks_keys >> i & 1 == 0;
+        for i in 0..KEYS {
+            let pressed = if i < N { m.is_pressed(i) && dks_keys >> i & 1 == 0 } else { self.dks_down(i - N) };
             let was = self.active[i] != kc::NO;
             if pressed && !was {
-                let mut code = self.resolve(i, cfg);
-                if gp.on && !gp.exclusive && matches!(kc::classify(code), Kind::Gamepad(_)) {
+                let mut code = if i < N { self.resolve(i, cfg) } else { cfg.dks[(i - N) / DKS_BINDINGS].codes[(i - N) % DKS_BINDINGS] };
+                if i < N && gp.on && !gp.exclusive && matches!(kc::classify(code), Kind::Gamepad(_)) {
                     // Also type what the key has below its gamepad binding.
                     let below = self.resolve_where(i, cfg, |c| c != kc::TRNS && !matches!(kc::classify(c), Kind::Gamepad(_)));
                     if below != kc::NO {
@@ -278,7 +333,7 @@ impl Keyboard {
                     continue;
                 }
                 // Any new key cancels the tap of held LT keys.
-                for j in 0..N {
+                for j in 0..KEYS {
                     if self.active[j] != kc::NO {
                         self.interrupted[j] = true;
                     }
@@ -297,7 +352,7 @@ impl Keyboard {
                     Kind::Bootloader => ev.bootloader = true,
                     Kind::Mode(p) => ev.mode = Some(p),
                     Kind::Macro(n) => ev.macro_press = Some(n),
-                    Kind::Gamepad(_) | Kind::None | Kind::Transparent => {}
+                    Kind::Gamepad(_) | Kind::Dks(_) | Kind::None | Kind::Transparent => {}
                     Kind::Mouse(_) => {
                         self.mouse_held = self.mouse_held.saturating_add(1);
                         ev.mouse_changed = true;
@@ -336,19 +391,17 @@ impl Keyboard {
         ev
     }
 
-    /// Call after sending a report that included the pending taps. True if there were any (the
-    /// next report releases them).
+    /// Call after sending a report that included the pending tap.
     pub fn tap_sent(&mut self) -> bool {
-        let mut any = self.tap.take().is_some();
-        for s in self.dks.iter_mut() {
-            any |= s.tap != 0;
-            s.tap = 0;
-            s.fresh = 0;
-        }
-        any
+        self.tap.take().is_some()
     }
 
-    /// Snap Tap: key `i` is masked if its partner is held and was pressed later.
+    /// Physical key `k` is held: as a normal key, or past the first point of a dynamic keystroke.
+    fn is_down(&self, k: usize) -> bool {
+        self.active[k] != kc::NO || self.dks.iter().any(|s| s.stage > 0 && s.key as usize == k)
+    }
+
+    /// Snap Tap: physical key `i` is masked if its partner is held and was pressed later.
     fn masked(&self, i: usize, cfg: &Config) -> bool {
         cfg.snap_tap && cfg.socd.iter().any(|&(a, b)| {
             let (a, b) = (a as usize, b as usize);
@@ -359,7 +412,7 @@ impl Keyboard {
             } else {
                 return false;
             };
-            other < N && self.active[other] != kc::NO && self.seq[other] > self.seq[i]
+            other < N && self.is_down(other) && self.seq[other] > self.seq[i]
         })
     }
 
@@ -376,12 +429,8 @@ impl Keyboard {
             Kind::Hid(h) => Some((usize::MAX, h)),
             _ => None,
         });
-        let dks = self.dks.iter().zip(&cfg.dks).flat_map(|(s, d)| {
-            let down = s.held | s.tap;
-            (0..DKS_BINDINGS).filter(move |b| down >> b & 1 != 0).map(move |b| (usize::MAX, d.codes[b]))
-        });
-        for (i, h) in held.chain(tap).chain(macro_keys).chain(dks) {
-            if i != usize::MAX && self.masked(i, cfg) {
+        for (i, h) in held.chain(tap).chain(macro_keys) {
+            if i != usize::MAX && self.masked(self.physical(i), cfg) {
                 continue;
             }
             // Game mode disables the GUI keys.

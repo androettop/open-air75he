@@ -95,9 +95,9 @@ pub const ROUTINE_PEEK: u8 = 0x66;
 pub const SWITCH: u8 = 0x67;
 /// `[68]` → `[68, modes, name × modes]`: every mode's name (12 bytes each).
 pub const MODE_NAMES: u8 = 0x68;
-/// `[69, 0 read | 1 write, slot, (write: key, top, bottom, usage × 4, actions × 4)]`
-/// → `[69, OK/ERR, slot, key, top, bottom, usage × 4, actions × 4]`: a dynamic keystroke key
-/// (key `0xFF` = unused slot). Writing a key that another slot holds frees that slot.
+/// `[69, 0 read | 1 write, slot, (write: top, bottom, keycode u16 × 4, actions × 4)]`
+/// → `[69, OK/ERR, slot, top, bottom, keycode u16 × 4, actions × 4]`: dynamic keystroke `slot` of
+/// the mode, used by the keys with keycode `0x2A00 + slot`.
 pub const DKS: u8 = 0x69;
 const PEEK_CHUNK: usize = 15;
 /// GET_INFO status flags.
@@ -603,14 +603,7 @@ pub fn handle(req: &[u8], c: Ctx) -> ([u8; 64], After) {
             } else {
                 if arg(1) == 1 {
                     let bytes: [u8; DKS_LEN] = core::array::from_fn(|i| arg(3 + i));
-                    let d = Dks::from_bytes(&bytes);
-                    // One dynamic keystroke per key: it moves here from any other slot.
-                    for o in c.cfg.dks.iter_mut() {
-                        if d.used() && o.key == d.key {
-                            *o = Dks::UNUSED;
-                        }
-                    }
-                    c.cfg.dks[slot] = d;
+                    c.cfg.dks[slot] = Dks::from_bytes(&bytes);
                 }
                 out[2] = slot as u8;
                 out[3..3 + DKS_LEN].copy_from_slice(&c.cfg.dks[slot].to_bytes());
