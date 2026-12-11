@@ -100,6 +100,9 @@ export const en: Messages = {
     demoHint: 'A keyboard simulated in the page: try everything without plugging anything in. Type on your keyboard to press its keys.',
   },
   notice: {
+    restoreTitle: 'Macros and routines still to restore',
+    restoreText: 'The update lost them and there is a copy from before. They are encrypted, so confirm on the keyboard to save them again.',
+    restoreAction: 'Restore',
     readError: 'Could not read the keyboard',
     outdatedTitle: 'The keyboard firmware is an older version',
     outdatedText: 'Update it to use layers, modes and Rapid Trigger.',
@@ -479,6 +482,9 @@ export const en: Messages = {
     error: 'Calibration failed',
   },
   firmware: {
+    backupPartial: 'Backup without macros and routines',
+    backupPartialText: 'They are locked or were not confirmed on the keyboard. If the new firmware cannot read them, they cannot be restored.',
+    sharedRestored: 'Macros and routines restored',
     restored: 'Settings restored',
     restoredText: 'Your modes were read before the update and saved again on the new firmware.',
     restoreError: 'Could not restore your settings',

@@ -100,6 +100,9 @@ export const de: Messages = {
     demoHint: 'Eine in der Seite simulierte Tastatur: Probiere alles aus, ohne etwas anzuschließen. Tippe auf deiner Tastatur, um ihre Tasten zu drücken.',
   },
   notice: {
+    restoreTitle: 'Makros und Routinen noch wiederherzustellen',
+    restoreText: 'Das Update hat sie verloren, und es gibt eine Kopie von vorher. Da sie verschlüsselt sind, bestätige auf der Tastatur, um sie erneut zu speichern.',
+    restoreAction: 'Wiederherstellen',
     readError: 'Tastatur konnte nicht gelesen werden',
     outdatedTitle: 'Die Firmware der Tastatur ist eine ältere Version',
     outdatedText: 'Aktualisiere sie, um Ebenen, Modi und Rapid Trigger zu nutzen.',
@@ -479,6 +482,9 @@ export const de: Messages = {
     error: 'Kalibrierung fehlgeschlagen',
   },
   firmware: {
+    backupPartial: 'Sicherung ohne Makros und Routinen',
+    backupPartialText: 'Sie sind gesperrt oder wurden nicht auf der Tastatur bestätigt. Kann die neue Firmware sie nicht lesen, lassen sie sich nicht wiederherstellen.',
+    sharedRestored: 'Makros und Routinen wiederhergestellt',
     restored: 'Einstellungen wiederhergestellt',
     restoredText: 'Deine Modi wurden vor dem Update gelesen und in der neuen Firmware erneut gespeichert.',
     restoreError: 'Die Einstellungen konnten nicht wiederhergestellt werden',

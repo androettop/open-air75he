@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from 'react'
 import { PRODUCT_ID_IAP, VENDOR_ID, deviceKind, flashImage, requestBootloader, type DeviceKind, type FlashProgress, type ImageCheck } from '@open-air75he/protocol'
-import { dropBackup } from './modeBackup'
+import { dropBackup } from './configBackup'
 
 /**
  * Firmware flashing session. Lives outside React and the connection: entering update mode makes the

@@ -101,6 +101,9 @@ export const ja: Messages = {
     demoHint: 'ページ内でシミュレートされたキーボードです。何も接続せずにすべての機能を試せます。お使いのキーボードで入力するとキーが押されます。',
   },
   notice: {
+    restoreTitle: 'マクロとルーチンの復元が残っています',
+    restoreText: '更新で失われましたが、更新前のコピーがあります。暗号化されているため、キーボードで確認して保存し直してください。',
+    restoreAction: '復元',
     readError: 'キーボードを読み取れませんでした',
     outdatedTitle: 'キーボードのファームウェアが古いバージョンです',
     outdatedText: 'レイヤー、モード、Rapid Trigger を使うには更新してください。',
@@ -480,6 +483,9 @@ export const ja: Messages = {
     error: 'キャリブレーションに失敗しました',
   },
   firmware: {
+    backupPartial: 'マクロとルーチンを含まないバックアップ',
+    backupPartialText: 'ロックされているか、キーボードで確認されませんでした。新しいファームウェアが読み取れない場合、復元できません。',
+    sharedRestored: 'マクロとルーチンを復元しました',
     restored: '設定を復元しました',
     restoredText: '更新前にモードを読み取り、新しいファームウェアに保存し直しました。',
     restoreError: '設定を復元できませんでした',

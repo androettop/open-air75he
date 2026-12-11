@@ -2,6 +2,7 @@ import type { ComponentType } from 'react'
 import { Alert, Box, Button, Flex, Stack } from '@chakra-ui/react'
 import { useTranslation } from 'react-i18next'
 import { ConnectScreen } from './app/ConnectScreen'
+import { RestoreNotice } from './app/RestoreNotice'
 import { ROUTES, useRoute, type RouteId } from './app/routes'
 import { Header } from './app/Header'
 import { SectionTabs } from './app/SectionTabs'
@@ -142,6 +143,7 @@ export function App() {
         <Box h="layout.content" overflowY="auto">
           <Stack gap="3" px={{ base: '4', md: '6' }} py="4" minH="full">
             <Notice />
+            <RestoreNotice />
             <Page key={route.id} />
           </Stack>
         </Box>

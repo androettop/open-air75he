@@ -101,6 +101,9 @@ export const zh: Messages = {
     demoHint: '页面中模拟的键盘：无需连接任何设备即可试用全部功能。在你的键盘上输入即可按下它的按键。',
   },
   notice: {
+    restoreTitle: '仍有宏和例程待恢复',
+    restoreText: '更新后它们丢失了，但有更新前的副本。由于已加密，请在键盘上确认以重新保存。',
+    restoreAction: '恢复',
     readError: '无法读取键盘',
     outdatedTitle: '键盘固件版本较旧',
     outdatedText: '请更新固件以使用层、模式和 Rapid Trigger。',
@@ -480,6 +483,9 @@ export const zh: Messages = {
     error: '校准失败',
   },
   firmware: {
+    backupPartial: '备份不含宏和例程',
+    backupPartialText: '它们已锁定，或未在键盘上确认。如果新固件无法读取，将无法恢复。',
+    sharedRestored: '宏和例程已恢复',
     restored: '设置已恢复',
     restoredText: '更新前读取了你的模式，并已重新保存到新固件中。',
     restoreError: '无法恢复设置',

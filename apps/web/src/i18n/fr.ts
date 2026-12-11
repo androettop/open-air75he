@@ -100,6 +100,9 @@ export const fr: Messages = {
     demoHint: 'Un clavier simulé dans la page : essayez tout sans rien brancher. Tapez sur votre clavier pour appuyer sur ses touches.',
   },
   notice: {
+    restoreTitle: 'Macros et routines à restaurer',
+    restoreText: 'La mise à jour les a perdues et il existe une copie d’avant. Comme elles sont chiffrées, confirmez sur le clavier pour les enregistrer à nouveau.',
+    restoreAction: 'Restaurer',
     readError: 'Impossible de lire le clavier',
     outdatedTitle: 'Le firmware du clavier est une version antérieure',
     outdatedText: 'Mettez-le à jour pour utiliser les couches, les modes et le Rapid Trigger.',
@@ -479,6 +482,9 @@ export const fr: Messages = {
     error: 'Échec du calibrage',
   },
   firmware: {
+    backupPartial: 'Sauvegarde sans macros ni routines',
+    backupPartialText: 'Elles sont verrouillées ou n’ont pas été confirmées sur le clavier. Si le nouveau firmware ne peut pas les lire, elles ne pourront pas être restaurées.',
+    sharedRestored: 'Macros et routines restaurées',
     restored: 'Configuration restaurée',
     restoredText: 'Vos modes ont été lus avant la mise à jour et enregistrés à nouveau sur le nouveau firmware.',
     restoreError: 'Impossible de restaurer la configuration',

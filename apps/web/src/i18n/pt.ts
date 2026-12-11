@@ -100,6 +100,9 @@ export const pt: Messages = {
     demoHint: 'Um teclado simulado na página: experimente tudo sem conectar nada. Digite no seu teclado para pressionar as teclas dele.',
   },
   notice: {
+    restoreTitle: 'Faltam restaurar macros e rotinas',
+    restoreText: 'A atualização as perdeu e há uma cópia de antes. Como estão criptografadas, confirme no teclado para salvá-las de novo.',
+    restoreAction: 'Restaurar',
     readError: 'Não foi possível ler o teclado',
     outdatedTitle: 'O firmware do teclado é de uma versão anterior',
     outdatedText: 'Atualize-o para usar camadas, modos e Rapid Trigger.',
@@ -479,6 +482,9 @@ export const pt: Messages = {
     error: 'A calibração falhou',
   },
   firmware: {
+    backupPartial: 'Backup sem macros nem rotinas',
+    backupPartialText: 'Elas estão bloqueadas ou não foram confirmadas no teclado. Se o firmware novo não conseguir lê-las, não será possível restaurá-las.',
+    sharedRestored: 'Macros e rotinas restauradas',
     restored: 'Configuração restaurada',
     restoredText: 'Seus modos foram lidos antes da atualização e salvos de novo no firmware novo.',
     restoreError: 'Não foi possível restaurar a configuração',

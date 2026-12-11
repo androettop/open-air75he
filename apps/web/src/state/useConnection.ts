@@ -4,7 +4,7 @@ import { toaster } from '../components/ui/toaster-store'
 import i18n from '../i18n'
 import type { KeyboardState } from './keyboardContext'
 import { INITIAL, message, readMode, readShared } from './keyboardData'
-import { restoreModes } from './modeBackup'
+import { restoreModes } from './configBackup'
 
 /** After a firmware update: writes back the modes read before it, and says so. */
 async function restoreAfterUpdate(api: Air75Device, info: DeviceInfo) {

@@ -7,7 +7,9 @@ import { KeyboardStage } from '../app/stage'
 import { Hint, Panel, Section } from '../components/common/Panel'
 import { toaster } from '../components/ui/toaster-store'
 import { useLocale } from '../i18n'
-import { backupModes } from '../state/modeBackup'
+import { useConfirm } from '../components/security/useConfirm'
+import { backupConfig } from '../state/configBackup'
+import { useLayerState } from '../state/liveLayerContext'
 import { authorizeFlash, flashSnapshot, isFlashActive, resetFlash, startFlash, useFlashSession, type ChosenImage } from '../state/flashSession'
 import { useKeyboard } from '../state/keyboardContext'
 
@@ -50,15 +52,22 @@ function overall(p: FlashProgress): number {
 function useFlasher() {
   const { device, kind, api, info, outdated, release } = useKeyboard()
   const session = useFlashSession()
+  const live = useLayerState()
+  const confirm = useConfirm()
+  const { t } = useTranslation()
   const busy = session.phase === 'entering' || session.phase === 'flashing'
   const flash = async (img: ChosenImage) => {
-    // The modes are read now and written back when the keyboard returns (see `modeBackup`).
+    // The configuration is read now and written back when the keyboard returns (`configBackup`).
     const backup = async () => {
-      if (api && info && !outdated) await backupModes(api, info)
+      if (!api || !info || outdated) return
+      // Encrypted macros and routines can be read once that is confirmed on the keyboard.
+      const shared = live.dataAvailable && (!live.encrypted || live.readGranted || (await confirm.ask('read')))
+      await backupConfig(api, info, shared)
+      if (!shared) toaster.create({ type: 'warning', title: t('firmware.backupPartial'), description: t('firmware.backupPartialText') })
     }
     if (device) await startFlash(img, device, kind, release, backup)
   }
-  return { ...session, busy, flash }
+  return { ...session, busy, flash, dialog: confirm.dialog }
 }
 
 type Flasher = ReturnType<typeof useFlasher>
@@ -405,6 +414,7 @@ function RealFirmwarePage() {
   return (
     <>
       <KeyboardStage ariaLabel="Air75 HE" />
+      {flasher.dialog}
       <Panel columns="minmax(0, 1.5fr) minmax(0, 1fr) minmax(0, 1fr) minmax(0, 0.9fr)" flex="1" minH="0">
         <Section title="open-air75he" overflowY="auto">
           <Suspense fallback={<Spinner size="sm" />}>
