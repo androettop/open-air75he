@@ -1,4 +1,4 @@
-import type { Air75Device, ColorMode, KeySettings, Lighting, SocdPair } from '@open-air75he/protocol'
+import type { Air75Device, ColorMode, DksKey, KeySettings, Lighting, SocdPair } from '@open-air75he/protocol'
 import type { KeyboardState, ModeOptions } from './keyboardContext'
 
 type RGB3 = readonly [number, number, number]
@@ -13,6 +13,7 @@ export interface Patch {
   keySettings?: ReadonlyMap<number, KeySettings>
   customColors?: ReadonlyMap<number, RGB3>
   socd?: readonly SocdPair[]
+  dks?: readonly DksKey[]
   lighting?: Lighting
   colorMode?: ColorMode
   options?: Required<ModeOptions>
@@ -36,6 +37,7 @@ export function capture(s: KeyboardState, patch: Patch): Patch {
   if (patch.keySettings) out.keySettings = new Map([...patch.keySettings.keys()].map((i) => [i, s.keySettings[i]]))
   if (patch.customColors) out.customColors = new Map([...patch.customColors.keys()].map((i) => [i, s.customColors[i] ?? [0, 0, 0]]))
   if (patch.socd) out.socd = s.socd
+  if (patch.dks) out.dks = s.dks
   if (patch.lighting && s.lighting) out.lighting = s.lighting
   if (patch.colorMode && s.colorMode) out.colorMode = s.colorMode
   if (patch.options && s.mode) out.options = { gameMode: s.mode.gameMode, snapTap: s.mode.snapTap, brightness: s.mode.brightness, name: s.mode.name }
@@ -61,6 +63,7 @@ export function applyPatch(s: KeyboardState, p: Patch): KeyboardState {
     })
   }
   if (p.socd) next.socd = [...p.socd]
+  if (p.dks) next.dks = [...p.dks]
   if (p.lighting) next.lighting = p.lighting
   if (p.colorMode) next.colorMode = p.colorMode
   if (p.options && s.mode) next.mode = { ...s.mode, ...p.options }
@@ -89,6 +92,7 @@ export async function sendPatch(api: Air75Device, p: Patch, after: KeyboardState
   if (p.keySettings) jobs.push(api.setKeySettings(p.keySettings))
   if (p.customColors) jobs.push(api.setCustomColors(p.customColors))
   if (p.socd) jobs.push(api.setSocd(p.socd))
+  if (p.dks && after.info?.dksSlots) jobs.push(api.setDks(p.dks, after.info.dksSlots))
   if (p.lighting) jobs.push(api.setLighting(p.lighting))
   if (p.colorMode) jobs.push(api.setColorMode(p.colorMode))
   if (p.options) jobs.push(api.setOptions(p.options))
@@ -120,6 +124,7 @@ export function laneOf(p: Patch): string {
   if (p.keySettings) parts.push(`ks:${short(p.keySettings.keys())}`)
   if (p.customColors) parts.push(`cc:${short(p.customColors.keys())}`)
   if (p.socd) parts.push('socd')
+  if (p.dks) parts.push('dks')
   if (p.lighting) parts.push('lighting')
   if (p.colorMode) parts.push('color')
   if (p.options) parts.push('options')
@@ -151,6 +156,7 @@ export function mergePatch(a: Patch, b: Patch, keepFirst: boolean): Patch {
     keySettings: mergeMap(a.keySettings, b.keySettings, keepFirst),
     customColors: mergeMap(a.customColors, b.customColors, keepFirst),
     socd: pick(a.socd, b.socd),
+    dks: pick(a.dks, b.dks),
     lighting: pick(a.lighting, b.lighting),
     colorMode: pick(a.colorMode, b.colorMode),
     options: pick(a.options, b.options),
@@ -169,6 +175,7 @@ export function fullPatch(s: KeyboardState): Patch {
     keySettings: new Map(s.keySettings.map((k, i) => [i, k])),
     customColors: new Map(s.customColors.map((c, i) => [i, c])),
     socd: s.socd,
+    dks: s.dks,
     lighting: s.lighting ?? undefined,
     options: s.mode ? { gameMode: s.mode.gameMode, snapTap: s.mode.snapTap, brightness: s.mode.brightness, name: s.mode.name } : undefined,
   }

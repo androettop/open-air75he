@@ -33,7 +33,7 @@ export function useConnection(setState: Dispatch<SetStateAction<KeyboardState>>,
         setState({ ...INITIAL, status: 'ready', device, kind, demo, api, info, outdated: true })
         return
       }
-      const all = await readMode(api, info.keys, info.layers)
+      const all = await readMode(api, info)
       const [colorMode, shared] = await Promise.all([api.getColorMode(), readShared(api, info.macros)])
       modeIndexRef.current = all.mode.index
       setState({ ...INITIAL, status: 'ready', device, kind, demo, api, info, colorMode, ...all, ...shared })

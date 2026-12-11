@@ -8,6 +8,7 @@ import { SectionTabs } from './app/SectionTabs'
 import { InterferenceBackdrop } from './app/InterferenceBackdrop'
 import { StageHost } from './app/stage'
 import CalibrationPage from './pages/CalibrationPage'
+import DksPage from './pages/DksPage'
 import FirmwarePage from './pages/FirmwarePage'
 import KeymapPage from './pages/KeymapPage'
 import GamepadPage from './pages/GamepadPage'
@@ -39,6 +40,7 @@ const GatedRoutines = () => (
 const PAGES: Record<RouteId, ComponentType> = {
   keymap: KeymapPage,
   performance: PerformancePage,
+  dks: DksPage,
   snaptap: SnapTapPage,
   lighting: LightingPage,
   macros: GatedMacros,

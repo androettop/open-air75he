@@ -21,7 +21,7 @@ export function useSharedActions({ api, info, queue, setState, modeIndexRef, flu
     if (!api || !info) return
     // Let pending edits land first, so the read reflects them.
     await queue.idle()
-    const all = await readMode(api, info.keys, info.layers)
+    const all = await readMode(api, info)
     modeIndexRef.current = all.mode.index
     const colorMode = await api.getColorMode()
     setState((s) => ({ ...s, ...all, colorMode }))

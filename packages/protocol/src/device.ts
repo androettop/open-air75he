@@ -49,6 +49,8 @@ export interface DeviceInfo {
   encrypted: boolean
   /** Macros and routines can't be used now (locked, or safe mode). */
   dataLocked: boolean
+  /** Dynamic keystroke keys per mode (0: the firmware predates them). */
+  dksSlots: number
 }
 
 export type EnrollState = 'idle' | 'first' | 'confirm' | 'match' | 'mismatch' | 'tooShort'
@@ -198,6 +200,69 @@ export const DEFAULT_KEY_SETTINGS: KeySettings = {
   continuous: false,
   rtPress: 15,
   rtRelease: 15,
+}
+
+/** What a dynamic keystroke binding does at one point of the travel. */
+export type DksAction = 'none' | 'tap' | 'press' | 'release'
+const DKS_ACTIONS: readonly DksAction[] = ['none', 'tap', 'press', 'release']
+
+/** Points of the travel a dynamic keystroke acts at, in the order a full press crosses them. */
+export const DKS_POINTS = ['down', 'bottom', 'lift', 'up'] as const
+export const DKS_BINDINGS = 4
+/** Closest the two points can be (0..250 units). */
+export const DKS_MIN_GAP = 20
+export const DKS_MIN = 5
+export const DKS_MAX = 245
+
+export interface DksBinding {
+  /** HID keyboard usage (a keyboard key or modifier); 0 = none. */
+  code: number
+  /** One action per point (`DKS_POINTS`). */
+  actions: readonly [DksAction, DksAction, DksAction, DksAction]
+}
+
+/**
+ * Dynamic keystroke: a key that sends up to four keys depending on how deep it is pressed. It
+ * replaces whatever the key has on every layer.
+ */
+export interface DksKey {
+  /** Key index. */
+  key: number
+  /** First point (0..250 units): crossed going down (`down`) and coming back up (`up`). */
+  top: number
+  /** Deep point: crossed going down (`bottom`) and when lifting from it (`lift`). */
+  bottom: number
+  bindings: readonly [DksBinding, DksBinding, DksBinding, DksBinding]
+}
+
+const EMPTY_BINDING: DksBinding = { code: 0, actions: ['none', 'none', 'none', 'none'] }
+
+/** A new dynamic keystroke for `key`, with nothing bound yet (points at 1 mm and 3 mm). */
+export const emptyDks = (key: number): DksKey => ({ key, top: 71, bottom: 214, bindings: [EMPTY_BINDING, EMPTY_BINDING, EMPTY_BINDING, EMPTY_BINDING] })
+
+/** Both points within range and far enough apart, moving the other one if needed. */
+export function clampDksPoints(top: number, bottom: number, moved: 'top' | 'bottom'): { top: number; bottom: number } {
+  if (moved === 'top') {
+    const t = Math.min(Math.max(Math.round(top), DKS_MIN), DKS_MAX - DKS_MIN_GAP)
+    return { top: t, bottom: Math.max(bottom, t + DKS_MIN_GAP) }
+  }
+  const b = Math.min(Math.max(Math.round(bottom), DKS_MIN + DKS_MIN_GAP), DKS_MAX)
+  return { top: Math.min(top, b - DKS_MIN_GAP), bottom: b }
+}
+
+function encodeDks(d: DksKey | null): number[] {
+  if (!d) return [0xff, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+  const actions = d.bindings.map((b) => b.actions.reduce((v, a, p) => v | (DKS_ACTIONS.indexOf(a) << (2 * p)), 0))
+  return [d.key, d.top, d.bottom, ...d.bindings.map((b) => b.code & 0xff), ...actions]
+}
+
+function decodeDks(r: Uint8Array, o: number, keys: number): DksKey | null {
+  if (r[o] >= keys) return null
+  const binding = (b: number): DksBinding => ({
+    code: r[o + 3 + b],
+    actions: [0, 1, 2, 3].map((p) => DKS_ACTIONS[(r[o + 3 + DKS_BINDINGS + b] >> (2 * p)) & 3]) as unknown as DksBinding['actions'],
+  })
+  return { key: r[o], top: r[o + 1], bottom: r[o + 2], bindings: [binding(0), binding(1), binding(2), binding(3)] }
 }
 
 /** Snap Tap pair (key indices). */
@@ -368,6 +433,7 @@ const CMD = {
   routinePeek: 0x66,
   switchKeys: 0x67,
   modeNames: 0x68,
+  dks: 0x69,
 } as const
 
 const NODE_CHUNK = 4
@@ -467,6 +533,7 @@ export class Air75Device {
       usbLayout: LAYOUTS[r[13]] ?? 'none',
       encrypted: (r[10] & 2) !== 0,
       dataLocked: (r[10] & 4) !== 0,
+      dksSlots: r[14],
     }
   }
 
@@ -560,6 +627,25 @@ export class Air75Device {
   async setSocd(pairs: readonly SocdPair[]): Promise<void> {
     const r = await this.channel.request([CMD.setSocd, pairs.length, ...pairs.flat()])
     if (r[1] !== 0) throw new DeviceError('The keyboard rejected the Snap Tap pairs')
+  }
+
+  /** The mode's dynamic keystroke keys (none on firmware without them). */
+  async getDks(slots: number, keys: number): Promise<DksKey[]> {
+    const out: DksKey[] = []
+    for (let slot = 0; slot < slots; slot++) {
+      const d = decodeDks(await this.channel.request([CMD.dks, 0, slot]), 3, keys)
+      if (d) out.push(d)
+    }
+    return out
+  }
+
+  /** Replaces the mode's dynamic keystroke keys (at most `slots`). */
+  async setDks(list: readonly DksKey[], slots: number): Promise<void> {
+    // In order: a key written to a slot leaves the slot it was in, and the unused ones go last.
+    for (let slot = 0; slot < slots; slot++) {
+      const r = await this.channel.request([CMD.dks, 1, slot, ...encodeDks(list[slot] ?? null)])
+      if (r[1] !== 0) throw new DeviceError(`The keyboard rejected dynamic keystroke ${slot + 1}`)
+    }
   }
 
   async getMode(): Promise<ModeState> {

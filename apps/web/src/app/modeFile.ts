@@ -1,4 +1,4 @@
-import type { KeySettings, Lighting, SocdPair } from '@open-air75he/protocol'
+import { DKS_BINDINGS, DKS_MAX, DKS_MIN, DKS_MIN_GAP, type DksKey, type KeySettings, type Lighting, type SocdPair } from '@open-air75he/protocol'
 
 /** Exported mode file (JSON). */
 export interface ModeFile {
@@ -12,6 +12,8 @@ export interface ModeFile {
   keymaps: number[][]
   keySettings: KeySettings[]
   socd: SocdPair[]
+  /** Missing in files from before dynamic keystrokes (= none). */
+  dks?: DksKey[]
   lighting: Lighting
   customColors: [number, number, number][]
 }
@@ -30,6 +32,24 @@ function checkKeySettings(v: unknown): v is KeySettings {
   if (typeof v !== 'object' || v === null) return false
   const k = v as Record<string, unknown>
   return byte(k.actuation) && typeof k.rapidTrigger === 'boolean' && typeof k.continuous === 'boolean' && byte(k.rtPress) && byte(k.rtRelease)
+}
+
+const DKS_ACTIONS: readonly unknown[] = ['none', 'tap', 'press', 'release']
+
+function checkDks(v: unknown, keys: number): v is DksKey {
+  if (typeof v !== 'object' || v === null) return false
+  const d = v as Record<string, unknown>
+  return (
+    isInt(d.key, 0, keys - 1) &&
+    isInt(d.top, DKS_MIN, DKS_MAX - DKS_MIN_GAP) &&
+    isInt(d.bottom, (d.top as number) + DKS_MIN_GAP, DKS_MAX) &&
+    Array.isArray(d.bindings) &&
+    d.bindings.length === DKS_BINDINGS &&
+    d.bindings.every((b: unknown) => {
+      const { code, actions } = (b ?? {}) as { code?: unknown; actions?: unknown }
+      return byte(code) && Array.isArray(actions) && actions.length === 4 && actions.every((a) => DKS_ACTIONS.includes(a))
+    })
+  )
 }
 
 function checkLighting(v: unknown): v is Lighting {
@@ -76,6 +96,7 @@ export function parseModeFile(text: string, keys: number, layers: number): ModeF
     p.keySettings.every(checkKeySettings) &&
     Array.isArray(p.socd) &&
     p.socd.every((pair) => Array.isArray(pair) && pair.length === 2 && pair.every((i) => isInt(i, 0, keys - 1))) &&
+    (p.dks === undefined || (Array.isArray(p.dks) && p.dks.every((d) => checkDks(d, keys)) && new Set(p.dks.map((d) => d.key)).size === p.dks.length)) &&
     checkLighting(p.lighting) &&
     Array.isArray(p.customColors) &&
     p.customColors.length === keys &&

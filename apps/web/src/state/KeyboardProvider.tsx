@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type SetStateAction } from 'react'
-import { type ColorMode, type KeySettings, type Lighting, type SocdPair } from '@open-air75he/protocol'
+import { type ColorMode, type DksKey, type KeySettings, type Lighting, type SocdPair } from '@open-air75he/protocol'
 import type { ModeFile } from '../app/modeFile'
 import { History } from './history'
 import { AUTOSAVE_MS, INITIAL, readMode } from './keyboardData'
@@ -46,7 +46,7 @@ export function KeyboardProvider({ children }: { children: ReactNode }) {
   /** Re-reads the mode from the keyboard (after an error, to show the real state). */
   const resync = useCallback(async () => {
     if (!api || !info) return
-    const all = await readMode(api, info.keys, info.layers)
+    const all = await readMode(api, info)
     setState((s) => ({ ...s, ...all }))
   }, [api, info, setState])
 
@@ -117,6 +117,7 @@ export function KeyboardProvider({ children }: { children: ReactNode }) {
         keySettings: new Map(p.keySettings.map((k, i) => [i, k])),
         customColors: new Map(p.customColors.map((c, i) => [i, c])),
         socd: p.socd,
+        dks: (p.dks ?? []).slice(0, stateRef.current.info?.dksSlots ?? 0),
         lighting: p.lighting,
         options: { gameMode: p.gameMode, snapTap: p.snapTap ?? true, brightness: p.brightness, name: p.name },
       }),
@@ -139,6 +140,8 @@ export function KeyboardProvider({ children }: { children: ReactNode }) {
   )
 
   const setSocd = useCallback((pairs: readonly SocdPair[], opts?: ChangeOptions) => change({ socd: pairs }, opts), [change])
+
+  const setDks = useCallback((list: readonly DksKey[], opts?: ChangeOptions) => change({ dks: list }, opts), [change])
 
   const setLighting = useCallback((l: Lighting, opts?: ChangeOptions) => change({ lighting: l }, opts), [change])
 
@@ -166,7 +169,7 @@ export function KeyboardProvider({ children }: { children: ReactNode }) {
     async (index: number) => {
       if (!api || !info) return
       await api.setMode(index)
-      const all = await readMode(api, info.keys, info.layers)
+      const all = await readMode(api, info)
       modeIndexRef.current = all.mode.index
       setState((s) => ({ ...s, ...all }))
     },
@@ -177,7 +180,7 @@ export function KeyboardProvider({ children }: { children: ReactNode }) {
     async (index: number) => {
       if (!api || !info || index === modeIndexRef.current) return
       modeIndexRef.current = index
-      const all = await readMode(api, info.keys, info.layers)
+      const all = await readMode(api, info)
       setState((s) => ({ ...s, ...all }))
     },
     [api, info, setState],
@@ -205,7 +208,7 @@ export function KeyboardProvider({ children }: { children: ReactNode }) {
     const before = fullPatch(stateRef.current)
     await queue.idle()
     await api.resetDefaults()
-    const all = await readMode(api, info.keys, info.layers)
+    const all = await readMode(api, info)
     setState((s) => ({ ...s, ...all, unsaved: false }))
     history.record('reset', false, before, fullPatch(stateRef.current))
   }, [api, info, queue, history, setState])
@@ -221,6 +224,7 @@ export function KeyboardProvider({ children }: { children: ReactNode }) {
       setLayer,
       setKeySettings,
       setSocd,
+      setDks,
       setLighting,
       setCustomColors,
       setColorMode,
@@ -258,6 +262,7 @@ export function KeyboardProvider({ children }: { children: ReactNode }) {
       setLayer,
       setKeySettings,
       setSocd,
+      setDks,
       setLighting,
       setCustomColors,
       setColorMode,

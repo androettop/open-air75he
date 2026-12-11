@@ -12,6 +12,7 @@ import {
   type ColorMode,
   type ConfirmPurpose,
   type DeviceInfo,
+  type DksKey,
   type EnrollState,
   type GamepadSettings,
   type GamepadStatus,
@@ -39,6 +40,7 @@ import { securityOverlay } from './overlay'
 const DEMO_VERSION = '1.4.0'
 /** Time a key takes to travel all the way down or up (ms). */
 const TRAVEL_MS = 70
+const DKS_SLOTS = 4
 const PASSPHRASE_MIN = 8
 const ATTEMPTS = 3
 const CONFIRM_MS = 30_000
@@ -324,6 +326,7 @@ export class DemoDevice extends Air75Device {
       usbLayout: this.usbLayout,
       encrypted: this.passphrase !== null,
       dataLocked: !this.available,
+      dksSlots: DKS_SLOTS,
     })
   }
 
@@ -366,6 +369,15 @@ export class DemoDevice extends Air75Device {
 
   override setSocd(pairs: readonly SocdPair[]): Promise<void> {
     this.mode.socd = pairs.slice(0, SOCD_PAIRS).map(([a, b]) => [a, b] as const)
+    return Promise.resolve()
+  }
+
+  override getDks(): Promise<DksKey[]> {
+    return Promise.resolve(clone(this.mode.dks))
+  }
+
+  override setDks(list: readonly DksKey[]): Promise<void> {
+    this.mode.dks = clone(list.slice(0, DKS_SLOTS))
     return Promise.resolve()
   }
 
