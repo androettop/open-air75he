@@ -14,8 +14,9 @@ Open-source firmware and web configurator for the **NuPhy Air75 HE** Hall-effect
   layer, with any kind of key: letters, media, mouse, macros, layers.
 - Mod Tap (one key when tapped, another while held), toggle keys (a tap leaves a key held) and
   Rapid Shift (of two keys, the one pressed deeper wins), plus neutral and fixed-priority pairs.
-- Updating the firmware from the configurator keeps your modes, macros and routines: it reads
-  them before flashing and writes back whatever the new firmware could not keep.
+- Updating the firmware from the configurator keeps everything you set up (modes, macros,
+  routines, calibration, gamepad and switch settings): it reads it before flashing and writes it
+  back afterwards.
 - 8 layers and 3 modes (M1 Gaming, M2 Windows, M3 Mac). The switch on the back picks them, or
   does whatever you assign to each of its positions.
 - 23 key lighting effects, independent side bars, per-key colours and OpenRGB support.

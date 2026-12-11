@@ -9,7 +9,6 @@ import {
   ROUTINE_SLOTS,
   gamepadLayout,
   type CalibrationState,
-  type ColorMode,
   type ConfirmPurpose,
   type DeviceInfo,
   DKS_SLOTS,
@@ -88,7 +87,9 @@ export class DemoDevice extends Air75Device {
   private modes: ModeConfig[] = Array.from({ length: MODES }, (_, i) => factoryMode(i))
   private modeIndex = 0
   private switchKeys: [number, number, number] = [...DEFAULT_SWITCH_KEYS]
-  private colorMode: ColorMode = 'precise'
+  /** Key gains, precise mode, side bar gains. */
+  private colorCal = [255, 255, 255, 1, 255, 255, 255]
+  private travel = Array<number>(KEYS).fill(1400)
   private gamepad: GamepadSettings = { enabled: false, xinput: false, withKeyboard: true, exclusive: true, circular: false }
   private usbLayout = gamepadLayout(this.gamepad)
   private gamepadOn = false
@@ -333,6 +334,7 @@ export class DemoDevice extends Air75Device {
       modTapSlots: MOD_TAP_SLOTS,
       toggleKeySlots: TOGGLE_KEY_SLOTS,
       pairModes: true,
+      travel: true,
     })
   }
 
@@ -697,12 +699,21 @@ export class DemoDevice extends Air75Device {
 
   // Lighting and saving
 
-  override getColorMode(): Promise<ColorMode> {
-    return Promise.resolve(this.colorMode)
+  override getColorCal(): Promise<number[]> {
+    return Promise.resolve([...this.colorCal])
   }
 
-  override setColorMode(mode: ColorMode): Promise<void> {
-    this.colorMode = mode
+  override setColorCal(cal: readonly number[]): Promise<void> {
+    this.colorCal = cal.slice(0, 7)
+    return Promise.resolve()
+  }
+
+  override getTravel(): Promise<number[]> {
+    return Promise.resolve([...this.travel])
+  }
+
+  override setTravel(travel: readonly number[]): Promise<void> {
+    this.travel = travel.slice(0, KEYS)
     return Promise.resolve()
   }
 

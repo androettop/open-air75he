@@ -56,6 +56,8 @@ export interface DeviceInfo {
   toggleKeySlots: number
   /** The Snap Tap pairs have a mode each (Rapid Shift and the rest). */
   pairModes: boolean
+  /** The calibrated travel of the keys can be read and written. */
+  travel: boolean
 }
 
 export type EnrollState = 'idle' | 'first' | 'confirm' | 'match' | 'mismatch' | 'tooShort'
@@ -462,6 +464,7 @@ const CMD = {
   modTap: 0x6a,
   toggleKey: 0x6b,
   socdModes: 0x6c,
+  travel: 0x6d,
 } as const
 
 const NODE_CHUNK = 4
@@ -565,6 +568,7 @@ export class Air75Device {
       modTapSlots: r[16],
       toggleKeySlots: r[17],
       pairModes: r[18] >= SOCD_MODES.length,
+      travel: r[19] !== 0,
     }
   }
 
@@ -983,15 +987,45 @@ export class Air75Device {
     await this.channel.request([CMD.gamepad, 2, 0])
   }
 
-  async getColorMode(): Promise<ColorMode> {
+  /** Colour calibration as the keyboard stores it: key gains (r, g, b), precise mode, side bar gains. */
+  async getColorCal(): Promise<number[]> {
     const r = await this.channel.request([CMD.colorCal, 0])
-    return r[4] !== 0 ? 'precise' : 'bright'
+    return [...r.slice(1, 8)]
+  }
+
+  /** Applies a colour calibration (persisted by `save`). */
+  async setColorCal(cal: readonly number[]): Promise<void> {
+    await this.channel.request([CMD.colorCal, 1, ...cal.slice(0, 7)])
+  }
+
+  async getColorMode(): Promise<ColorMode> {
+    return (await this.getColorCal())[3] !== 0 ? 'precise' : 'bright'
   }
 
   /** Changes the color mode (applies immediately; persisted by `save`), keeping the calibration. */
   async setColorMode(mode: ColorMode): Promise<void> {
-    const r = await this.channel.request([CMD.colorCal, 0])
-    await this.channel.request([CMD.colorCal, 1, r[1], r[2], r[3], mode === 'precise' ? 1 : 0, r[5], r[6], r[7]])
+    const cal = await this.getColorCal()
+    await this.setColorCal([...cal.slice(0, 3), mode === 'precise' ? 1 : 0, ...cal.slice(4)])
+  }
+
+  /** Travel of each key as measured by the calibration (sensor counts). */
+  async getTravel(keys: number): Promise<number[]> {
+    const travel: number[] = []
+    for (let start = 0; start < keys; start += KEYMAP_CHUNK) {
+      const r = await this.channel.request([CMD.travel, 0, start, Math.min(KEYMAP_CHUNK, keys - start)])
+      for (let k = 0; k < r[3]; k++) travel.push(r[4 + 2 * k] | (r[5 + 2 * k] << 8))
+    }
+    return travel
+  }
+
+  /** Stores the travel of every key, as if it had just been calibrated. */
+  async setTravel(travel: readonly number[]): Promise<void> {
+    for (let start = 0; start < travel.length; start += KEYMAP_CHUNK) {
+      const chunk = travel.slice(start, start + KEYMAP_CHUNK)
+      const r = await this.channel.request([CMD.travel, 1, start, chunk.length, ...chunk.flatMap((t) => [t & 0xff, t >> 8])])
+      if (r[1] !== 0) throw new DeviceError('The keyboard rejected the calibration')
+    }
+    await this.channel.request([CMD.travel, 2], 2000)
   }
 
   /** Stops sending keys to the host for 1.5 s; must be renewed while capturing keys. */

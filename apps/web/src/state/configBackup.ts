@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from 'react'
-import { ROUTINE_SLOTS, type Air75Device, type DeviceInfo, type Macro, type Routine } from '@open-air75he/protocol'
+import { ROUTINE_SLOTS, type Air75Device, type DeviceInfo, type GamepadSettings, type Macro, type Routine, type SwitchState } from '@open-air75he/protocol'
 import { modeFileOf, type ModeFile } from '../app/modeFile'
 import { readMode } from './keyboardData'
 import { modePatch, sendPatch } from './patch'
@@ -9,18 +9,26 @@ import { modePatch, sendPatch } from './patch'
  * format, and what it cannot read goes back to factory settings; so it is read before flashing
  * and written back when the keyboard returns.
  *
- * - Modes are written back as soon as the keyboard connects.
+ * - Modes and the settings shared by all of them are written back as soon as the keyboard
+ *   connects.
  * - Macros and routines are written back only where the keyboard lost them, once they can be
  *   reached: encrypted, that takes the passphrase and a confirmation on the keyboard.
- *
- * Calibration is not included: it describes the switches, not the user's choices.
  */
+interface Settings {
+  modes: ModeFile[]
+  switchKeys: SwitchState['keys']
+  gamepad: GamepadSettings
+  colorCal: number[]
+  /** Calibrated travel of the keys; null on firmware that cannot read it. */
+  travel: number[] | null
+}
+
 interface Shared {
   macros: (Macro | null)[]
   routines: (Routine | null)[]
 }
 
-let modes: ModeFile[] | null = null
+let settings: Settings | null = null
 let shared: Shared | null = null
 /** The keyboard lost some of `shared`, and writing them back needs a confirmation on it. */
 let waiting = false
@@ -67,11 +75,12 @@ const slots = <T,>(count: number, read: (slot: number) => Promise<T>) => Promise
 export async function backupConfig(api: Air75Device, info: DeviceInfo, withShared: boolean): Promise<void> {
   dropBackup()
   try {
-    const read: ModeFile[] = []
+    const modes: ModeFile[] = []
     await forEachMode(api, info.modes, async () => {
-      read.push(modeFileOf(await readMode(api, info)))
+      modes.push(modeFileOf(await readMode(api, info)))
     })
-    modes = read
+    const [{ keys: switchKeys }, { settings: gamepad }, colorCal, travel] = await Promise.all([api.getSwitch(), api.getGamepad(), api.getColorCal(), info.travel ? api.getTravel(info.keys) : null])
+    settings = { modes, switchKeys, gamepad, colorCal, travel }
     if (withShared) setShared({ macros: await slots(info.macros, (i) => api.getMacro(i)), routines: await slots(ROUTINE_SLOTS, (i) => api.getRoutine(i)) })
   } catch {
     // Whatever could not be read is not restored: the new firmware keeps what it can.
@@ -80,19 +89,26 @@ export async function backupConfig(api: Air75Device, info: DeviceInfo, withShare
 
 /** Forgets the backup (the update did not happen). */
 export function dropBackup() {
-  modes = null
+  settings = null
   setShared(null)
 }
 
-/** Writes back the modes read before the update, if any, and saves them. True if there were. */
-export async function restoreModes(api: Air75Device, info: DeviceInfo): Promise<boolean> {
-  const files = modes
-  modes = null
-  if (!files) return false
-  await forEachMode(api, Math.min(files.length, info.modes), async (i) => {
-    await sendPatch(api, modePatch(files[i], info), { info, keymaps: files[i].keymaps })
+/**
+ * Writes back the modes and shared settings read before the update, if any, and saves them. True
+ * if there were.
+ */
+export async function restoreSettings(api: Air75Device, info: DeviceInfo): Promise<boolean> {
+  const kept = settings
+  settings = null
+  if (!kept) return false
+  const { modes, switchKeys, gamepad, colorCal, travel } = kept
+  await forEachMode(api, Math.min(modes.length, info.modes), async (i) => {
+    await sendPatch(api, modePatch(modes[i], info), { info, keymaps: modes[i].keymaps })
     await api.save()
   })
+  await Promise.all([api.setSwitch(switchKeys), api.setGamepad(gamepad), api.setColorCal(colorCal), travel && info.travel ? api.setTravel(travel) : null])
+  // The colour calibration is stored by a save.
+  await api.save()
   return true
 }
 
