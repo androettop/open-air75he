@@ -58,6 +58,8 @@ Open-source firmware and web configurator for the **NuPhy Air75 HE** Hall-effect
 
 Hardware, protocols, building and recovery: **[docs/TECHNICAL.md](docs/TECHNICAL.md)**.
 
+Controlling the lighting from OpenRGB: **[docs/OPENRGB.md](docs/OPENRGB.md)**.
+
 See [CONTRIBUTING.md](CONTRIBUTING.md) for contribution guidelines.
 
 ## Support

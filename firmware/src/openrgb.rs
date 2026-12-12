@@ -1,5 +1,6 @@
 //! QMK OpenRGB protocol (revision D) on the raw HID interface (usage page 0xFF60, 64-byte reports).
-//! In OpenRGB, add the device under Settings → QMK (VID 19F5, PID 6120).
+//! In OpenRGB, add it under Settings → Manually Added Devices → QMK (OpenRGB Protocol)
+//! (VID 19F5, PID 6120); see docs/OPENRGB.md.
 
 use crate::leds::{Leds, NUM_LEDS};
 use crate::light::{self, KeyLight, LightState};
