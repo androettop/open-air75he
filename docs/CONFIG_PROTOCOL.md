@@ -47,7 +47,7 @@ unknown commands reply `[cmd, ERR]`. Code: `firmware/src/confproto.rs`, `package
 | `0x4F` | GET_LAYER_STATE | — | `[4F, base_layer, active_layers_bitmap, switch_position, mode, config_rev, live_flags, playing_macro]` |
 | `0x50` | SET_HID_MUTE | `[50, on]` | `[50, OK]` ([mute](#mute)) |
 | `0x51` | COLOR_CAL | `[51, op, r, g, b, precise, side_r, side_g, side_b]` | `[51, r, g, b, precise, side_r, side_g, side_b]` ([below](#colour-calibration)) |
-| `0x52` | LIGHTING | `[52, 0]` read, `[52, 1, fields]` set | `[52, fields]` ([below](#lighting)) |
+| `0x52` | LIGHTING | `[52, 0]` read, `[52, 1, fields]` set | `[52, fields, host]` ([below](#lighting)) |
 | `0x53` | CUSTOM_COLORS | `[53, op, start, count≤19, (r, g, b) × count]` | `[53, start, count, (r, g, b) × count]` |
 | `0x54` | DIAG | — | [Diagnostics](#diagnostics) |
 | `0x55` | LED_FRAME | `[55, start, count≤20]` | `[55, start, count, frame, (r, g, b) × count]` |
@@ -167,13 +167,19 @@ The modes apply only while Snap Tap is on, like the pairs.
 
 | Field | Values |
 |---|---|
-| `mode` | Key effect 0–22, or `0xFF` direct (OpenRGB). Invalid → Static. |
+| `mode` | Key effect 0–22. On set, `0xFF` (Direct) hands the LEDs to the host (OpenRGB, SignalRGB) and leaves every stored field as it is. Invalid → Static. |
 | `h, s, v` | User colour (HSV) and effect brightness, 0–255. |
 | `speed`, `side_speed` | 0 slowest – 255 fastest. |
 | `dir` | Bit 0 direction, bit 1 multicolour. |
 | `side_mode` | Side-bar effect 0–4. |
 | `side_h, side_s, side_v` | Side-bar colour (HSV), 0–255. |
 | `side_multicolour` | 0/1. |
+
+`host` (answer only) is 1 while the host drives the LEDs (Direct mode). That state is in RAM only,
+outside the modes: switching modes keeps it, nothing saves it, and the global brightness is not
+applied while it lasts. Setting any other `mode` (or a non-Direct OpenRGB mode) gives the LEDs back
+to the keyboard. Before 1.11 Direct was stored as the mode's `mode` (and could be saved); stored
+modes with `0xFF` load as Static.
 
 Effects: [LIGHTING.md](LIGHTING.md). Global brightness is set with `SET_OPTIONS`, Custom colours with
 `CUSTOM_COLORS` (keys 0–83 only).
@@ -390,3 +396,5 @@ Add the keyboard in OpenRGB under Settings → QMK (VID `19F5`, PID `6120`). Sup
 OpenRGB only knows QMK effects, so each effect is listed under the closest QMK mode code
 (`QMK_MODES` in `firmware/src/openrgb.rs`). `GET_ENABLED_MODES` returns those codes. `SET_MODE` and
 `GET_MODE_INFO` number them from 1 in QMK order, with Direct last. Custom appears as Direct.
+Direct is the host state above: `SET_MODE` to Direct is never saved (its save flag is ignored); any
+other mode, saved or not, gives the LEDs back to the keyboard.

@@ -25,5 +25,9 @@ control the keyboard lighting. Screenshots are from OpenRGB 1.1.
 - Close the web configurator while using OpenRGB: both use the same HID interface.
 - Pick **Direct** to set each key's colour from OpenRGB. The other modes are the keyboard's own
   effects, listed under the closest QMK mode name.
+- Direct mode does not change the keyboard's modes: switching modes keeps OpenRGB in control, and
+  **Save to device** is ignored for Direct (it still saves the keyboard's own effects). Picking any
+  other mode, or unplugging the keyboard, gives the lights back to the keyboard's effects.
 - In Direct mode OpenRGB sets the brightness: the keyboard's own (per mode) is not applied, and
   applies again in any other mode.
+- Firmware 1.10 and earlier stored Direct as the effect of the mode in use.

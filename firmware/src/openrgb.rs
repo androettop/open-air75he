@@ -1,6 +1,9 @@
 //! QMK OpenRGB protocol (revision D) on the raw HID interface (usage page 0xFF60, 64-byte reports).
 //! In OpenRGB, add it under Settings → Manually Added Devices → QMK (OpenRGB Protocol)
 //! (VID 19F5, PID 6120); see docs/OPENRGB.md.
+//!
+//! Direct mode is `Leds::host`, outside the modes: it is never saved (SET_MODE's save flag is ignored
+//! for it) and switching modes keeps it. Any other mode gives the LEDs back to the keyboard.
 
 use crate::leds::{Leds, NUM_LEDS};
 use crate::light::{self, KeyLight, LightState};
@@ -89,7 +92,7 @@ impl OpenRgb {
             }
             GET_MODE_INFO => {
                 let k = &light.key;
-                out[1] = to_protocol(k.mode);
+                out[1] = to_protocol(if leds.host() { light::KEY_DIRECT } else { k.mode });
                 out[2] = k.speed;
                 out[3] = k.hue;
                 out[4] = k.sat;
@@ -124,11 +127,16 @@ impl OpenRgb {
             }
             SET_MODE => {
                 // [cmd, h, s, v, mode, speed, save]
-                if req.get(6).copied().unwrap_or(0) != 0 {
-                    self.save_requested = true;
-                }
                 match from_protocol(req[4]) {
+                    Some(light::KEY_DIRECT) => {
+                        leds.set_host(true);
+                        out[1] = SUCCESS;
+                    }
                     Some(mode) => {
+                        leds.set_host(false);
+                        if req.get(6).copied().unwrap_or(0) != 0 {
+                            self.save_requested = true;
+                        }
                         light.key = KeyLight { mode, hue: req[1], sat: req[2], val: req[3], speed: req[5], dir: light.key.dir };
                         out[1] = SUCCESS;
                     }

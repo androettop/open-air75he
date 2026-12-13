@@ -1,5 +1,6 @@
 //! Lighting state: key effect, side bar effect and per-key custom colours. Effect numbers are
-//! part of the config protocol; `KEY_DIRECT` means OpenRGB drives every LED.
+//! part of the config protocol. `KEY_DIRECT` is never part of the state: on the wire it means the
+//! host (OpenRGB, SignalRGB) drives every LED, which `Leds::host` tracks outside the modes.
 
 use crate::matrix::N;
 
@@ -27,7 +28,7 @@ pub const KEY_RAIN: u8 = 19; // "Falling rain"
 pub const KEY_STARRY: u8 = 20; // "Starry sky"
 pub const KEY_FIREWORK: u8 = 21; // "Fireworks"
 pub const KEY_WAVE_BAR: u8 = 22; // "Wave band"
-/// Colours come from OpenRGB; no on-board effect.
+/// On the wire only: the host (OpenRGB, SignalRGB) supplies the colours. Not stored in a mode.
 pub const KEY_DIRECT: u8 = 0xFF;
 
 pub const KEY_MODES: [u8; 23] = [
@@ -106,9 +107,10 @@ impl LightState {
         custom: [[255, 255, 255]; N],
     };
 
-    /// Clamps out-of-range values (old stored modes, malformed packets).
+    /// Clamps out-of-range values (old stored modes, malformed packets). Direct, which older
+    /// firmware could save, becomes Static.
     pub fn sanitized(mut self) -> Self {
-        if !KEY_MODES.contains(&self.key.mode) && self.key.mode != KEY_DIRECT {
+        if !KEY_MODES.contains(&self.key.mode) {
             self.key.mode = KEY_STATIC;
         }
         if !SIDE_MODES.contains(&self.side.mode) {

@@ -404,6 +404,11 @@ export interface SideLighting {
 export interface Lighting {
   key: KeyLighting
   side: SideLighting
+  /**
+   * Read only (firmware 1.11+): OpenRGB or SignalRGB drives the LEDs (Direct mode). Kept outside the
+   * mode, so `key` is still the mode's own effect; setting the lighting gives the LEDs back.
+   */
+  host?: boolean
 }
 
 /** Which settings each effect supports. */
@@ -446,7 +451,7 @@ export const KEY_EFFECTS = [
 
 export type KeyEffectId = (typeof KEY_EFFECTS)[number]['id']
 
-/** OpenRGB sends colors LED by LED. */
+/** OpenRGB sends colors LED by LED. Stored as the mode's effect by firmware 1.10 and earlier only. */
 export const KEY_MODE_DIRECT = 0xff
 export const KEY_MODE_CUSTOM = 0
 
@@ -548,6 +553,7 @@ function parseLighting(r: Uint8Array): Lighting {
   return {
     key: { mode: r[1], hue: r[2], saturation: r[3], value: r[4], speed: r[5], reverse: (r[6] & 1) !== 0, rainbow: (r[6] & 2) !== 0 },
     side: { mode: r[7], hue: r[8], saturation: r[9], value: r[12], speed: r[10], rainbow: r[11] !== 0 },
+    host: r[13] === 1,
   }
 }
 

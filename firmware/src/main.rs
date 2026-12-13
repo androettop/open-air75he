@@ -453,6 +453,7 @@ fn main() -> ! {
                                 pending_report = true;
                             }
                         }
+                        confproto::After::Host(host) => st.lights.set_host(host),
                         confproto::After::Options { brightness } => {
                             st.lights.set_brightness(brightness);
                         }

@@ -100,7 +100,7 @@ export function modeFileOf(d: ModeData): ModeFile {
     dks: d.dks,
     modTaps: d.modTaps,
     toggleKeys: d.toggleKeys,
-    lighting: d.lighting,
+    lighting: { key: d.lighting.key, side: d.lighting.side },
     customColors: d.customColors,
   }
 }

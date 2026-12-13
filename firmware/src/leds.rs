@@ -158,8 +158,9 @@ pub struct Leds {
     dirty: bool,
     /// Global brightness 0..255, applied on output only.
     brightness: u8,
-    /// The host drives the LEDs (OpenRGB / SignalRGB Direct mode): its colours already carry the
-    /// brightness it wants, so the global brightness is not applied (it is kept, not changed).
+    /// The host drives the LEDs (OpenRGB / SignalRGB Direct mode). In RAM only, outside the modes:
+    /// switching modes keeps it and nothing saves it. Effects stop, and the global brightness is not
+    /// applied (the host's colours carry the brightness it wants; the modes' own is kept).
     host: bool,
     /// Frame being transmitted (brightness applied).
     tx: [[u8; FRAME]; 2],
@@ -240,7 +241,11 @@ impl Leds {
         }
     }
 
-    /// Whether the host drives the LEDs (global brightness not applied while it does).
+    pub fn host(&self) -> bool {
+        self.host
+    }
+
+    /// Hands the LEDs to the host (Direct mode) or back to the keyboard's effects.
     pub fn set_host(&mut self, host: bool) {
         if host != self.host {
             self.host = host;

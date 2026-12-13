@@ -25,10 +25,20 @@ try {
 }
 
 // 2. Behaviour against a simulated keyboard.
-function keyboard({ firmware = "open-air75he 1.10.0", withReportId = true } = {}) {
+// `hostAware`: firmware 1.11+, where Direct mode is a flag outside the modes (LIGHTING byte 13);
+// before, Direct was stored as the mode's key effect.
+function keyboard({ firmware = "open-air75he 1.10.0", withReportId = true, hostAware = false } = {}) {
 	const kb = {
 		leds: Array.from({ length: 96 }, () => [0, 0, 0]),
-		lighting: [5, 10, 255, 200, 128, 1, 2, 30, 255, 100, 0, 180], // Custom-like key mode 5
+		modes: [
+			[5, 10, 255, 200, 128, 1, 2, 30, 255, 100, 0, 180],
+			[0, 20, 128, 255, 60, 0, 4, 0, 0, 128, 0, 255],
+			[6, 0, 255, 255, 160, 2, 0, 0, 255, 128, 1, 255],
+		],
+		mode: 0,
+		host: false,
+		get lighting() { return this.modes[this.mode]; },
+		set lighting(v) { this.modes[this.mode] = v; },
 		inbox: [],
 		writes: 0,
 		lightingSets: 0,
@@ -58,10 +68,16 @@ function keyboard({ firmware = "open-air75he 1.10.0", withReportId = true } = {}
 				}
 				case 0x52:
 					if (req[1] === 1) {
-						kb.lighting = req.slice(2, 14);
 						kb.lightingSets++;
+						if (hostAware && req[2] === 0xff) {
+							kb.host = true;
+						} else {
+							kb.lighting = req.slice(2, 14);
+							kb.host = false;
+						}
 					}
 					kb.lighting.forEach((v, i) => { out[1 + i] = v; });
+					if (hostAware) out[13] = kb.host ? 1 : 0;
 					break;
 				default: out[1] = 25;
 			}
@@ -106,7 +122,7 @@ assert.ok(plugin0.Validate({ interface: 1, usage_page: 0xff60, usage: 0x61 }));
 assert.ok(!plugin0.Validate({ interface: 0, usage_page: 0x0001, usage: 0x06 }));
 
 for (const withReportId of [true, false]) {
-	// Streams the canvas in Direct mode, then puts back the previous lighting.
+	// Firmware 1.10: streams the canvas in Direct mode, then puts back the previous lighting.
 	const kb = keyboard({ withReportId });
 	const before = [...kb.lighting];
 	const p = await loadPlugin(kb);
@@ -180,6 +196,55 @@ for (const withReportId of [true, false]) {
 	p.Shutdown(false);
 	assert.equal(kb.lightingSets, 0);
 	assert.equal(kb.writes, 1);
+}
+
+// Firmware 1.11+: the modes' lighting is never touched.
+for (const withReportId of [true, false]) {
+	const kb = keyboard({ hostAware: true, withReportId });
+	const stored = structuredClone(kb.modes);
+	const p = await loadPlugin(kb);
+	p.Initialize();
+	assert.ok(kb.host, "host drives the LEDs");
+	assert.deepEqual(kb.modes, stored);
+	p.Render();
+	positions.forEach(([x, y], i) => assert.deepEqual(kb.leds[i], kb.device.color(x, y), `LED ${i}`));
+	// Switching modes keeps Direct: the plugin has nothing to take back.
+	kb.mode = 2;
+	const sets = kb.lightingSets;
+	for (let i = 0; i < 30; i++) p.Render();
+	assert.equal(kb.lightingSets, sets);
+	p.Shutdown(false);
+	assert.ok(!kb.host, "LEDs back to the keyboard");
+	assert.deepEqual(kb.modes, stored, "every mode as it was");
+}
+
+{
+	// 1.11+: the configurator sets an effect mid-session; the plugin takes the LEDs back and the
+	// new effect stays stored.
+	const kb = keyboard({ hostAware: true });
+	const p = await loadPlugin(kb);
+	p.Initialize();
+	for (let i = 0; i < 10; i++) p.Render();
+	kb.lighting = [3, 1, 2, 3, 4, 0, 1, 5, 6, 7, 1, 8];
+	kb.host = false;
+	p.Render();
+	assert.ok(kb.host);
+	assert.deepEqual(kb.lighting, [3, 1, 2, 3, 4, 0, 1, 5, 6, 7, 1, 8]);
+	p.Shutdown(false);
+	assert.ok(!kb.host);
+	assert.deepEqual(kb.lighting, [3, 1, 2, 3, 4, 0, 1, 5, 6, 7, 1, 8]);
+}
+
+{
+	// 1.11+: restarted while the host still drives the LEDs.
+	const kb = keyboard({ hostAware: true });
+	kb.host = true;
+	const stored = structuredClone(kb.modes);
+	const p = await loadPlugin(kb);
+	p.Initialize();
+	p.Shutdown(false);
+	assert.ok(!kb.host);
+	assert.deepEqual(kb.modes, stored);
 }
 
 console.log("SignalRGB plugin OK");

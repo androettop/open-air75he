@@ -35,8 +35,8 @@ export function StageContent({ children }: { children: ReactNode }) {
  */
 export function StageHost({ width }: { width: string }) {
   const { ariaLabel, visuals, leds, live, onKeyGesture, drag, switchState, content } = useStageProps()
-  // In Direct mode (OpenRGB, SignalRGB) the host's colours are shown without the global brightness.
-  const brightness = useKeyboardSelect((k) => (k.lighting?.key.mode === 0xff ? 255 : (k.mode?.brightness ?? 255)))
+  // While OpenRGB or SignalRGB drive the LEDs the keyboard does not apply the global brightness.
+  const brightness = useKeyboardSelect((k) => (k.lighting?.host ? 255 : (k.mode?.brightness ?? 255)))
   const interactive = onKeyGesture !== undefined
   // Stable callback: the view's latest handler is read at event time.
   const forward = useCallback((g: KeyGesture) => stageStore.get().onKeyGesture?.(g), [])

@@ -194,6 +194,9 @@ pub enum After {
     /// The field is being watched: hold the baselines (and show it on the LEDs, full colour at
     /// this many counts).
     Field { lights: Option<u16> },
+    /// LIGHTING asked for Direct (true: the host drives the LEDs, nothing stored changes) or set an
+    /// effect (false: the LEDs go back to the keyboard).
+    Host(bool),
 }
 
 /// Live state reported by GET_INFO and GET_LAYER_STATE.
@@ -791,13 +794,22 @@ pub fn handle(req: &[u8], c: Ctx) -> ([u8; 64], After) {
             }
         }
         LIGHTING => {
+            let mut host = c.leds.host();
             if arg(1) == 1 {
-                c.light.key = KeyLight { mode: arg(2), hue: arg(3), sat: arg(4), val: arg(5), speed: arg(6), dir: arg(7) };
-                c.light.side = SideLight { mode: arg(8), hue: arg(9), sat: arg(10), val: arg(13), speed: arg(11), rainbow: arg(12) != 0 };
-                *c.light = c.light.sanitized();
+                if arg(2) == crate::light::KEY_DIRECT {
+                    // The host takes the LEDs; the mode's lighting stays as it is.
+                    host = true;
+                } else {
+                    c.light.key = KeyLight { mode: arg(2), hue: arg(3), sat: arg(4), val: arg(5), speed: arg(6), dir: arg(7) };
+                    c.light.side = SideLight { mode: arg(8), hue: arg(9), sat: arg(10), val: arg(13), speed: arg(11), rainbow: arg(12) != 0 };
+                    *c.light = c.light.sanitized();
+                    host = false;
+                }
+                after = After::Host(host);
             }
             let (k, s) = (c.light.key, c.light.side);
             out[1..13].copy_from_slice(&[k.mode, k.hue, k.sat, k.val, k.speed, k.dir, s.mode, s.hue, s.sat, s.speed, s.rainbow as u8, s.val]);
+            out[13] = host as u8;
         }
         CUSTOM_COLORS => {
             let start = arg(2) as usize;

@@ -61,7 +61,8 @@ Code: `firmware/src/effects.rs` (effects), `firmware/src/effect_tables.rs` (fixe
 | 21 | Firework | > 20 + 15s | Bursts expanding in rings (`FIREWORK`). |
 | 22 | Wave band | > 20 + 8s | V-shaped band descending from column 8, bouncing. |
 
-Mode `0xFF` (Direct) gives the LEDs to OpenRGB. **Fn + F3** cycles 6–19, 22, 1, 2, 4, 5.
+Mode `0xFF` (Direct) gives the LEDs to OpenRGB or SignalRGB, in RAM only and outside the modes
+([CONFIG_PROTOCOL.md](CONFIG_PROTOCOL.md#lighting)). **Fn + F3** cycles 6–19, 22, 1, 2, 4, 5.
 
 ## Side-bar effects
 

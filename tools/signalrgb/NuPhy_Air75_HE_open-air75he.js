@@ -5,8 +5,9 @@
 //
 // It uses the QMK OpenRGB protocol the firmware already speaks on its vendor HID interface (usage page
 // 0xFF60, 64-byte reports): it switches the keyboard to Direct mode with the LIGHTING command of the
-// configuration protocol (not saved), streams colours with DIRECT_SET_LEDS and, on exit, puts back the
-// effect the keyboard had (Custom colours and side bars included) or shows a fixed colour.
+// configuration protocol, streams colours with DIRECT_SET_LEDS and, on exit, gives the LEDs back to
+// the keyboard's own effects or shows a fixed colour. Direct mode is never saved in the keyboard's
+// modes (firmware 1.11+ keeps it outside them; with older firmware the plugin puts the effect back).
 // Setup: docs/SIGNALRGB.md.
 
 /* global device, shutdownMode, shutdownColor, LightingMode, forcedColor */
@@ -254,8 +255,14 @@ const MODE_CHECK_FRAMES = 10;
 
 let ready = false;
 /**
- * Lighting fields from before SignalRGB took over (key mode, h, s, v, speed, dir, side mode, side h,
- * side s, side speed, side multicolour, side v). Put back on exit; never saved to flash by the plugin.
+ * Firmware 1.11+: Direct mode lives outside the keyboard's modes (LIGHTING answers it in byte 13), so
+ * the plugin never has to put anything back; it only hands the LEDs back on exit.
+ */
+let hostAware = false;
+/**
+ * Older firmware stores Direct as the mode's effect: the lighting fields from before SignalRGB took
+ * over (key mode, h, s, v, speed, dir, side mode, side h, side s, side speed, side multicolour,
+ * side v), put back on exit. Never saved to flash by the plugin.
  */
 let savedLighting = null;
 let lastSent = [];
@@ -281,18 +288,19 @@ export function Initialize() {
 		return;
 	}
 	const fields = lighting.slice(1, 13);
-	// If SignalRGB restarted without a clean exit the keyboard is still in Direct mode: keep the
-	// effect saved earlier in this session, or fall back to Static.
+	// Older firmware, restarted without a clean exit: still in Direct mode. Keep the effect saved
+	// earlier in this session, or fall back to Static.
 	if (fields[0] !== KEY_DIRECT) {
 		savedLighting = fields;
 	} else if (!savedLighting) {
 		savedLighting = [0, ...fields.slice(1)];
 	}
 	const direct = setLighting([KEY_DIRECT, ...savedLighting.slice(1)]);
-	if (!direct || direct[1] !== KEY_DIRECT) {
+	if (!direct || !isDirect(direct)) {
 		device.log("The keyboard refused Direct mode.");
 		return;
 	}
+	hostAware = direct[13] === 1;
 	ready = true;
 }
 
@@ -315,25 +323,38 @@ export function Shutdown(SystemSuspended) {
 		sendColors([0, 0, 0], true);
 	} else if (shutdownMode === "Shutdown colour") {
 		sendColors(hexToRgb(shutdownColor), true);
+	} else if (hostAware) {
+		// Setting the current mode's own lighting hands the LEDs back without changing it.
+		const lighting = query([LIGHTING, 0]);
+		if (lighting) {
+			setLighting(lighting.slice(1, 13));
+		}
 	} else {
 		setLighting(savedLighting);
 	}
 	ready = false;
 }
 
+/** Whether a LIGHTING answer says the host drives the LEDs (byte 13 on 1.11+, mode 0xFF before). */
+function isDirect(lighting) {
+	return lighting[13] === 1 || lighting[1] === KEY_DIRECT;
+}
+
 /**
- * Something else (a lighting key, the mode switch, another program on the same interface) can take
- * the keyboard out of Direct mode, and then its own effect and SignalRGB fight over the LEDs. Takes it
- * back, keeping the new effect to put back on exit.
+ * Something else (the configurator, another program on the same interface or, on older firmware, a
+ * lighting key or the mode switch) can take the keyboard out of Direct mode, and then its own effect
+ * and SignalRGB fight over the LEDs. Takes it back.
  */
 function keepDirect() {
 	const lighting = query([LIGHTING, 0]);
-	if (!lighting || lighting[1] === KEY_DIRECT) {
+	if (!lighting || isDirect(lighting)) {
 		return;
 	}
 	device.log(`The keyboard left Direct mode (key effect ${lighting[1]}); taking it back.`);
-	savedLighting = lighting.slice(1, 13);
-	setLighting([KEY_DIRECT, ...savedLighting.slice(1)]);
+	if (!hostAware) {
+		savedLighting = lighting.slice(1, 13);
+	}
+	setLighting([KEY_DIRECT, ...lighting.slice(2, 13)]);
 	lastSent = [];
 }
 
