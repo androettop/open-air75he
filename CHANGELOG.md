@@ -1,3 +1,15 @@
+## [1.11.0](https://github.com/androettop/open-air75he/compare/v1.10.0...v1.11.0) (2026-12-13)
+
+### Features
+
+* **firmware:** Direct mode outside the keyboard's modes ([fb3f119](https://github.com/androettop/open-air75he/commit/fb3f119aee877a4f812942c846a2976df11c2a2c))
+* **firmware:** the host sets the brightness in Direct mode ([bdc1d5c](https://github.com/androettop/open-air75he/commit/bdc1d5ce7f1a8a2aaf5ca8941629bdae30c444b9))
+* SignalRGB device plugin ([c417bc8](https://github.com/androettop/open-air75he/commit/c417bc8a08ffb02504e90a22ebd471909cb53fa8))
+
+### Bug Fixes
+
+* **signalrgb:** take the keyboard back to Direct mode when something leaves it ([16fd837](https://github.com/androettop/open-air75he/commit/16fd83759219a6c52246a2b59355b39c663110be))
+
 ## [1.10.0](https://github.com/androettop/open-air75he/compare/v1.9.0...v1.10.0) (2026-12-11)
 
 ### Features
