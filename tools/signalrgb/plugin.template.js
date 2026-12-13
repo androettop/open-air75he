@@ -106,6 +106,8 @@ export function Initialize() {
 	const direct = setLighting([KEY_DIRECT, ...savedLighting.slice(1)]);
 	if (!direct || !isDirect(direct)) {
 		device.log("The keyboard refused Direct mode.");
+		// Never leave the keyboard frozen: hand the LEDs back.
+		setLighting(savedLighting);
 		return;
 	}
 	hostAware = direct[13] === 1;

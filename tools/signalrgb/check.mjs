@@ -247,4 +247,19 @@ for (const withReportId of [true, false]) {
 	assert.deepEqual(kb.modes, stored);
 }
 
+{
+	// Direct mode not confirmed (unexpected answer): the LEDs go back to the keyboard.
+	const kb = keyboard({ hostAware: true });
+	const write = kb.device.write;
+	kb.device.write = (packet, length) => {
+		write(packet, length);
+		if (packet[1] === 0x52 && packet[2] === 1 && packet[3] === 0xff) kb.inbox.pop();
+	};
+	const p = await loadPlugin(kb);
+	p.Initialize();
+	assert.ok(!kb.host, "not left frozen");
+	p.Render();
+	assert.ok(kb.leds.every((c) => c.join() === "0,0,0"), "nothing streamed");
+}
+
 console.log("SignalRGB plugin OK");
