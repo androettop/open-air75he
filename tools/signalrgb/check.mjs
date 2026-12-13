@@ -1,0 +1,169 @@
+#!/usr/bin/env node
+// Checks the SignalRGB plugin against a simulated keyboard (the parts of firmware/src/openrgb.rs and
+// confproto.rs it uses) and that the generated plugin matches its template and the LED layout.
+// Usage: node tools/signalrgb/check.mjs
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const here = dirname(fileURLToPath(import.meta.url));
+const root = join(here, "../..");
+const pluginPath = join(here, "NuPhy_Air75_HE_open-air75he.js");
+const source = readFileSync(pluginPath, "utf8");
+
+// 1. Up to date with the template and firmware/src/led_layout.rs.
+const tmp = mkdtempSync(join(tmpdir(), "signalrgb-"));
+try {
+	const fresh = join(tmp, "plugin.js");
+	execFileSync("python3", [join(root, "tools/codegen/gen_signalrgb.py"), join(root, "firmware/src/led_layout.rs"), fresh]);
+	assert.equal(source, readFileSync(fresh, "utf8"), "plugin is stale: run python3 tools/codegen/gen_signalrgb.py");
+} finally {
+	rmSync(tmp, { recursive: true, force: true });
+}
+
+// 2. Behaviour against a simulated keyboard.
+function keyboard({ firmware = "open-air75he 1.10.0", withReportId = true } = {}) {
+	const kb = {
+		leds: Array.from({ length: 96 }, () => [0, 0, 0]),
+		lighting: [5, 10, 255, 200, 128, 1, 2, 30, 255, 100, 0, 180], // Custom-like key mode 5
+		inbox: [],
+		writes: 0,
+		lightingSets: 0,
+	};
+	kb.device = {
+		log() {},
+		color: (x, y) => [x * 10, y * 40, (x + y) % 256],
+		write(packet, length) {
+			assert.equal(length, 65);
+			assert.equal(packet.length, 65);
+			assert.equal(packet[0], 0, "report ID");
+			kb.writes++;
+			const req = packet.slice(1);
+			const out = new Array(64).fill(0);
+			out[0] = req[0];
+			switch (req[0]) {
+				case 0x01: out[1] = 0x0d; break;
+				case 0x02: [...firmware].forEach((c, i) => { out[1 + i] = c.charCodeAt(0); }); break;
+				case 0x09: {
+					assert.ok(req[1] >= 1 && req[1] <= 15, "1..15 LEDs per packet");
+					for (let k = 0; k < req[1]; k++) {
+						const o = 2 + k * 4;
+						assert.ok(req[o] < 96, "LED index");
+						kb.leds[req[o]] = [req[o + 1], req[o + 2], req[o + 3]];
+					}
+					return; // no answer
+				}
+				case 0x52:
+					if (req[1] === 1) {
+						kb.lighting = req.slice(2, 14);
+						kb.lightingSets++;
+					}
+					kb.lighting.forEach((v, i) => { out[1 + i] = v; });
+					break;
+				default: out[1] = 25;
+			}
+			kb.inbox.push(withReportId ? [0, ...out] : out);
+		},
+		read() {
+			return kb.inbox.shift() || [];
+		},
+	};
+	return kb;
+}
+
+async function loadPlugin(kb, params = {}) {
+	Object.assign(globalThis, {
+		device: kb.device,
+		shutdownMode: "Keyboard effect",
+		shutdownColor: "#102030",
+		LightingMode: "Canvas",
+		forcedColor: "#009bde",
+		...params,
+	});
+	// A fresh module instance each time (the query string changes the URL).
+	return import(`data:text/javascript;charset=utf-8,${encodeURIComponent(source)}%2F%2F${Math.random()}`);
+}
+
+const plugin0 = await loadPlugin(keyboard());
+const names = plugin0.LedNames();
+const positions = plugin0.LedPositions();
+const [w, h] = plugin0.Size();
+assert.equal(names.length, 96);
+assert.equal(positions.length, 96);
+assert.equal(new Set(positions.map(String)).size, 96, "one grid cell per LED");
+for (const [x, y] of positions) {
+	assert.ok(Number.isInteger(x) && x >= 0 && x < w && Number.isInteger(y) && y >= 0 && y < h);
+}
+assert.equal(names[0], "Esc");
+assert.equal(names[84], "Left bar 1");
+assert.equal(names[95], "Right bar 6");
+assert.equal(plugin0.VendorId(), 0x19f5);
+assert.equal(plugin0.ProductId(), 0x6120);
+assert.ok(plugin0.Validate({ interface: 1, usage_page: 0xff60, usage: 0x61 }));
+assert.ok(!plugin0.Validate({ interface: 0, usage_page: 0x0001, usage: 0x06 }));
+
+for (const withReportId of [true, false]) {
+	// Streams the canvas in Direct mode, then puts back the previous lighting.
+	const kb = keyboard({ withReportId });
+	const before = [...kb.lighting];
+	const p = await loadPlugin(kb);
+	p.Initialize();
+	assert.equal(kb.lighting[0], 0xff, "Direct mode");
+	assert.deepEqual(kb.lighting.slice(1), before.slice(1), "other fields kept");
+	p.Render();
+	positions.forEach(([x, y], i) => assert.deepEqual(kb.leds[i], kb.device.color(x, y), `LED ${i}`));
+	const writes = kb.writes;
+	p.Render(); // nothing changed: no packets
+	assert.equal(kb.writes, writes);
+	p.Shutdown(false);
+	assert.deepEqual(kb.lighting, before, "lighting restored");
+}
+
+{
+	// Shutdown colour, and black on suspend.
+	const kb = keyboard();
+	const p = await loadPlugin(kb, { shutdownMode: "Shutdown colour" });
+	p.Initialize();
+	p.Render();
+	p.Shutdown(false);
+	assert.ok(kb.leds.every((c) => c.join() === "16,32,48"));
+	assert.equal(kb.lighting[0], 0xff, "stays in Direct with the colour");
+	p.Initialize();
+	p.Shutdown(true);
+	assert.ok(kb.leds.every((c) => c.join() === "0,0,0"));
+}
+
+{
+	// Forced colour.
+	const kb = keyboard();
+	const p = await loadPlugin(kb, { LightingMode: "Forced" });
+	p.Initialize();
+	p.Render();
+	assert.ok(kb.leds.every((c) => c.join() === "0,155,222"));
+}
+
+{
+	// Restarted while still in Direct mode: falls back to Static, keeping the colours.
+	const kb = keyboard();
+	kb.lighting[0] = 0xff;
+	const p = await loadPlugin(kb);
+	p.Initialize();
+	p.Shutdown(false);
+	assert.equal(kb.lighting[0], 0);
+}
+
+{
+	// Other firmware: does nothing.
+	const kb = keyboard({ firmware: "NuPhy" });
+	const p = await loadPlugin(kb);
+	p.Initialize();
+	p.Render();
+	p.Shutdown(false);
+	assert.equal(kb.lightingSets, 0);
+	assert.equal(kb.writes, 1);
+}
+
+console.log("SignalRGB plugin OK");

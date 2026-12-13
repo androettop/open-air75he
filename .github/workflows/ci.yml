@@ -37,6 +37,8 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run build -w @open-air75he/protocol
+      - name: SignalRGB plugin
+        run: node tools/signalrgb/check.mjs
       - run: npm run lint
       - run: npm run typecheck
       - name: react-doctor

@@ -71,7 +71,8 @@ notice. Unplug and plug it back without Esc to leave it.
 | `apps/web` | Configurator (React, Vite, Chakra UI v3, WebHID). |
 | `packages/protocol` | TypeScript protocols (configuration, OpenRGB, IAP) and key layout. |
 | `tools/flasher` | `open-air75he-flash` (Rust, Linux `hidraw`). |
-| `tools/codegen` | Generate `keymap.rs`, `led_layout.rs` and the web `layout.ts` from `keymap.json`. |
+| `tools/codegen` | Generate `keymap.rs`, `led_layout.rs` and the web `layout.ts` from `keymap.json`, and the SignalRGB plugin from `led_layout.rs`. |
+| `tools/signalrgb` | SignalRGB device plugin, its template and `check.mjs` ([SIGNALRGB.md](SIGNALRGB.md)). |
 | `tools/dev` | `scanview.py` (raw sensors, key mapping; needs the `scanner` build), `rgbtest.py` (OpenRGB client). |
 | `tools/release` | `publish_firmware.py` (build, pack, manifest), `set_version.py`. |
 | `tools/recovery` | `enter-bootloader.sh` ([RECOVERY.md](RECOVERY.md)). |
