@@ -123,6 +123,22 @@ for (const withReportId of [true, false]) {
 }
 
 {
+	// Something takes the keyboard out of Direct mode: the plugin takes it back, resends every LED
+	// and puts back the new effect on exit.
+	const kb = keyboard();
+	const p = await loadPlugin(kb);
+	p.Initialize();
+	for (let i = 0; i < 10; i++) p.Render();
+	kb.lighting = [3, 1, 2, 3, 4, 0, 1, 5, 6, 7, 1, 8];
+	kb.leds.forEach((c) => c.fill(0));
+	p.Render();
+	assert.equal(kb.lighting[0], 0xff, "back in Direct mode");
+	positions.forEach(([x, y], i) => assert.deepEqual(kb.leds[i], kb.device.color(x, y), `LED ${i}`));
+	p.Shutdown(false);
+	assert.deepEqual(kb.lighting, [3, 1, 2, 3, 4, 0, 1, 5, 6, 7, 1, 8]);
+}
+
+{
 	// Shutdown colour, and black on suspend.
 	const kb = keyboard();
 	const p = await loadPlugin(kb, { shutdownMode: "Shutdown colour" });

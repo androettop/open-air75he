@@ -249,6 +249,8 @@ const KEY_DIRECT = 0xFF;
 const LEDS_PER_PACKET = 15;
 /** Every this many frames all LEDs are sent again, not only the ones that changed. */
 const FULL_REFRESH_FRAMES = 50;
+/** Every this many frames (~0.3 s) the plugin checks that the keyboard is still in Direct mode. */
+const MODE_CHECK_FRAMES = 10;
 
 let ready = false;
 /**
@@ -298,6 +300,9 @@ export function Render() {
 	if (!ready) {
 		return;
 	}
+	if (frame % MODE_CHECK_FRAMES === 0) {
+		keepDirect();
+	}
 	sendColors(LightingMode === "Forced" ? hexToRgb(forcedColor) : null, frame % FULL_REFRESH_FRAMES === 0);
 	frame++;
 }
@@ -314,6 +319,22 @@ export function Shutdown(SystemSuspended) {
 		setLighting(savedLighting);
 	}
 	ready = false;
+}
+
+/**
+ * Something else (a lighting key, the mode switch, another program on the same interface) can take
+ * the keyboard out of Direct mode, and then its own effect and SignalRGB fight over the LEDs. Takes it
+ * back, keeping the new effect to put back on exit.
+ */
+function keepDirect() {
+	const lighting = query([LIGHTING, 0]);
+	if (!lighting || lighting[1] === KEY_DIRECT) {
+		return;
+	}
+	device.log(`The keyboard left Direct mode (key effect ${lighting[1]}); taking it back.`);
+	savedLighting = lighting.slice(1, 13);
+	setLighting([KEY_DIRECT, ...savedLighting.slice(1)]);
+	lastSent = [];
 }
 
 /** Sends the LEDs whose colour changed (all of them when `full`), 15 per DIRECT_SET_LEDS packet. */
