@@ -13,7 +13,8 @@ Code: `firmware/src/effects.rs` (effects), `firmware/src/effect_tables.rs` (fixe
 | 90–95 | Right bar, top to bottom |
 
 - Refresh: every 20 ms (50 fps), sent without blocking the main loop.
-- Global brightness is applied at send time. Each key effect also has its own brightness (`v`).
+- Global brightness is applied at send time, except in Direct mode (OpenRGB, SignalRGB), where the
+  host's colours already carry the brightness. Each key effect also has its own brightness (`v`).
 
 ## Timing
 

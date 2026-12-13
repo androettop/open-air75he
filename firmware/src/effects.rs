@@ -247,7 +247,8 @@ impl Effects {
     }
 
     pub fn render(&mut self, light: &LightState, leds: &mut Leds, ms: u32) {
-        // OpenRGB direct mode: the host supplies all colours.
+        // OpenRGB / SignalRGB direct mode: the host supplies all colours, at its own brightness.
+        leds.set_host(light.key.mode == KEY_DIRECT);
         if light.key.mode == KEY_DIRECT {
             self.mode = KEY_DIRECT;
             return;

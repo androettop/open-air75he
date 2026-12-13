@@ -31,7 +31,9 @@ When the computer goes to sleep the LEDs are turned off.
 - The plugin only switches the keyboard to Direct mode in memory; it never saves it. Changing a
   setting from the keyboard itself (a lighting key, a mode switch) while SignalRGB runs can save
   Direct mode; if the LEDs stay dark after unplugging, pick an effect in the configurator.
-- The keyboard's brightness (Fn keys or configurator) still applies on top of SignalRGB's.
+- SignalRGB sets the brightness: the keyboard's own (per mode, from the Fn keys or the configurator)
+  is not applied while it drives the LEDs, so modes with the lights off light up too. It is kept, and
+  applies again once SignalRGB exits. Older firmware (1.10 and earlier) still dims SignalRGB's colours with it.
 - The plugin does nothing on keyboards running NuPhy's firmware: it checks for open-air75he first.
 - SignalRGB is a closed-source program by WhirlwindFX; this project is not affiliated with it. The
   plugin is part of open-air75he (GPL-3.0-or-later).

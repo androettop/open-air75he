@@ -158,6 +158,9 @@ pub struct Leds {
     dirty: bool,
     /// Global brightness 0..255, applied on output only.
     brightness: u8,
+    /// The host drives the LEDs (OpenRGB / SignalRGB Direct mode): its colours already carry the
+    /// brightness it wants, so the global brightness is not applied (it is kept, not changed).
+    host: bool,
     /// Frame being transmitted (brightness applied).
     tx: [[u8; FRAME]; 2],
     /// Chip being transmitted (0, 1), or 2 = idle.
@@ -177,6 +180,7 @@ impl Leds {
             pwm: [[0; 0xC0]; 2],
             dirty: true,
             brightness: 255,
+            host: false,
             tx: [[0; FRAME]; 2],
             tx_chip: 2,
             tx_pos: 0,
@@ -236,6 +240,14 @@ impl Leds {
         }
     }
 
+    /// Whether the host drives the LEDs (global brightness not applied while it does).
+    pub fn set_host(&mut self, host: bool) {
+        if host != self.host {
+            self.host = host;
+            self.dirty = true;
+        }
+    }
+
     pub fn busy(&self) -> bool {
         self.tx_chip < 2
     }
@@ -252,7 +264,7 @@ impl Leds {
             self.shown[i] = [r, g, b];
         }
         self.frame_id = self.frame_id.wrapping_add(1);
-        let bright = self.brightness as u32;
+        let bright = if self.host { 255 } else { self.brightness as u32 };
         let cal = self.cal;
         for c in 0..2 {
             self.tx[c] = [0; FRAME]; // [start register 0 (auto-increment), PWM...]
