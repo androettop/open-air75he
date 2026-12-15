@@ -30,8 +30,9 @@ async function pollLoop<T>(read: () => Promise<T>, intervalMs: number, signal: A
 /** Runs a polling loop while the keyboard is connected, enabled and the page active. */
 function usePollLoop<T>(read: (api: Air75Device) => Promise<T>, intervalMs: number, enabled: boolean, onValue: (v: T) => void) {
   const api = useKeyboardSelect((k) => k.api)
-  // Don't talk to the keyboard while the page is unfocused.
-  const active = usePageActive()
+  // Don't talk to the keyboard while the page is unfocused (the simulated one is never in the way).
+  const demo = useKeyboardSelect((k) => k.demo)
+  const active = usePageActive() || demo
   const readOnce = useEffectEvent((device: Air75Device) => read(device))
   const emit = useEffectEvent((v: T) => onValue(v))
 

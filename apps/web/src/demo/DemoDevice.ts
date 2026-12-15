@@ -36,11 +36,14 @@ import {
   DEFAULT_SWITCH_KEYS,
   consumer,
   KEY_LAYOUT,
+  KEY_MODE_DIRECT,
 } from '@open-air75he/protocol'
 import { keyOf } from '../app/physicalKeys'
 import { KEYS, LAYERS, LEDS, MACRO_SLOTS, MACRO_STEPS, MODES, SOCD_PAIRS, factoryMode, type ModeConfig, type Rgb } from './defaults'
 import { Effects } from './effects'
+import { fieldScene } from './fieldScene'
 import { securityOverlay } from './overlay'
+import { songField } from './synthSong'
 
 /** Version the simulated keyboard reports (same as the web). */
 const DEMO_VERSION = '1.4.0'
@@ -371,9 +374,17 @@ export class DemoDevice extends Air75Device {
     return Promise.resolve(Array.from({ length: keys }, (_, i) => this.depth(i, now) * 250 >= (this.mode.keySettings[i]?.actuation ?? 100)))
   }
 
-  /** A magnet circling over the keyboard: strong under it, a faint opposite ring around. */
+  /**
+   * A magnet circling over the keyboard: strong under it, a faint opposite ring around. With the
+   * synthesizer's demo song on, the song instead; keys pressed on the computer read as pressed.
+   */
   override getField(keys: number): Promise<number[]> {
-    const t = performance.now() / 1000
+    const now = performance.now()
+    if (fieldScene.song) {
+      const song = songField(now - fieldScene.song.since, keys)
+      return Promise.resolve(song.map((f, i) => Math.round(f - 1400 * this.depth(i, now))))
+    }
+    const t = now / 1000
     const [mx, my] = [7.5 + 5 * Math.cos(t * 0.6), 2.5 + 1.8 * Math.sin(t * 1.1)]
     return Promise.resolve(
       Array.from({ length: keys }, (_, i) => {
@@ -768,11 +779,25 @@ export class DemoDevice extends Air75Device {
   }
 
   override getLighting(): Promise<Lighting> {
-    return Promise.resolve(clone(this.mode.lighting))
+    return Promise.resolve({ ...clone(this.mode.lighting), host: this.hostLeds !== null })
   }
 
+  /** Direct mode (`KEY_MODE_DIRECT`) hands the LEDs to the page; any other effect gives them back. */
   override setLighting(l: Lighting): Promise<void> {
-    this.mode.lighting = clone(l)
+    if (l.key.mode === KEY_MODE_DIRECT) {
+      this.hostLeds ??= Array.from({ length: LEDS }, (): [number, number, number] => [0, 0, 0])
+      return Promise.resolve()
+    }
+    this.hostLeds = null
+    this.mode.lighting = clone({ key: l.key, side: l.side })
+    return Promise.resolve()
+  }
+
+  /** LED colors set by the page in Direct mode (null: the effects draw them). */
+  private hostLeds: [number, number, number][] | null = null
+
+  override setDirectLeds(colors: readonly (readonly [number, number, number])[]): Promise<void> {
+    if (this.hostLeds) colors.forEach((c, i) => this.hostLeds && i < this.hostLeds.length && (this.hostLeds[i] = [c[0], c[1], c[2]]))
     return Promise.resolve()
   }
 
@@ -807,6 +832,7 @@ export class DemoDevice extends Air75Device {
   }
 
   override getLedColors(leds: number): Promise<[number, number, number][]> {
+    if (this.hostLeds) return Promise.resolve(clone(this.hostLeds.slice(0, leds)))
     const now = performance.now()
     this.renderEffects(now)
     const working = this.workingUntil - now

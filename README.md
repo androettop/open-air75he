@@ -34,7 +34,9 @@ Open-source firmware and web configurator for the **NuPhy Air75 HE** Hall-effect
 - Live key tester, travel calibration and an automatic calibration that measures every key at
   rest again (as when plugging the keyboard in) without pressing any key.
 - Experimental: touch sliders (a light swipe along a row of keys sends a key per step, e.g.
-  volume) and a live view of the magnetic field over the keyboard, measured by its Hall sensors.
+  volume), a live view of the magnetic field over the keyboard, measured by its Hall sensors, and
+  a synthesizer played in the browser: a two-octave piano, drums and four loops on the keys, a
+  magnet over the keys shaping the sound, and the LEDs as its indicators.
 - Everything is configured from the browser and saved on the keyboard.
 - Demo mode: try the whole configurator with a simulated keyboard, no hardware needed.
 

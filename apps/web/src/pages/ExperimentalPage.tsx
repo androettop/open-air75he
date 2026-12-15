@@ -9,6 +9,7 @@ import { navigate } from '../app/routes'
 import { KeyboardStage } from '../app/stage'
 import { PaletteSection } from '../components/advanced/shared'
 import { MagneticField } from '../components/experimental/MagneticField'
+import { Synthesizer } from '../components/experimental/synth/Synthesizer'
 import { Hint, Panel, Section } from '../components/common/Panel'
 import { Notice } from '../components/keymap/FeatureNotice'
 import type { KeyGesture, KeyVisual } from '../components/keyboard/KeyboardView'
@@ -369,8 +370,8 @@ function TouchSliders({ nav }: { nav: ReactNode }) {
   )
 }
 
-type Tool = 'sliders' | 'field'
-const TOOLS: Tool[] = ['sliders', 'field']
+type Tool = 'sliders' | 'field' | 'synth'
+const TOOLS: Tool[] = ['sliders', 'field', 'synth']
 
 function ExperimentalNav({ tool, onTool }: { tool: Tool; onTool: (t: Tool) => void }) {
   const { t } = useTranslation()
@@ -393,12 +394,13 @@ function ExperimentalNav({ tool, onTool }: { tool: Tool; onTool: (t: Tool) => vo
   )
 }
 
-/** Functions still being tried out: touch sliders and the magnetic field view (firmware that has them). */
+/** Functions still being tried out: touch sliders, the magnetic field view and the synthesizer (firmware that has them). */
 export default function ExperimentalPage() {
   const { t } = useTranslation()
   const info = useKeyboardSelect((k) => k.info)
   const [tool, setTool] = useState<Tool>('sliders')
   const nav = <ExperimentalNav tool={tool} onTool={setTool} />
+  // The synthesizer plays from the field readings.
   const available = tool === 'sliders' ? info?.sliders : info?.field
   if (info && !available) {
     return (
@@ -411,5 +413,6 @@ export default function ExperimentalPage() {
       </>
     )
   }
+  if (tool === 'synth') return <Synthesizer nav={nav} />
   return tool === 'sliders' ? <TouchSliders nav={nav} /> : <MagneticField nav={nav} />
 }

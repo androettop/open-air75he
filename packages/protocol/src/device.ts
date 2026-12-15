@@ -548,6 +548,9 @@ const SETTINGS_CHUNK = 15
 const NAME_LEN = 12
 const CUSTOM_CHUNK = 19
 const LED_FRAME_CHUNK = 20
+/** OpenRGB DIRECT_SET_LEDS: `[09, n, (index, r, g, b) × n]`, up to 15 LEDs a report. */
+const OPENRGB_DIRECT_SET_LEDS = 0x09
+const DIRECT_CHUNK = 15
 
 function parseLighting(r: Uint8Array): Lighting {
   return {
@@ -1165,6 +1168,20 @@ export class Air75Device {
         i++
       }
       await this.channel.request([CMD.customColors, 1, start, run.length / 3, ...run])
+    }
+  }
+
+  /**
+   * Sets the color of every LED from `colors[0]` on, while the host drives them (Direct mode, set
+   * with `setLighting` and `key.mode` = `KEY_MODE_DIRECT`). OpenRGB's DIRECT_SET_LEDS, 15 a report,
+   * without answers.
+   */
+  async setDirectLeds(colors: readonly (readonly [number, number, number])[]): Promise<void> {
+    for (let start = 0; start < colors.length; start += DIRECT_CHUNK) {
+      const count = Math.min(DIRECT_CHUNK, colors.length - start)
+      const bytes = [OPENRGB_DIRECT_SET_LEDS, count]
+      for (let k = 0; k < count; k++) bytes.push(start + k, ...colors[start + k])
+      await this.channel.send(bytes)
     }
   }
 
